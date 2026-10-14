@@ -51,6 +51,7 @@ export const CertifiedPayHub: React.FC = () => {
     setDisplayCurrency,
     convertCurrency,
     formatCurrencyAmount,
+    getTotalPortfolioInCurrency,
     setSelectedReceipt,
     setShowGoogleAuthModal,
     addToast,
@@ -73,11 +74,9 @@ export const CertifiedPayHub: React.FC = () => {
   const safeBalances = Array.isArray(balances) ? balances : [];
   const safeTransactions = Array.isArray(transactions) ? transactions : [];
 
-  const ctrBalance = safeBalances.find(b => b?.currency_code === 'CTR')?.balance_formatted || '12,450';
-  const usdBalance = safeBalances.find(b => b?.currency_code === 'USD')?.balance_formatted || '4,850.00';
-  const fcfaBalance = safeBalances.find(b => b?.currency_code === 'FCFA' || b?.currency_code === 'XAF')?.balance_formatted || '2,500,000';
-  const eurBalance = safeBalances.find(b => b?.currency_code === 'EUR')?.balance_formatted || '1,200.00';
-  const gbpBalance = safeBalances.find(b => b?.currency_code === 'GBP')?.balance_formatted || '850.00';
+  const accountBalance = getTotalPortfolioInCurrency
+    ? getTotalPortfolioInCurrency(displayCurrency)
+    : { formatted: formatCurrencyAmount(0, displayCurrency), total: 0, totalUsd: 0 };
 
   const copyText = (text: string, label: string) => {
     try {
@@ -148,27 +147,32 @@ export const CertifiedPayHub: React.FC = () => {
                 </div>
               </div>
 
-              <div className="bg-white border border-[#E2E8F0] p-3 flex items-center gap-3">
+              <div className="bg-white border border-[#E2E8F0] p-3 flex flex-wrap items-center gap-4">
                 <div className="min-w-0">
                   <div className="text-[9px] font-black uppercase tracking-widest text-[#64748B]">
-                    {isFr ? "Monnaie d'affichage" : "Display Currency"}
+                    {isFr ? "Solde du compte" : "Account Balance"}
                   </div>
-                  <div className="text-[10px] font-mono text-[#2563EB] font-black uppercase">
-                    {isFr ? "Tous les montants du grand livre" : "All ledger amounts"}
+                  <div className="text-lg sm:text-xl font-display font-black text-[#0F172A] whitespace-nowrap" aria-live="polite">
+                    {accountBalance.formatted}
                   </div>
                 </div>
-                <select
-                  value={displayCurrency}
-                  onChange={(e) => setDisplayCurrency(e.target.value)}
-                  className="min-w-[150px] max-w-[220px] px-2.5 py-2 bg-[#F8FAFC] border border-[#CBD5E1] text-[11px] font-black text-[#0F172A] outline-none focus:border-[#2563EB] cursor-pointer"
-                  aria-label={isFr ? "Monnaie d'affichage" : "Display currency"}
-                >
-                  {currencies.map((currency) => (
-                    <option key={currency.code} value={currency.code}>
-                      {currency.code} — {currency.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="min-w-0">
+                  <div className="text-[9px] font-black uppercase tracking-widest text-[#64748B] mb-1">
+                    {isFr ? "Monnaie d'affichage" : "Display Currency"}
+                  </div>
+                  <select
+                    value={displayCurrency}
+                    onChange={(e) => setDisplayCurrency(e.target.value)}
+                    className="min-w-[150px] max-w-[220px] px-2.5 py-2 bg-[#F8FAFC] border border-[#CBD5E1] text-[11px] font-black text-[#0F172A] outline-none focus:border-[#2563EB] cursor-pointer"
+                    aria-label={isFr ? "Monnaie d'affichage" : "Display currency"}
+                  >
+                    {currencies.map((currency) => (
+                      <option key={currency.code} value={currency.code}>
+                        {currency.code} — {currency.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               {/* Guaranteed Fee Badge */}
               <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-4 flex items-center space-x-4">
@@ -209,49 +213,6 @@ export const CertifiedPayHub: React.FC = () => {
               </div>
             </div>
           )}
-
-          {/* Currency Balances Bento Matrix */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            <div className="bg-[#F8FAFC] p-4 border border-[#2563EB]/40 shadow-xs">
-              <div className="text-[10px] text-[#2563EB] uppercase font-black">{isFr ? "Points Natifs (CTR)" : "Native Points (CTR)"}</div>
-              <div className="text-2xl font-display font-black text-[#2563EB] mt-1">
-                {ctrBalance} <span className="text-xs text-[#2563EB]/70 font-normal">CTR</span>
-              </div>
-              <span className="text-[9px] text-[#2563EB] uppercase font-bold">1 CTR = 1 000 FCFA</span>
-            </div>
-
-            <div className="bg-[#F8FAFC] p-4 border border-[#2563EB]/30 bg-blue-50/20 shadow-xs">
-              <div className="text-[10px] text-[#2563EB] uppercase font-black">Franc CFA (FCFA)</div>
-              <div className="text-2xl font-display font-black text-[#0F172A] mt-1">
-                {fcfaBalance} <span className="text-xs text-[#2563EB] font-normal">FCFA</span>
-              </div>
-              <span className="text-[9px] text-[#64748B] uppercase font-semibold">{isFr ? "Zone Franc CFA (0% frais)" : "CFA Franc Zone (0% fee)"}</span>
-            </div>
-
-            <div className="bg-[#F8FAFC] p-4 border border-[#E2E8F0]">
-              <div className="text-[10px] text-[#64748B] uppercase font-black">US Dollar (USD)</div>
-              <div className="text-2xl font-display font-black text-[#0F172A] mt-1">
-                ${usdBalance}
-              </div>
-              <span className="text-[9px] text-[#64748B] uppercase font-semibold">{isFr ? "Réserve Principale" : "Primary Vault"}</span>
-            </div>
-
-            <div className="bg-[#F8FAFC] p-4 border border-[#E2E8F0]">
-              <div className="text-[10px] text-[#64748B] uppercase font-black">Euro (EUR)</div>
-              <div className="text-2xl font-display font-black text-[#0F172A] mt-1">
-                €{eurBalance}
-              </div>
-              <span className="text-[9px] text-[#64748B] uppercase font-semibold">{isFr ? "SEPA Instantané" : "Instant SEPA"}</span>
-            </div>
-
-            <div className="bg-[#F8FAFC] p-4 border border-[#E2E8F0]">
-              <div className="text-[10px] text-[#64748B] uppercase font-black">British Pound (GBP)</div>
-              <div className="text-2xl font-display font-black text-[#0F172A] mt-1">
-                £{gbpBalance}
-              </div>
-              <span className="text-[9px] text-[#64748B] uppercase font-semibold">FPS Settlement</span>
-            </div>
-          </div>
 
           {/* Cashless Electronic Money Division Quick Banner */}
           <div className="mt-4 p-3.5 bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#0F172A] text-white border border-[#334155] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
