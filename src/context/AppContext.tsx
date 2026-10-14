@@ -644,7 +644,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     balances.forEach(b => {
       const code = (b.currency_code || 'USD').toUpperCase();
       // minor unit scaling: CTR, FCFA, XAF, JPY have 0 decimals; fiat currencies like USD, EUR, GBP have 2 decimals
-      const divisor = (code === 'CTR' || code === 'FCFA' || code === 'XAF' || code === 'JPY') ? 1 : 100;
+      const divisor = (code === 'CTR' || code === 'FCFA' || code === 'XAF' || code === 'XOF' || code === 'JPY') ? 1 : 100;
       const amount = typeof b.available_balance === 'number' && !isNaN(b.available_balance)
         ? b.available_balance
         : (b.balance_minor / divisor);
