@@ -430,18 +430,21 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     } catch (_) {}
   };
 
-  // Official Forex & Native Token Exchange Rates based on current market parities (1 USD reference)
+  // Indicative mid-market FX snapshot dated 13 Oct 2026 (1 USD reference).
+  // XAF is the conversion anchor; EUR/XAF follows the fixed 655.957 FCFA parity.
+  // CTR remains pegged by platform policy at 1 CTR = 1,000 FCFA.
+  // These are display estimates, not executable or guaranteed transaction quotes.
   const OFFICIAL_USD_RATES: Record<string, number> = {
     USD: 1.0,
-    EUR: 0.92,
-    GBP: 0.79,
-    FCFA: 605.0,
-    XAF: 605.0,
-    XOF: 605.0,
-    CTR: 0.605, // Parité garantie plateforme: 1 CTR = 1 000 FCFA (605 / 1000 = 0.605)
-    CHF: 0.90,
-    CAD: 1.36,
-    JPY: 154.5
+    EUR: 0.89325,
+    GBP: 0.75465,
+    FCFA: 585.936,
+    XAF: 585.936,
+    XOF: 585.936,
+    CTR: 0.585936,
+    CHF: 0.83294,
+    CAD: 1.42167,
+    JPY: 158.37
   };
 
   const convertAmountFromUsd = useCallback((amountInUsd: number, targetCurrency?: string): number => {
