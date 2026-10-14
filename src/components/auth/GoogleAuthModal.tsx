@@ -43,7 +43,6 @@ export const GoogleAuthModal: React.FC = () => {
     setDisplayCurrency,
     currencies = [],
     formatMoney,
-    formatCurrencyAmount,
     getTotalPortfolioInCurrency,
     balances,
     setModule
@@ -430,7 +429,7 @@ export const GoogleAuthModal: React.FC = () => {
                           <span>{isFr ? `Avoirs Totaux (${displayCurrency})` : `Total Assets (${displayCurrency})`}</span>
                         </span>
                         <span className="text-[10px] text-purple-600 font-bold">
-                          {isFr ? "Taux Officiels en direct" : "Live Market Rates"}
+                          {isFr ? "Taux indicatifs du marché" : "Indicative Market Rates"}
                         </span>
                       </div>
 
