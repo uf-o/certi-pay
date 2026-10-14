@@ -40,6 +40,8 @@ export const GoogleAuthModal: React.FC = () => {
     pendingClaimToken,
     pendingClaimInfo,
     displayCurrency,
+    setDisplayCurrency,
+    currencies = [],
     formatMoney,
     formatCurrencyAmount,
     getTotalPortfolioInCurrency,
@@ -436,20 +438,31 @@ export const GoogleAuthModal: React.FC = () => {
                         {portfolio.formatted}
                       </div>
 
-                      {/* Currency balance breakdown */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 pt-3 border-t border-dashed border-[#E2E8F0] font-mono text-[10px]">
-                        {['USD', 'EUR', 'FCFA', 'CTR'].map(cCode => {
-                          const userBal = balances?.find((b: any) => b.currency_code === cCode);
-                          const divisor = (cCode === 'CTR' || cCode === 'FCFA') ? 1 : 100;
-                          const rawAmount = userBal?.available_balance ?? (userBal ? userBal.balance_minor / divisor : 0);
-                          const formattedBal = formatCurrencyAmount(rawAmount, cCode);
-                          return (
-                            <div key={cCode} className="p-2 bg-white border border-[#E2E8F0]">
-                              <span className="text-[#64748B] block text-[9px] font-bold">{cCode}</span>
-                              <span className="font-black text-[#0F172A] block truncate">{formattedBal}</span>
-                            </div>
-                          );
-                        })}
+                      <div className="mt-3 pt-3 border-t border-dashed border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="text-[10px] text-[#64748B] uppercase font-bold">
+                          {isFr ? "Monnaie d'affichage" : "Display Currency"}
+                        </span>
+                        <select
+                          value={displayCurrency}
+                          onChange={(e) => setDisplayCurrency(e.target.value)}
+                          className="min-w-[150px] px-2.5 py-2 bg-white border border-[#CBD5E1] text-[11px] font-black text-[#0F172A] outline-none focus:border-[#2563EB] cursor-pointer"
+                          aria-label={isFr ? "Monnaie d'affichage" : "Display currency"}
+                        >
+                          {(currencies.length ? currencies : [
+                            { code: 'USD', name: 'US Dollar' },
+                            { code: 'EUR', name: 'Euro' },
+                            { code: 'FCFA', name: 'CFA Franc' },
+                            { code: 'CTR', name: 'Certified Token' },
+                            { code: 'GBP', name: 'British Pound' },
+                            { code: 'CHF', name: 'Swiss Franc' },
+                            { code: 'CAD', name: 'Canadian Dollar' },
+                            { code: 'JPY', name: 'Japanese Yen' }
+                          ]).map((currency: any) => (
+                            <option key={currency.code} value={currency.code}>
+                              {currency.code} — {currency.name}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
                   </div>
