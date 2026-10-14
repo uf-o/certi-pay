@@ -1,6 +1,7 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext.js';
 import { Header } from './components/Header.js';
+import { MobileFloatingNav } from './components/MobileFloatingNav.js';
 import { CertifiedPayHub } from './components/pay/CertifiedPayHub.js';
 import { ExpenseValidationPage } from './components/pay/ExpenseValidationPage.js';
 import { RecipientExpenseValidationModal } from './components/market/RecipientExpenseValidationModal.js';
@@ -221,6 +222,7 @@ const AppContainer: React.FC = () => {
           onClose={() => setUrlValidateExpenseCode(null)}
         />
       )}
+      <MobileFloatingNav />
       <AppFooter />
     </div>
   );
