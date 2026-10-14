@@ -1,0 +1,238 @@
+/**
+ * ============================================================================
+ * CERTIFIED — CHARTE GRAPHIQUE & DESIGN SYSTEM OFFICIEL (SPECIFICATIONS CSS)
+ * ============================================================================
+ * Auteur : Jean-Christophe (CERTIFIED OFFICIAL)
+ * Version : 3.3.0 (Thème 100% Bleu Roi Officiel #2563EB • Zéro Jaune)
+ *
+ * RÈGLE FONDAMENTALE :
+ * Le bleu royal officiel (#2563EB) et ses nuances royales unifiées
+ * structurent l'ensemble des boutons, onglets et composants.
+ * Thème 100% bleu unifié et souverain sans jaune.
+ * ============================================================================
+ */
+
+/* ----------------------------------------------------------------------------
+   1. TOKENS DESIGN & VARIABLES CSS FONDAMENTALES
+   ---------------------------------------------------------------------------- */
+:root {
+  /* Palette Chromatique Principale */
+  --bg-principal: #F8FAFC;        /* Fond de page global (slate-50) */
+  --surface-carte: #FFFFFF;       /* Surfaces blanches cartes & conteneurs */
+  --bleu-roi: #2563EB;            /* Bleu Roi Certifié primaire (Invariable) */
+  --bleu-hover: #1D4ED8;          /* Bleu Roi Hover / Focalisation */
+  --bleu-ciel-teinte: #EFF6FF;    /* Puces d'information claires (Sans texture) */
+  --vert-succes: #059669;         /* Statuts validés, 0.00% Zero-Fee */
+  --vert-succes-bg: #ECFDF5;      /* Fond doux vert pour règlements */
+  --texte-titre: #0F172A;         /* Titres majeurs, contraste élevé (slate-900) */
+  --texte-courant: #334155;       /* Corps de texte et descriptions (slate-700) */
+  --texte-secondaire: #64748B;    /* Horodatages, codes techniques (slate-500) */
+  --bordure: #E2E8F0;             /* Lignes géométriques et séparateurs */
+  --bordure-forte: #CBD5E1;       /* Encadrements renforcés */
+
+  /* Charte Graphique 100% Bleu Roi (Zéro Jaune) */
+  --bleu-accent: #3B82F6;         /* Accents et nuances d'action bleues */
+  --bleu-fonce: #1E40AF;          /* Nuance bleu profonde */
+
+  /* Typographies Officielles */
+  --font-display: 'Plus Jakarta Sans', 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+
+  /* Règle Géométrique : Zéro Rayon (Architecture Nette Registre) */
+  --radius-certifie: 0px;
+}
+
+/* ----------------------------------------------------------------------------
+   2. SURFACES ET COMPOSANTS BLEUS OFFICIELS
+   ---------------------------------------------------------------------------- */
+.wax-surface {
+  background-color: var(--bleu-roi) !important;
+  position: relative;
+  color: #FFFFFF !important;
+}
+
+/* ----------------------------------------------------------------------------
+   3. RÈGLE GLOBALE D'APPLICATION SUR LES SURFACES BLEUES
+   ---------------------------------------------------------------------------- */
+[class~="bg-[#2563EB]"],
+[class~="bg-[#1D4ED8]"],
+.btn-primary,
+.tab-active,
+.badge-blue,
+.chip-blue,
+.panel-blue {
+  background-color: var(--bleu-roi);
+  position: relative;
+  color: #FFFFFF;
+}
+
+/* ----------------------------------------------------------------------------
+   4. COMPOSANTS OFFICIELS
+   ---------------------------------------------------------------------------- */
+
+/* 4.1 — Bouton Prioritaire */
+.btn-primary {
+  border: none;
+  border-radius: var(--radius-certifie);
+  padding: 14px 28px;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #FFFFFF;
+  text-shadow: 0px 2px 4px rgba(0, 0, 0, 0.9), 0px 0px 8px rgba(0, 0, 0, 0.8);
+  transition: all 150ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-primary:hover,
+[class~="bg-[#2563EB]"]:hover {
+  background-color: var(--bleu-hover);
+}
+
+.btn-primary:active,
+[class~="bg-[#2563EB]"]:active {
+  transform: scale(0.98);
+}
+
+/* 4.2 — Onglet Actif */
+.tab-active {
+  border-radius: var(--radius-certifie);
+  padding: 10px 20px;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: #FFFFFF;
+  text-shadow: 0px 1px 3px rgba(0, 0, 0, 0.9), 0px 0px 8px rgba(0, 0, 0, 0.8);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 150ms ease;
+}
+
+/* 4.3 — Onglet Inactif */
+.tab-inactive {
+  padding: 10px 20px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--texte-secondaire);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.tab-inactive:hover {
+  color: var(--bleu-roi);
+}
+
+/* 4.4 — Badge Officiel Bleu */
+.badge-blue {
+  border-radius: var(--radius-certifie);
+  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: #FFFFFF;
+  text-shadow: 0px 1px 3px rgba(0, 0, 0, 1), 0px 0px 6px rgba(0, 0, 0, 0.95);
+}
+
+/* 4.5 — Puces d'Information Claires (Sans Texture Wax) */
+.chip-light {
+  background-color: var(--bleu-ciel-teinte);
+  color: var(--bleu-roi);
+  border-radius: var(--radius-certifie);
+  padding: 6px 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid rgba(37, 99, 235, 0.15);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 4.6 — Badge Succès / Règlements (Vert, Sans Texture Wax) */
+.badge-success {
+  background-color: var(--vert-succes-bg);
+  color: var(--vert-succes);
+  border-radius: var(--radius-certifie);
+  padding: 4px 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  border: 1px solid rgba(5, 150, 105, 0.2);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 4.7 — Panneau Bleu / Header Section */
+.panel-blue {
+  padding: 1.5rem;
+  border-radius: var(--radius-certifie);
+  color: #FFFFFF;
+}
+
+.panel-blue .font-display {
+  color: #FFFFFF;
+}
+
+/* 4.8 — Carte Standard (Surface Blanche, Sans Texture) */
+.card {
+  background-color: var(--surface-carte);
+  border: 1px solid var(--bordure);
+  border-radius: var(--radius-certifie);
+  padding: 1.5rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+/* 4.9 — En-Tête de Tableau Actif */
+.th-active {
+  padding: 10px 16px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  text-shadow: 0px 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+/* ----------------------------------------------------------------------------
+   5. HIÉRARCHIE TYPOGRAPHIQUE
+   ---------------------------------------------------------------------------- */
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.03em;
+  color: var(--texte-titre);
+  margin: 0 0 0.5rem 0;
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.text-meta {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--texte-secondaire);
+  letter-spacing: 0.05em;
+}

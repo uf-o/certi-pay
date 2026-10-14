@@ -1,0 +1,126 @@
+{
+  "entities": {
+    "SyncState": {
+      "title": "SyncState",
+      "description": "Cross-environment state synchronization document",
+      "type": "object",
+      "properties": {
+        "module": { "type": "string" },
+        "marketPhase": { "type": "number" },
+        "payTab": { "type": "string" },
+        "updated_at": { "type": "string" },
+        "source_host": { "type": "string" }
+      }
+    },
+    "SharedCompany": {
+      "title": "SharedCompany",
+      "description": "Shared enterprise entity created across environments",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "country_id": { "type": "string" },
+        "sector_id": { "type": "string" }
+      },
+      "required": ["id", "name"]
+    },
+    "CompanyCatalog": {
+      "title": "CompanyCatalog",
+      "description": "Durable bulk enterprise catalog chunk containing up to 250 companies",
+      "type": "object",
+      "properties": {
+        "chunk_index": { "type": "number" },
+        "total_companies": { "type": "number" },
+        "updated_at": { "type": "string" },
+        "companies": { "type": "array" }
+      },
+      "required": ["chunk_index", "companies"]
+    },
+    "ReferralState": {
+      "title": "ReferralState",
+      "description": "User referral profile, daily missions and earned rewards",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string" },
+        "referral_code": { "type": "string" },
+        "total_friends_invited": { "type": "number" },
+        "total_earnings_ctr": { "type": "number" },
+        "tier": { "type": "string" },
+        "last_daily_reset": { "type": "string" },
+        "daily_missions": { "type": "array" },
+        "recent_referrals": { "type": "array" }
+      },
+      "required": ["user_id", "referral_code"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Push notification delivered to user account",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "user_id": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "read": { "type": "boolean" },
+        "action_url": { "type": "string" }
+      },
+      "required": ["id", "title", "body", "timestamp"]
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Account push alerts including 24h daily referral missions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "user_id": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "read": { "type": "boolean" },
+        "action_url": { "type": "string" }
+      },
+      "required": ["id", "title", "body", "timestamp"]
+    },
+    "UserAccountSync": {
+      "title": "UserAccountSync",
+      "description": "Isolated per-user balance and financial state synchronized in real time across devices",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "balances": { "type": "array" },
+        "last_transaction_id": { "type": "string" },
+        "updated_at": { "type": "string" },
+        "updated_by_device": { "type": "string" }
+      },
+      "required": ["userId", "updated_at"]
+    }
+  },
+  "firestore": {
+    "/certified_user_accounts/{userId}": {
+      "schema": "UserAccountSync",
+      "description": "User-isolated accounts synchronized in real time across all user devices"
+    },
+    "/certified_sync/{docId}": {
+      "schema": "SyncState",
+      "description": "Cross-environment real-time shared state documents"
+    },
+    "/certified_shared_companies/{companyId}": {
+      "schema": "SharedCompany",
+      "description": "Synchronized corporate records across deployments"
+    },
+    "/certified_company_catalog/{chunkId}": {
+      "schema": "CompanyCatalog",
+      "description": "Persisted enterprise batches for durable recovery across app updates"
+    },
+    "/certified_referrals/{userId}": {
+      "schema": "ReferralState",
+      "description": "User referral tracking, daily missions status and cumulative bonuses"
+    },
+    "/certified_notifications/{notificationId}": {
+      "schema": "AppNotification",
+      "description": "Account push alerts including 24h daily referral missions"
+    }
+  }
+}

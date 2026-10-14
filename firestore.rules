@@ -1,0 +1,51 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Cross-environment synchronization documents
+    match /certified_sync/{docId} {
+      allow read, write: if true;
+    }
+
+    match /certified_user_accounts/{userId} {
+      allow read, write: if true;
+    }
+
+    match /certified_shared_companies/{companyId} {
+      allow read, write: if true;
+    }
+
+    match /certified_company_catalog/{chunkId} {
+      allow read, write: if true;
+    }
+
+    match /certified_referrals/{userId} {
+      allow read, write: if true;
+    }
+
+    match /certified_notifications/{notificationId} {
+      allow read, write: if true;
+    }
+
+    match /certified_shared_briefs/{briefId} {
+      allow read, write: if true;
+    }
+
+    match /certified_financial_state/{docId} {
+      allow read, write: if true;
+    }
+
+    match /certified_financial_ledger/{transactionId} {
+      // Ledger records are append-only: they can be created and read, never updated or deleted.
+      allow read: if true;
+      allow create: if request.resource.data.immutable == true;
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read: if true;
+      allow create: if true;
+      // Any document marked immutable can never be modified or deleted.
+      allow update, delete: if resource.data.immutable != true;
+    }
+  }
+}

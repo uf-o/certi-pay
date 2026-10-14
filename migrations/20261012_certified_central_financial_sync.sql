@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS public.certified_financial_state (singleton_id smallint PRIMARY KEY DEFAULT 1 CHECK (singleton_id = 1), schema_version integer NOT NULL DEFAULT 1, revision bigint NOT NULL DEFAULT 0, state jsonb NOT NULL DEFAULT '{}'::jsonb, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS public.certified_sync_events (id bigserial PRIMARY KEY, revision bigint NOT NULL, event_type text NOT NULL, actor_user_id text, entity_type text NOT NULL, entity_id text NOT NULL, payload jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS certified_sync_events_revision_idx ON public.certified_sync_events (revision);
+CREATE TABLE IF NOT EXISTS public.certified_financial_idempotency (idempotency_key text PRIMARY KEY, actor_user_id text NOT NULL, operation_type text NOT NULL, result jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS public.certified_financial_audit (id bigserial PRIMARY KEY, actor_user_id text, action text NOT NULL, entity_type text NOT NULL, entity_id text, details jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS public.certified_financial_ledger (tx_id text PRIMARY KEY, payload jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+INSERT INTO public.certified_financial_state (singleton_id, schema_version, revision, state) VALUES (1, 1, 0, '{}'::jsonb) ON CONFLICT (singleton_id) DO NOTHING;

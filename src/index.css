@@ -1,0 +1,297 @@
+@import "tailwindcss";
+
+/* ==========================================================
+   1. TOKENS DE LA CHARTE GRAPHIQUE OFFICIELLE CERTIFIED
+   ========================================================== */
+:root {
+  /* Couleurs Fondamentales */
+  --bg-principal: #F8FAFC;
+  --surface-carte: #FFFFFF;
+  --bleu-roi: #2563EB;
+  --bleu-hover: #1D4ED8;
+  --bleu-ciel-teinte: #EFF6FF;
+  --accent-succes: #2563EB;
+  --accent-succes-bg: #EFF6FF;
+  --texte-titre: #0F172A;
+  --texte-courant: #334155;
+  --texte-secondaire: #64748B;
+  --bordure: #E2E8F0;
+  --bordure-forte: #CBD5E1;
+
+  /* Thème Officiel 100% Bleu Roi (Zero Jaune) */
+  --bleu-accent: #3B82F6;
+  --bleu-fonce: #1E40AF;
+
+  /* Typographies */
+  --font-display: 'Plus Jakarta Sans', 'Space Grotesk', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  * {
+    border-radius: 0px !important;
+  }
+
+  html, body {
+    overflow-x: hidden;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-principal);
+    color: var(--texte-courant);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: -0.03em;
+    color: var(--texte-titre);
+  }
+
+  code, pre, .font-mono, .badge-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* ==========================================================
+   2. SURFACES ET COMPOSANTS BLEUS OFFICIELS CERTIFIED
+   ----------------------------------------------------------
+   Bleu officiel #2563EB souverain et unifié.
+   Thème 100% Bleu Certifié — Zéro Jaune.
+   ========================================================== */
+.wax-surface {
+  background-color: var(--bleu-roi) !important;
+  position: relative;
+  color: #FFFFFF !important;
+}
+
+/* ==========================================================
+   3. RÈGLE GLOBALE DE LA CHARTE :
+   Boutons, onglets actifs, badges et panneaux bleus officiels.
+   ========================================================== */
+[class~="bg-[#2563EB]"],
+[class~="bg-[#1D4ED8]"],
+.btn-primary,
+.tab-active,
+.badge-blue,
+.chip-blue,
+.panel-blue {
+  background-color: var(--bleu-roi);
+  position: relative;
+  color: #FFFFFF;
+}
+
+/* ==========================================================
+   4. COMPOSANTS OFFICIELS DE LA CHARTE GRAPHIQUE
+   ========================================================== */
+
+/* 4.1 — Bouton Prioritaire */
+.btn-primary {
+  border: none;
+  border-radius: 0px !important;
+  padding: 12px 24px;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #FFFFFF;
+  text-shadow: 0px 2px 4px rgba(0, 0, 0, 0.9), 0px 0px 8px rgba(0, 0, 0, 0.8);
+  transition: all 150ms ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.btn-primary:hover,
+[class~="bg-[#2563EB]"]:hover {
+  background-color: var(--bleu-hover);
+}
+
+.btn-primary:active,
+[class~="bg-[#2563EB]"]:active {
+  transform: scale(0.98);
+}
+
+/* 4.2 — Onglet Actif & Inactif */
+.tab-active {
+  border-radius: 0px !important;
+  padding: 8px 16px;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: #FFFFFF;
+  text-shadow: 0px 1px 3px rgba(0, 0, 0, 0.9), 0px 0px 8px rgba(0, 0, 0, 0.8);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 150ms ease;
+}
+
+.tab-inactive {
+  padding: 8px 16px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--texte-secondaire);
+  cursor: pointer;
+  background-color: transparent;
+  transition: color 150ms ease;
+}
+
+.tab-inactive:hover {
+  color: var(--bleu-roi);
+}
+
+/* 4.3 — Badges Officiels Bleus */
+.badge-blue {
+  border-radius: 0px !important;
+  padding: 3px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: #FFFFFF;
+  text-shadow: 0px 1px 3px rgba(0, 0, 0, 1), 0px 0px 6px rgba(0, 0, 0, 0.95);
+}
+
+/* 4.4 — Puces d'Information (Bleu Ciel Teinté) — Sans Texture Wax */
+.chip-light {
+  background-color: var(--bleu-ciel-teinte);
+  color: var(--bleu-roi);
+  border-radius: 0px !important;
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid rgba(37, 99, 235, 0.18);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 4.5 — Badges Succès / Règlements (Bleu) — Sans Texture Wax */
+.badge-success {
+  background-color: var(--accent-succes-bg);
+  color: var(--accent-succes);
+  border-radius: 0px !important;
+  padding: 3px 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  border: 1px solid rgba(37, 99, 235, 0.2);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 4.6 — Panneau Bleu / Header Section */
+.panel-blue {
+  padding: 1.5rem;
+  border-radius: 0px !important;
+  color: #FFFFFF;
+}
+
+.panel-blue .font-display {
+  color: #FFFFFF;
+}
+
+/* 4.7 — Carte Standard (Surface Blanche, Sans Texture) */
+.card {
+  background-color: var(--surface-carte);
+  border: 1px solid var(--bordure);
+  border-radius: 0px !important;
+  padding: 1.5rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+/* 4.8 — En-Tête de Tableau Actif */
+.th-active {
+  padding: 10px 16px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  text-shadow: 0px 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+/* Text-shadow d'appoint sur les boutons et actions */
+button[class~="bg-[#2563EB]"],
+button[class~="bg-[#1D4ED8]"],
+a[class~="bg-[#2563EB]"],
+.btn-primary,
+.tab-active,
+.badge-blue,
+.th-active {
+  text-shadow: 0px 1px 3px rgba(0, 0, 0, 0.9), 0px 0px 8px rgba(0, 0, 0, 0.8);
+}
+
+/* ==========================================================
+   5. GRILLES TECHNIQUES ET SCROLLBAR CERTIFIED
+   ========================================================== */
+.tech-grid-pattern {
+  background-size: 32px 32px;
+  background-image: 
+    linear-gradient(to right, rgba(15, 23, 42, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.05) 1px, transparent 1px);
+}
+
+.tech-grid-subtle {
+  background-size: 24px 24px;
+  background-image: 
+    linear-gradient(to right, rgba(37, 99, 235, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(37, 99, 235, 0.04) 1px, transparent 1px);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2563EB;
+}
+
+/* CERTIFIED theme enforcement: all green/emerald UI utilities use the primary blue theme. */
+[class*="text-green-"], [class*="text-emerald-"] {
+  color: #2563EB !important;
+}
+[class*="bg-green-"], [class*="bg-emerald-"] {
+  background-color: #2563EB !important;
+}
+[class*="border-green-"], [class*="border-emerald-"] {
+  border-color: #2563EB !important;
+}
+[class*="ring-green-"], [class*="ring-emerald-"] {
+  --tw-ring-color: #2563EB !important;
+}
+[class*="fill-green-"], [class*="fill-emerald-"] {
+  fill: #2563EB !important;
+}
+[class*="stroke-green-"], [class*="stroke-emerald-"] {
+  stroke: #2563EB !important;
+}
