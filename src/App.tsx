@@ -8,7 +8,6 @@ import { ReceiptModal } from './components/pay/ReceiptModal.js';
 import { PaymentClaimConfirmationModal } from './components/pay/PaymentClaimConfirmationModal.js';
 import { GoogleAuthModal } from './components/auth/GoogleAuthModal.js';
 import { OfficialCertificationBadge } from './components/OfficialCertificationBadge.js';
-import { MobileFloatingNav } from './components/MobileFloatingNav.js';
 import {
   AlertCircle,
   Info,
@@ -212,7 +211,6 @@ const AppContainer: React.FC = () => {
       <div className="flex-1 pb-16 sm:pb-20">
         <MainContent />
       </div>
-      <MobileFloatingNav />
       <ToastContainer />
       <ReceiptModal />
       <PaymentClaimConfirmationModal />
