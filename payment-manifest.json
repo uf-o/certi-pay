@@ -1,0 +1,4 @@
+{
+  "default_applications": ["https://monetic.ai.studio/manifest.json"],
+  "supported_origins": ["https://monetic.ai.studio"]
+}

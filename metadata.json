@@ -1,6 +1,6 @@
 {
   "name": "Certi-Pay",
-  "description": "יהוה Monetic App",
+  "description": "Monétique & Envoi de Monnaie Digitale P2P",
   "requestFramePermissions": [
     "camera"
   ],

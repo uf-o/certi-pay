@@ -23,7 +23,8 @@ import {
   FileText,
   Wallet,
   Users,
-  Banknote
+  Banknote,
+  Store
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -144,6 +145,16 @@ export const Header: React.FC = () => {
       desc: isFr ? 'Coffre-fort multidevises sécurisé ($ USD, EUR, GBP, FCFA, Points CTR)' : 'Multi-currency treasury holding USD, EUR, FCFA, GBP & CTR',
       icon: Wallet,
       badge: 'COFFRE'
+    },
+    {
+      id: 'merchants',
+      num: 10,
+      code: 'P-10',
+      label: isFr ? 'Marchands W3C' : 'Merchants W3C',
+      fullLabel: isFr ? '10. Sites Marchands & Traçabilité W3C' : '10. Merchant Sites & W3C Telemetry',
+      desc: isFr ? 'Kit d’intégration e-commerce, clés marchandes et traçabilité en temps réel des sites installés' : 'E-commerce SDK kit, merchant API keys & real-time telemetry of installed stores',
+      icon: Store,
+      badge: 'W3C TRACKER'
     }
   ];
 

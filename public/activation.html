@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" href="/images/icon-192.png">
+    <meta name="theme-color" content="#002470">
+    <title>Certi-Pay — Activation Monétique</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            text-align: center;
+            padding: 50px 20px;
+            background: #F8FAFC;
+            color: #0F172A;
+        }
+        .card {
+            background: white;
+            padding: 40px 30px;
+            border-radius: 16px;
+            box-shadow: 0 4px 15px rgba(0, 36, 112, 0.08);
+            display: inline-block;
+            max-width: 460px;
+            width: 100%;
+            border: 1px solid #E2E8F0;
+        }
+        .logo-wrap {
+            margin-bottom: 16px;
+        }
+        .logo-wrap img {
+            width: 56px;
+            height: 56px;
+            border-radius: 12px;
+        }
+        h1 {
+            color: #002470;
+            margin-bottom: 10px;
+            font-size: 26px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: -0.5px;
+        }
+        p {
+            color: #64748B;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        .status {
+            font-weight: bold;
+            margin-top: 25px;
+            color: #002470;
+            font-size: 16px;
+            padding: 12px;
+            border-radius: 8px;
+            background: #EEF4FF;
+            border: 1px dashed #BFDBFE;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="logo-wrap">
+            <img src="/images/icon-192.png" alt="Logo Certi-Pay" width="56" height="56">
+        </div>
+        <h1>Certi-Pay</h1>
+        <p>Enregistrement de votre gestionnaire de monnaie digitale dans le navigateur via l'API standard W3C Web Payments...</p>
+        <div id="registration-status" class="status">Vérification de compatibilité...</div>
+    </div>
+    <script src="/app.js"></script>
+</body>
+</html>

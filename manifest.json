@@ -1,0 +1,31 @@
+{
+  "short_name": "Certi-Pay",
+  "name": "Certi-Pay",
+  "description": "Monétique & Envoi de Monnaie Digitale P2P",
+  "icons": [
+    {
+      "src": "/images/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/checkout.html",
+  "background_color": "#ffffff",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#002470",
+  "serviceworker": {
+    "src": "/payment-service-worker.js",
+    "scope": "/"
+  },
+  "payment": {
+    "supported_delegations": ["shippingAddress", "payerName", "payerPhone", "payerEmail"]
+  }
+}

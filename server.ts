@@ -64,6 +64,309 @@ async function createServerApp() {
   app.use(express.json({ limit: '25mb' }));
   app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
+  // W3C Web Payments Protocol & Payment Method Manifest Endpoint
+  app.get('/payment-manifest.json', (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Link', '<https://monetic.ai.studio/payment-manifest.json>; rel="payment-method-manifest"');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.json({
+      default_applications: ['https://monetic.ai.studio/manifest.json'],
+      supported_origins: ['https://monetic.ai.studio']
+    });
+  });
+
+  // W3C Payment Method Discovery Link Header on all responses
+  app.use((req, res, next) => {
+    res.setHeader('Link', '<https://monetic.ai.studio/payment-manifest.json>; rel="payment-method-manifest"');
+    next();
+  });
+
+  // CORS handler for public Merchant SDK and Telemetry endpoints
+  app.use('/api/merchant', (req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CertiPay-Key');
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    next();
+  });
+
+  // ==========================================
+  // W3C MERCHANT TELEMETRY & TRACKING REGISTRY
+  // ==========================================
+  interface MerchantSiteRecord {
+    id: string;
+    domain: string;
+    hostname: string;
+    name: string;
+    status: 'ACTIVE' | 'VERIFIED' | 'PENDING';
+    sdk_version: string;
+    w3c_supported: boolean;
+    first_seen_at: string;
+    last_ping_at: string;
+    ping_count: number;
+    session_count: number;
+    transactions_count: number;
+    total_volume_eur: number;
+    api_key?: string;
+    webhook_url?: string;
+    category?: string;
+  }
+
+  const initialMerchants: MerchantSiteRecord[] = [
+    {
+      id: 'CPAY_M_BIO01',
+      domain: 'https://epicerie-bio-terroir.fr',
+      hostname: 'epicerie-bio-terroir.fr',
+      name: 'Épicerie Bio & Terroir',
+      status: 'VERIFIED',
+      sdk_version: '1.4.0-w3c',
+      w3c_supported: true,
+      first_seen_at: new Date(Date.now() - 86400000 * 5).toISOString(),
+      last_ping_at: new Date(Date.now() - 1000 * 60 * 4).toISOString(),
+      ping_count: 1420,
+      session_count: 618,
+      transactions_count: 47,
+      total_volume_eur: 3290.50,
+      api_key: 'cpay_pk_live_8f3a9e21bc04',
+      category: 'Alimentation & Bio'
+    },
+    {
+      id: 'CPAY_M_MODE02',
+      domain: 'https://atelier-sapeurs-chic.com',
+      hostname: 'atelier-sapeurs-chic.com',
+      name: 'Atelier Sapeurs & Créations',
+      status: 'VERIFIED',
+      sdk_version: '1.4.0-w3c',
+      w3c_supported: true,
+      first_seen_at: new Date(Date.now() - 86400000 * 9).toISOString(),
+      last_ping_at: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
+      ping_count: 3890,
+      session_count: 1540,
+      transactions_count: 112,
+      total_volume_eur: 14850.00,
+      api_key: 'cpay_pk_live_4b7d12f99a3e',
+      category: 'Mode & Habillement'
+    },
+    {
+      id: 'CPAY_M_TECH03',
+      domain: 'https://devices-pro-reconditionne.net',
+      hostname: 'devices-pro-reconditionne.net',
+      name: 'Devices Pro Reconditionné',
+      status: 'ACTIVE',
+      sdk_version: '1.4.0-w3c',
+      w3c_supported: true,
+      first_seen_at: new Date(Date.now() - 86400000 * 2).toISOString(),
+      last_ping_at: new Date(Date.now() - 1000 * 60 * 35).toISOString(),
+      ping_count: 730,
+      session_count: 290,
+      transactions_count: 19,
+      total_volume_eur: 8420.00,
+      api_key: 'cpay_pk_live_19ec024bb881',
+      category: 'High-Tech & Mobiles'
+    },
+    {
+      id: 'CPAY_M_AFRI04',
+      domain: 'https://artisanat-diaspora-express.org',
+      hostname: 'artisanat-diaspora-express.org',
+      name: 'Artisanat Diaspora Express',
+      status: 'VERIFIED',
+      sdk_version: '1.4.0-w3c',
+      w3c_supported: true,
+      first_seen_at: new Date(Date.now() - 86400000 * 14).toISOString(),
+      last_ping_at: new Date(Date.now() - 1000 * 60 * 2).toISOString(),
+      ping_count: 5120,
+      session_count: 2210,
+      transactions_count: 184,
+      total_volume_eur: 21460.75,
+      api_key: 'cpay_pk_live_77ac311df042',
+      category: 'Commerce International P2P'
+    }
+  ];
+
+  const merchantRegistry = new Map<string, MerchantSiteRecord>();
+  initialMerchants.forEach(m => merchantRegistry.set(m.hostname, m));
+
+  // Endpoint 1: Télémétrie en temps réel (appelé par certipay-merchant-sdk.js)
+  app.post('/api/merchant/telemetry/ping', (req, res) => {
+    try {
+      const data = req.body || {};
+      const rawOrigin = req.headers.origin || req.headers.referer || data.domain || '';
+      let hostname = data.hostname || '';
+
+      if (!hostname && rawOrigin) {
+        try {
+          hostname = new URL(rawOrigin).hostname;
+        } catch (_) {
+          hostname = String(rawOrigin).replace(/^https?:\/\//, '').split('/')[0];
+        }
+      }
+
+      if (!hostname || hostname === 'localhost' || hostname === '127.0.0.1') {
+        hostname = data.hostname || 'demo-partner.certipay.net';
+      }
+
+      const existing = merchantRegistry.get(hostname);
+      const nowIso = new Date().toISOString();
+
+      if (existing) {
+        existing.last_ping_at = nowIso;
+        existing.ping_count += 1;
+        if (data.eventType === 'PAGE_VIEW' || data.eventType === 'SDK_MOUNTED') {
+          existing.session_count += 1;
+        }
+        if (data.eventType === 'PAYMENT_SUCCESS') {
+          existing.transactions_count += 1;
+          const amt = parseFloat(data.details?.amount || 0);
+          if (!isNaN(amt)) existing.total_volume_eur += amt;
+        }
+        if (data.w3cSupported !== undefined) {
+          existing.w3c_supported = !!data.w3cSupported;
+        }
+        existing.status = 'ACTIVE';
+        merchantRegistry.set(hostname, existing);
+      } else {
+        const cleanDomain = rawOrigin.startsWith('http') ? rawOrigin : `https://${hostname}`;
+        const newMerchant: MerchantSiteRecord = {
+          id: data.merchantId && data.merchantId !== 'AUTODETECT' ? data.merchantId : `CPAY_M_${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
+          domain: cleanDomain,
+          hostname: hostname,
+          name: hostname.replace(/^www\./, '').split('.')[0].toUpperCase(),
+          status: 'ACTIVE',
+          sdk_version: data.sdkVersion || '1.4.0-w3c',
+          w3c_supported: data.w3cSupported !== undefined ? !!data.w3cSupported : true,
+          first_seen_at: nowIso,
+          last_ping_at: nowIso,
+          ping_count: 1,
+          session_count: 1,
+          transactions_count: data.eventType === 'PAYMENT_SUCCESS' ? 1 : 0,
+          total_volume_eur: data.eventType === 'PAYMENT_SUCCESS' ? (parseFloat(data.details?.amount || 0) || 0) : 0,
+          api_key: `cpay_pk_live_${Math.random().toString(36).substring(2, 14)}`
+        };
+        merchantRegistry.set(hostname, newMerchant);
+      }
+
+      return res.json({ success: true, tracked: true, hostname });
+    } catch (err) {
+      console.error('[Merchant Telemetry] Error processing ping:', err);
+      return res.status(500).json({ success: false, error: 'Telemetry logging error' });
+    }
+  });
+
+  // Endpoint 2: Liste de tous les sites marchands tracés
+  app.get('/api/merchant/sites', (req, res) => {
+    const merchants = Array.from(merchantRegistry.values()).sort((a, b) => {
+      return new Date(b.last_ping_at).getTime() - new Date(a.last_ping_at).getTime();
+    });
+
+    const totalVolume = merchants.reduce((sum, m) => sum + (m.total_volume_eur || 0), 0);
+    const totalTransactions = merchants.reduce((sum, m) => sum + (m.transactions_count || 0), 0);
+    const totalSessions = merchants.reduce((sum, m) => sum + (m.session_count || 0), 0);
+
+    return res.json({
+      success: true,
+      merchants,
+      stats: {
+        total_merchants: merchants.length,
+        active_merchants: merchants.filter(m => m.status === 'ACTIVE' || m.status === 'VERIFIED').length,
+        total_volume_eur: totalVolume,
+        total_transactions: totalTransactions,
+        total_sessions: totalSessions
+      }
+    });
+  });
+
+  // Endpoint 3: Enregistrement manuel ou API d'une boutique marchande
+  app.post('/api/merchant/register', (req, res) => {
+    try {
+      const { name, domain, email, webhook_url, category } = req.body || {};
+      if (!domain) {
+        return res.status(400).json({ success: false, error: 'Le nom de domaine est obligatoire.' });
+      }
+
+      let hostname = '';
+      try {
+        hostname = new URL(domain.startsWith('http') ? domain : `https://${domain}`).hostname;
+      } catch (_) {
+        hostname = domain.replace(/^https?:\/\//, '').split('/')[0];
+      }
+
+      const id = `CPAY_M_${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+      const apiKey = `cpay_pk_live_${Math.random().toString(36).substring(2, 14)}`;
+      const nowIso = new Date().toISOString();
+
+      const newRecord: MerchantSiteRecord = {
+        id,
+        domain: domain.startsWith('http') ? domain : `https://${domain}`,
+        hostname,
+        name: name || hostname,
+        status: 'VERIFIED',
+        sdk_version: '1.4.0-w3c',
+        w3c_supported: true,
+        first_seen_at: nowIso,
+        last_ping_at: nowIso,
+        ping_count: 0,
+        session_count: 0,
+        transactions_count: 0,
+        total_volume_eur: 0,
+        api_key: apiKey,
+        webhook_url: webhook_url || '',
+        category: category || 'E-Commerce'
+      };
+
+      merchantRegistry.set(hostname, newRecord);
+
+      return res.json({
+        success: true,
+        merchant: newRecord,
+        integration_snippet: {
+          script_tag: `<script src="https://monetic.ai.studio/certipay-merchant-sdk.js" async></script>`,
+          button_tag: `<div id="certipay-button-container" data-amount="49.90" data-currency="EUR" data-merchant-id="${id}"></div>`
+        }
+      });
+    } catch (err) {
+      console.error('[Merchant Registration] Error:', err);
+      return res.status(500).json({ success: false, error: 'Impossible d\'enregistrer le marchand.' });
+    }
+  });
+
+  // Endpoint 4: Test et vérification en direct d'un domaine marchand
+  app.get('/api/merchant/verify-domain', async (req, res) => {
+    const domainQuery = String(req.query.domain || '').trim();
+    if (!domainQuery) {
+      return res.status(400).json({ success: false, error: 'Paramètre domain requis' });
+    }
+
+    let hostname = '';
+    try {
+      hostname = new URL(domainQuery.startsWith('http') ? domainQuery : `https://${domainQuery}`).hostname;
+    } catch (_) {
+      hostname = domainQuery.replace(/^https?:\/\//, '').split('/')[0];
+    }
+
+    const tracked = merchantRegistry.get(hostname);
+    if (tracked) {
+      return res.json({
+        success: true,
+        is_tracked: true,
+        hostname,
+        merchant: tracked,
+        status: tracked.status,
+        last_ping_at: tracked.last_ping_at,
+        message: `Domaine ${hostname} certifié et actif dans le réseau Certi-Pay.`
+      });
+    }
+
+    return res.json({
+      success: true,
+      is_tracked: false,
+      hostname,
+      status: 'NOT_INSTALLED',
+      message: `Aucun ping de télémétrie reçu pour ${hostname}. Assurez-vous d'avoir inséré le script certipay-merchant-sdk.js.`
+    });
+  });
+
   // Cross-device financial sync metadata. Never expose balances or account data here.
   app.get('/api/pay/sync/status', async (req, res) => {
     const userId = getSessionUserId(req);

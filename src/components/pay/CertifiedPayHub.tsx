@@ -6,6 +6,7 @@ import { TransferCard } from './TransferCard.js';
 import { ExpensePaymentCard } from './ExpensePaymentCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
 import { ReferralRewardsHub } from './ReferralRewardsHub.js';
+import { MerchantTrackingPortal } from './MerchantTrackingPortal.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import { sanitizeEmailForDisplay } from '../../utils/sanitizeEmail.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
@@ -535,6 +536,12 @@ export const CertifiedPayHub: React.FC = () => {
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+
+          {payTab === 'merchants' && (
+            <div className="py-2">
+              <MerchantTrackingPortal />
             </div>
           )}
         </ErrorBoundary>

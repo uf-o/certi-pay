@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Certi-Pay — Paiement Sécurisé</title>
+    <link rel="icon" type="image/png" href="/images/icon-192.png">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#002470">
+    <style>
+        :root {
+            --brand-primary: #002470;
+            --brand-hover: #001B54;
+            --brand-light: #EEF4FF;
+            --text-dark: #0F172A;
+            --text-muted: #64748B;
+            --border-color: #E2E8F0;
+            --danger: #EF4444;
+            --danger-hover: #DC2626;
+            --success: #16A34A;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #F8FAFC;
+            color: var(--text-dark);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .checkout-box {
+            background: #FFFFFF;
+            width: 100%;
+            max-width: 420px;
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            box-shadow: 0 10px 25px -5px rgba(0, 36, 112, 0.08), 0 8px 10px -6px rgba(0, 36, 112, 0.04);
+            padding: 28px 24px;
+            text-align: center;
+        }
+
+        .header-logo {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .header-logo img {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+        }
+
+        .brand-title {
+            font-size: 24px;
+            font-weight: 800;
+            color: var(--brand-primary);
+            letter-spacing: -0.5px;
+            text-transform: uppercase;
+        }
+
+        .badge-verified {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            background: var(--brand-light);
+            color: var(--brand-primary);
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 16px;
+        }
+
+        .description {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            line-height: 1.5;
+        }
+
+        .amount-container {
+            background: #F8FAFC;
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            padding: 18px 12px;
+            margin: 16px 0 24px 0;
+        }
+
+        .amount-label {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+
+        .amount-box {
+            font-size: 34px;
+            font-weight: 800;
+            color: var(--text-dark);
+            letter-spacing: -1px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .fee-free-notice {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-size: 11px;
+            color: var(--success);
+            font-weight: 700;
+            margin-top: 6px;
+        }
+
+        .actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .btn {
+            appearance: none;
+            border: none;
+            padding: 15px 20px;
+            font-size: 15px;
+            font-weight: 700;
+            border-radius: 12px;
+            cursor: pointer;
+            width: 100%;
+            transition: all 0.15s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn-confirm {
+            background: var(--brand-primary);
+            color: #FFFFFF;
+            box-shadow: 0 4px 12px rgba(0, 36, 112, 0.25);
+        }
+
+        .btn-confirm:hover:not(:disabled) {
+            background: var(--brand-hover);
+            transform: translateY(-1px);
+        }
+
+        .btn-confirm:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-cancel {
+            background: #F1F5F9;
+            color: var(--text-muted);
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-cancel:hover:not(:disabled) {
+            background: #FEE2E2;
+            color: var(--danger);
+            border-color: #FECACA;
+        }
+
+        .footer-security {
+            margin-top: 20px;
+            padding-top: 14px;
+            border-top: 1px dashed var(--border-color);
+            font-size: 11px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+    </style>
+</head>
+<body>
+    <div class="checkout-box">
+        <div class="header-logo">
+            <img src="/images/icon-192.png" alt="Logo Certi-Pay" width="36" height="36">
+            <span class="brand-title">Certi-Pay</span>
+        </div>
+
+        <div class="badge-verified">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>W3C Web Payments Standard</span>
+        </div>
+
+        <p class="description">Demande de règlement sécurisé par monnaie digitale reçue du marchand :</p>
+
+        <div class="amount-container">
+            <div class="amount-label">Montant à régler</div>
+            <div class="amount-box" id="payment-amount">--.--</div>
+            <div class="fee-free-notice">
+                <span>✓ 0% Frais de transaction • Règlement instantané</span>
+            </div>
+        </div>
+
+        <div class="actions">
+            <button class="btn btn-confirm" id="confirm-btn">
+                <span>Confirmer la transaction</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                    <polyline points="12 5 19 12 12 19"></polyline>
+                </svg>
+            </button>
+            <button class="btn btn-cancel" id="cancel-btn">Annuler</button>
+        </div>
+
+        <div class="footer-security">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            <span>Tunnel chiffré de bout en bout • Domaine : https://monetic.ai.studio/</span>
+        </div>
+    </div>
+
+    <script src="/checkout.js"></script>
+</body>
+</html>
