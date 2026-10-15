@@ -7,6 +7,7 @@ import { ExpensePaymentCard } from './ExpensePaymentCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
 import { ReferralRewardsHub } from './ReferralRewardsHub.js';
 import { MerchantTrackingPortal } from './MerchantTrackingPortal.js';
+import { PhilanthropicAidHub } from './PhilanthropicAidHub.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import { sanitizeEmailForDisplay } from '../../utils/sanitizeEmail.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
@@ -228,8 +229,8 @@ export const CertifiedPayHub: React.FC = () => {
                 </div>
                 <div className="text-xs font-bold text-slate-100">
                   {isFr
-                    ? "Plateforme monétique officielle Certified : effectuez vos virements P2P, conversions instantanées et émissions de liens de paiement sans frais."
-                    : "Official Certified electronic money platform: carry out fee-free P2P transfers, instant forex conversions, and payment links."}
+                    ? "Plateforme monétique & philanthropique officielle Certi-Pay : effectuez vos virements P2P, conversions instantanées, intégrations marchandes W3C et recevez des dons solidaires sans frais."
+                    : "Official Certi-Pay monetic & philanthropic platform: fee-free P2P transfers, instant forex conversions, W3C merchant checkouts & solidary donation grants."}
                 </div>
               </div>
             </div>
@@ -542,6 +543,12 @@ export const CertifiedPayHub: React.FC = () => {
           {payTab === 'merchants' && (
             <div className="py-2">
               <MerchantTrackingPortal />
+            </div>
+          )}
+
+          {payTab === 'aid' && (
+            <div className="py-2">
+              <PhilanthropicAidHub />
             </div>
           )}
         </ErrorBoundary>

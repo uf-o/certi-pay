@@ -24,7 +24,8 @@ import {
   Wallet,
   Users,
   Banknote,
-  Store
+  Store,
+  Heart
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -155,6 +156,16 @@ export const Header: React.FC = () => {
       desc: isFr ? 'Kit d’intégration e-commerce, clés marchandes et traçabilité en temps réel des sites installés' : 'E-commerce SDK kit, merchant API keys & real-time telemetry of installed stores',
       icon: Store,
       badge: 'W3C TRACKER'
+    },
+    {
+      id: 'aid',
+      num: 11,
+      code: 'P-11',
+      label: isFr ? 'Aide' : 'Philanthropic Aid',
+      fullLabel: isFr ? '11. Aide Philanthropique & Dons' : '11. Philanthropic Aid & Grants',
+      desc: isFr ? 'Fonds philanthropique universel : recevez directement des dons sur votre compte dans la devise de votre choix' : 'Universal philanthropic fund: receive grants and donations directly into your account in your chosen currency',
+      icon: Heart,
+      badge: 'PHILANTHROPIE'
     }
   ];
 
@@ -426,7 +437,7 @@ export const Header: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="font-mono font-black text-xs sm:text-sm uppercase tracking-wider text-[#0F172A]">
-                      {isFr ? "Menu des Services & Accès au Compte (1 → 9)" : "Services Menu & Account Access (1 → 9)"}
+                      {isFr ? "Menu des Services & Accès au Compte (1 → 11)" : "Services Menu & Account Access (1 → 11)"}
                     </h3>
                     <p className="text-[10px] sm:text-[11px] font-mono text-[#64748B]">
                       {isFr ? "Sélectionnez un service monétique ou gérez votre profil et connexion." : "Select a monetic service or manage your profile and account login."}

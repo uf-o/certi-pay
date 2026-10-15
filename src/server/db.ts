@@ -2151,7 +2151,130 @@ class MasterDatabase {
     this.logAudit(
       'MARKET_PAYOUT_DEPOSITED',
       user.id,
-      `Payout of ${safeAmount} ${curr.code} issued by Superadmin ${SUPERADMIN_NAME} (${SUPERADMIN_CODE}) for project ${projectId} with full IP transfer (Invoice: ${invoiceNumber})`
+      `Payout of ${safeAmount} ${curr.code} issued by Superadmin ${SUPERADMIN_NAME} (${SUPERADMIN_CODE}) for project ${projectId}`
+    );
+
+    return { success: true, transaction: tx, receipt };
+  }
+
+  // PHILANTHROPIC DONATION RECEPTION (Universal Humanitarian Aid & Solidary Endowment Fund)
+  public receivePhilanthropicDonation(params: {
+    userId: string;
+    currency: string;
+    amount: number;
+    cause?: string;
+    memo?: string;
+  }): { success: boolean; transaction?: Transaction; receipt?: Receipt; error?: string } {
+    const { userId, currency, amount, cause, memo } = params;
+
+    let user: CertifiedUser | undefined;
+    if (userId) {
+      user = this.users.get(userId) ||
+             this.getUserByUsername(userId) ||
+             this.getUserByCode(userId) ||
+             Array.from(this.users.values()).find(u => u.email?.toLowerCase() === userId.toLowerCase() || u.id.endsWith(userId));
+    }
+
+    if (!user) {
+      return { success: false, error: 'Compte bénéficiaire non authentifié. Veuillez vous enregistrer ou vous connecter pour recevoir ce don.' };
+    }
+
+    const safeCurrencyCode = (currency || 'EUR').toUpperCase();
+    let curr = this.currencies.get(safeCurrencyCode);
+    if (!curr) {
+      curr = {
+        id: safeCurrencyCode,
+        code: safeCurrencyCode,
+        name: safeCurrencyCode === 'FCFA' || safeCurrencyCode === 'XAF' ? 'Franc CFA CEMAC' :
+              safeCurrencyCode === 'XOF' ? 'Franc CFA UEMOA' :
+              safeCurrencyCode === 'EUR' ? 'Euro' :
+              safeCurrencyCode === 'USD' ? 'US Dollar' :
+              safeCurrencyCode === 'GBP' ? 'British Pound' :
+              safeCurrencyCode === 'CAD' ? 'Canadian Dollar' :
+              safeCurrencyCode === 'CHF' ? 'Swiss Franc' :
+              safeCurrencyCode === 'CTR' ? 'Certified Points' : safeCurrencyCode,
+        symbol: safeCurrencyCode === 'EUR' ? '€' :
+                safeCurrencyCode === 'USD' ? '$' :
+                safeCurrencyCode === 'GBP' ? '£' :
+                safeCurrencyCode === 'FCFA' || safeCurrencyCode === 'XAF' || safeCurrencyCode === 'XOF' ? 'FCFA' :
+                safeCurrencyCode === 'CTR' ? 'CTR' : safeCurrencyCode,
+        decimals: safeCurrencyCode === 'FCFA' || safeCurrencyCode === 'XAF' || safeCurrencyCode === 'XOF' || safeCurrencyCode === 'CTR' ? 0 : 2,
+        is_native_points: safeCurrencyCode === 'CTR',
+        is_fiat: safeCurrencyCode !== 'CTR',
+        flag_emoji: safeCurrencyCode === 'EUR' ? '🇪🇺' :
+                    safeCurrencyCode === 'USD' ? '🇺🇸' :
+                    safeCurrencyCode === 'GBP' ? '🇬🇧' :
+                    safeCurrencyCode === 'FCFA' || safeCurrencyCode === 'XAF' ? '🇨🇲' :
+                    safeCurrencyCode === 'XOF' ? '🇸🇳' :
+                    safeCurrencyCode === 'CAD' ? '🇨🇦' :
+                    safeCurrencyCode === 'CHF' ? '🇨🇭' : '🌐',
+        status: 'active'
+      };
+      this.currencies.set(safeCurrencyCode, curr);
+    }
+
+    const safeAmount = (!isNaN(Number(amount)) && Number(amount) > 0) ? Number(amount) : 500;
+    const factor = Math.pow(10, curr.decimals);
+    const amountMinor = Math.round(safeAmount * factor);
+
+    // Credit user's balance in chosen currency
+    const userMap = this.balances.get(user.id) || new Map<string, number>();
+    const currentMinor = userMap.get(curr.code) || 0;
+    userMap.set(curr.code, currentMinor + amountMinor);
+    this.balances.set(user.id, userMap);
+
+    const txId = `tx_donation_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const invoiceNumber = `DON-PHIL-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const selectedCause = cause || 'Aide solidaire & Dotation humanitaire universelle';
+    const txMemo = memo || `Don philanthropique solidaire reçu (${safeAmount} ${curr.code}) — Motif : ${selectedCause}`;
+
+    const tx: Transaction = {
+      id: txId,
+      type: 'DONATION_RECEIVED',
+      status: 'COMPLETED',
+      sender_user_id: 'org_fonds_philanthropique',
+      sender_username: 'fonds.philanthropique',
+      sender_display_name: 'Fonds Philanthropique Certi-Pay • Dotation Solidaire',
+      sender_code: 'PHIL-GLOBAL',
+      sender_email: 'fonds-solidaire@certi-pay.org',
+      recipient_user_id: user.id,
+      recipient_username: user.username,
+      recipient_display_name: user.display_name,
+      recipient_code: user.code,
+      recipient_email: user.email,
+      source_currency: curr.code,
+      destination_currency: curr.code,
+      source_amount: safeAmount,
+      destination_amount: safeAmount,
+      exchange_rate: 1.0,
+      fee_amount: 0.0,
+      fee_currency: curr.code,
+      memo: txMemo,
+      receipt_hash: this.generateReceiptHash(txId, safeAmount, curr.code, 'PHIL-GLOBAL', user.code),
+      invoice_number: invoiceNumber,
+      metadata: {
+        cause: selectedCause,
+        organization: 'Fondation Philanthropique Certi-Pay',
+        program: 'Programme Universel d’Entraide & Allocation Directe de Dons',
+        grant_type: 'DONATION_GRANT_UNRESTRICTED',
+        disbursement_method: 'ACID_INSTANT_CREDIT',
+        zero_fee_guarantee: '0.00% de frais • 100% du don crédité au bénéficiaire',
+        w3c_payment_standard: 'W3C Web Payments Specification Compliant',
+        verified_beneficiary: `${user.display_name} (${user.code})`,
+        allocated_currency: curr.code,
+        allocated_amount: safeAmount
+      },
+      created_at: new Date().toISOString()
+    };
+
+    this.transactions.set(txId, tx);
+    void PersistedStorageManager.appendFinancialTransaction(tx);
+    const receipt = this.createReceiptFromTransaction(tx);
+
+    this.logAudit(
+      'PHILANTHROPIC_DONATION_RECEIVED',
+      user.id,
+      `Philanthropic grant of ${safeAmount} ${curr.code} credited to ${user.display_name} (${user.code}) for cause "${selectedCause}" (Receipt: ${receipt.receipt_id})`
     );
 
     return { success: true, transaction: tx, receipt };

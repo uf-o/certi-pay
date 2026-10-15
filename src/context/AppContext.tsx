@@ -168,8 +168,8 @@ interface AppContextType {
   convertCurrency: (amount: number, fromCurrency: string, toCurrency?: string) => number;
   formatCurrencyAmount: (amount: number, currencyCode?: string) => string;
   getTotalPortfolioInCurrency: (targetCurrency?: string) => { total: number; formatted: string; totalUsd: number };
-  payTab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'guarantee' | 'swan' | 'offramp';
-  setPayTab: (tab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'guarantee' | 'swan' | 'offramp') => void;
+  payTab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp';
+  setPayTab: (tab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp') => void;
   showPayHubTour: boolean;
   setShowPayHubTour: (show: boolean) => void;
   balances: UserBalance[];
@@ -181,6 +181,7 @@ interface AppContextType {
   executeSwap: (fromCurr: string, toCurr: string, amount: number) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
   executeTransfer: (recipientId: string, curr: string, amount: number, memo?: string) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
   depositMarketPayout: (amount: number, currency: string) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
+  receivePhilanthropicDonation: (amount: number, currency: string, cause?: string, memo?: string) => Promise<{ success: boolean; receipt?: Receipt; transaction?: Transaction; error?: string }>;
   isCrossEnvConnected: boolean;
   lastSyncTime: string | null;
 
@@ -502,7 +503,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return formatCurrencyAmount(converted, target);
   }, [displayCurrency, convertAmountFromUsd, formatCurrencyAmount]);
 
-  const [payTab, setPayTab] = useState<'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'guarantee' | 'swan' | 'offramp'>('swap');
+  const [payTab, setPayTab] = useState<'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp'>('swap');
   const [balances, setBalances] = useState<UserBalance[]>(() => {
     try {
       if (typeof window !== 'undefined') {
@@ -2011,6 +2012,87 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return { success: false, error: lastError };
   };
 
+  // 11th TAB: PHILANTHROPIC AID & DONATION RECEPTION
+  const receivePhilanthropicDonation = async (amount: number, currency: string, cause?: string, memo?: string) => {
+    const targetUserId = currentUser?.id || activeUserIdRef.current;
+    if (!targetUserId || !currentUser) {
+      addToast(
+        'error',
+        'Connexion Requise',
+        'Veuillez vous inscrire ou vous connecter pour recevoir ce don philanthropique sur votre compte.'
+      );
+      setShowGoogleAuthModal(true);
+      return { success: false, error: 'Authentification requise pour recevoir des dons.' };
+    }
+
+    const safeAmount = Number(amount) > 0 ? Number(amount) : 250;
+    const safeCurrency = (currency || 'EUR').toUpperCase();
+    const safeCause = cause || 'Aide solidaire universelle';
+
+    const payload = {
+      user_id: targetUserId,
+      currency: safeCurrency,
+      amount: safeAmount,
+      cause: safeCause,
+      memo
+    };
+
+    let lastError = 'Impossible de recevoir le don philanthropique.';
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await authFetch('/api/pay/aid/receive-donation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success) {
+            setBalances(data.updated_balances || []);
+            if (data.transaction) {
+              setTransactions(prev => [data.transaction, ...prev]);
+            }
+            if (data.receipt) {
+              setSelectedReceipt(data.receipt);
+            }
+            if (targetUserId) {
+              try {
+                localStorage.setItem(`certified_user_balances_${targetUserId}`, JSON.stringify(data.updated_balances || []));
+                if (data.transaction) {
+                  const currentTxs = JSON.parse(localStorage.getItem(`certified_user_txs_${targetUserId}`) || '[]');
+                  localStorage.setItem(`certified_user_txs_${targetUserId}`, JSON.stringify([data.transaction, ...currentTxs]));
+                }
+              } catch (_) {}
+              void syncAccountToFirestore(targetUserId, data.updated_balances || [], data.transaction);
+            }
+            try {
+              confetti({ particleCount: 160, spread: 100, origin: { y: 0.5 } });
+            } catch (_) {}
+            addToast('success', 'Don Philanthropique Reçu !', `Montant de ${safeAmount} ${safeCurrency} crédité avec succès sur votre compte.`);
+            return { success: true, receipt: data.receipt, transaction: data.transaction };
+          } else {
+            lastError = data.error || lastError;
+          }
+        } else {
+          try {
+            const errData = await res.json();
+            if (errData.error) lastError = errData.error;
+          } catch (_) {}
+        }
+      } catch (err: any) {
+        lastError = err.message || lastError;
+      }
+
+      if (attempt === 1) {
+        await new Promise(r => setTimeout(r, 200));
+      }
+    }
+
+    addToast('error', 'Échec de Réception', lastError);
+    return { success: false, error: lastError };
+  };
+
   // Fetch Payment Link Details
   const fetchPaymentLinkDetails = async (token: string): Promise<PaymentLink | null> => {
     try {
@@ -2504,6 +2586,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         executeSwap,
         executeTransfer,
         depositMarketPayout,
+        receivePhilanthropicDonation,
         isCrossEnvConnected,
         lastSyncTime,
         userPaymentLinks,
