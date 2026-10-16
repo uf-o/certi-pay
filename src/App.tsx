@@ -8,6 +8,7 @@ import { RecipientExpenseValidationModal } from './components/market/RecipientEx
 import { ReceiptModal } from './components/pay/ReceiptModal.js';
 import { PaymentClaimConfirmationModal } from './components/pay/PaymentClaimConfirmationModal.js';
 import { GoogleAuthModal } from './components/auth/GoogleAuthModal.js';
+import { SupportChat } from './components/SupportChat.js';
 import { OfficialCertificationBadge } from './components/OfficialCertificationBadge.js';
 import {
   AlertCircle,
@@ -223,6 +224,7 @@ const AppContainer: React.FC = () => {
         />
       )}
       <MobileFloatingNav />
+      <SupportChat />
       <AppFooter />
     </div>
   );
