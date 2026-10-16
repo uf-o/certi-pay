@@ -998,8 +998,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           } catch (_) {}
         }
       } else {
-        setCurrentUser(null);
-        setBalances([]);
+        // This refresh runs after authentication and may fail independently (for example,
+        // when an ancillary /api/pay endpoint is temporarily unauthorized or unavailable).
+        // Do not undo a successful login or reopen the auth screen just because this
+        // secondary profile refresh did not return a user. The login response remains
+        // the authoritative initial profile; only logout/session validation clears it.
+        console.warn('[Auth] Profile refresh returned no user; preserving the authenticated session profile.');
       }
       if (currsRes.currencies) setCurrencies(currsRes.currencies);
       if (txsRes.transactions) {
