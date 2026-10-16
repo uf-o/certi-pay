@@ -107,6 +107,7 @@ interface AppContextType {
   // Authentication & Session Isolation
   allUsers: CertifiedUser[];
   currentUser: CertifiedUser | null;
+  authInitialized: boolean;
   sessionToken: string;
   loginWithGoogle: (email?: string, name?: string, avatarUrl?: string, adminPassword?: string, firebaseIdToken?: string) => Promise<boolean>;
   loginWithEmailPassword: (email: string, password: string, displayName?: string, mode?: 'login' | 'signup') => Promise<boolean>;
@@ -360,6 +361,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Cached profile data is display-only and must never establish an authenticated session.
   // The server must confirm the HttpOnly session cookie before private UI is rendered.
   const [currentUser, setCurrentUser] = useState<CertifiedUser | null>(null);
+  const [authInitialized, setAuthInitialized] = useState(false);
   const [allUsers, setAllUsers] = useState<CertifiedUser[]>([]);
 
   // Market Catalog State (Global datasets with persistent local fallback)
@@ -871,10 +873,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
-  // Initial Data Fetch
+  // Initial data/session check. Wait for the server to confirm whether an existing
+  // HttpOnly session is valid before redirecting guests to the dedicated login page.
   useEffect(() => {
     fetchMarketData();
-    fetchPayDataForSession(activeUserId);
+    void fetchPayDataForSession(activeUserId).finally(() => setAuthInitialized(true));
     fetchUserDossiers(activeUserId);
     loadUserWorkspace(activeUserId);
     handleDeepUrlParams();
@@ -2538,6 +2541,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   return (
     <AppContext.Provider
       value={{
+        authInitialized,
         module,
         setModule: setModuleAndPersist,
         language,
