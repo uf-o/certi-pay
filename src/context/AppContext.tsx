@@ -631,20 +631,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return () => clearInterval(interval);
   }, [language]);
 
-  // Persist referral state & backup to Firestore
+  // Persist referral state locally. Firestore writes are opt-in because this app's
+  // free-tier database can exhaust its daily write quota and must not affect rendering.
   useEffect(() => {
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('certified_referral_state', JSON.stringify(referralState));
       } catch (_) {}
     }
-    if (currentUser?.id) {
-      void setDoc(doc(db, 'certified_referrals', currentUser.id), {
-        ...referralState,
-        updated_at: new Date().toISOString()
-      }, { merge: true }).catch(() => {});
-    }
-  }, [referralState, currentUser?.id]);
+  }, [referralState]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1045,7 +1040,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Helper to synchronize account state to Firestore in real-time across devices
   const syncAccountToFirestore = useCallback(async (userId: string, currentBalances: UserBalance[], lastTx?: Transaction) => {
-    if (!userId || !db) return;
+    // Disabled by default: balances and transactions are handled by the authenticated
+    // application backend. Enable Firestore backup only when a separate quota is provisioned.
+    if (import.meta.env.VITE_ENABLE_FIRESTORE_SESSION_BACKUP !== 'true' || !userId || !db) return;
     try {
       const userRef = doc(db, 'certified_user_accounts', userId);
       await setDoc(userRef, {
@@ -1071,7 +1068,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Real-Time Cross-Device Synchronization with Firebase Firestore
   useEffect(() => {
-    if (!activeUserId || !db) return;
+    // Keep Firestore real-time listeners off by default; avoid consuming reads or
+    // reconnect loops when the configured Firebase database has exhausted its quota.
+    if (import.meta.env.VITE_ENABLE_FIRESTORE_SESSION_BACKUP !== 'true' || !activeUserId || !db) return;
 
     // 1. Subscribe to the specific logged-in user's account document
     const userDocRef = doc(db, 'certified_user_accounts', activeUserId);
@@ -1613,12 +1612,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           console.warn('Company catalog reconciliation notice:', syncErr);
         }
 
-        // Firestore company registration
-        try {
-          const compDocRef = doc(db, SHARED_COMPANIES_COLLECTION, data.company.id);
-          await setDoc(compDocRef, { ...data.company, synced_at: new Date().toISOString() });
-        } catch (fErr) {
-          console.warn('Firestore company sync notice:', fErr);
+        // The authenticated app backend is the source of truth for companies.
+        // Do not mirror every company creation into the exhausted Firestore free tier.
+        if (import.meta.env.VITE_ENABLE_FIRESTORE_SESSION_BACKUP === 'true') {
+          try {
+            const compDocRef = doc(db, SHARED_COMPANIES_COLLECTION, data.company.id);
+            await setDoc(compDocRef, { ...data.company, synced_at: new Date().toISOString() });
+          } catch (fErr) {
+            console.warn('Optional Firestore company backup notice:', fErr);
+          }
         }
 
         persistUserWorkspace({ selectedCompany: data.company });
@@ -2233,13 +2235,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           void syncAccountToFirestore(currentUser.id, data.updated_balances);
         }
 
-        // Cross-environment cloud storage backup in Firestore if available
-        try {
-          await setDoc(doc(db, 'certified_payment_links', data.link.token), {
-            ...data.link,
-            syncedAt: new Date().toISOString()
-          });
-        } catch (_) {}
+        // Payment links are persisted by the application backend. Optional Firestore
+        // mirroring is disabled unless explicitly enabled for a separately provisioned DB.
+        if (import.meta.env.VITE_ENABLE_FIRESTORE_SESSION_BACKUP === 'true') {
+          try {
+            await setDoc(doc(db, 'certified_payment_links', data.link.token), {
+              ...data.link,
+              syncedAt: new Date().toISOString()
+            });
+          } catch (backupError) {
+            console.warn('Optional Firestore payment-link backup notice:', backupError);
+          }
+        }
 
         addToast(
           'success',
