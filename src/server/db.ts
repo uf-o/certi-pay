@@ -1688,7 +1688,7 @@ class MasterDatabase {
       currency_code: currencyCode,
       balance_minor: isInfinite ? SUPERADMIN_MAX_BALANCE : minor,
       balance_formatted: formatted,
-      available_balance: isSuperadmin ? SUPERADMIN_MAX_BALANCE : available
+      available_balance: isInfinite ? SUPERADMIN_MAX_BALANCE : available
     };
   }
 
