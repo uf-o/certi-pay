@@ -32,6 +32,7 @@ import { CREATIVE_SKILLS_DATA, SKILL_CATEGORIES_DATA } from '../data/creativeSki
 import { OpportunityChainGenerator, CompleteOpportunityChain } from '../data/opportunityChainGenerator.js';
 import { CraftSectorOpportunityEngine } from '../data/craftSectorOpportunityEngine.js';
 import { PersistedStorageManager } from './persistedStorage.js';
+import { NeonFinancialStore } from './neonFinancialStore.js';
 
 // Superadmin Identity & Infinite Central Treasury Constants
 export const SUPERADMIN_ID = 'usr_google_jeanchristophe';
@@ -2017,9 +2018,9 @@ class MasterDatabase {
   }
 
   // Idempotent per authenticated account: repeated claims never add a second credit.
-  public claimMoneticPaymentLink(params: { token: string; recipientUserId: string }): {
+  public async claimMoneticPaymentLink(params: { token: string; recipientUserId: string }): Promise<{
     success: boolean; link?: PaymentLink; monetic_credit_xaf?: number; alreadyClaimed?: boolean; error?: string
-  } {
+  }> {
     const { token, recipientUserId } = params;
     if (token !== 'certipay-monetic-5000000-permanent-v1') {
       return { success: false, error: 'Lien monétique introuvable ou invalide.' };
@@ -2031,11 +2032,19 @@ class MasterDatabase {
     const link = this.paymentLinks.get(token);
     if (!link) return { success: false, error: 'Lien monétique introuvable ou invalide.' };
 
+    // Prefer a database uniqueness constraint so parallel requests and multiple server
+    // instances cannot award the same permanent link twice to one account.
+    const atomicGrant = await NeonFinancialStore.grantMoneticCredit(token, recipient.id, 5000000);
+    if (atomicGrant) {
+      this.moneticClaims.add(claimKey);
+      this.moneticCreditsXaf.set(recipient.id, atomicGrant.balanceXaf);
+      void this.persistFinancialState();
+      return { success: true, link, monetic_credit_xaf: atomicGrant.balanceXaf, alreadyClaimed: !atomicGrant.credited };
+    }
+
     if (this.moneticClaims.has(claimKey)) {
       return { success: true, link, monetic_credit_xaf: this.moneticCreditsXaf.get(recipient.id) || 0, alreadyClaimed: true };
     }
-
-    // Synchronous check-and-set prevents duplicate claims within this server process.
     this.moneticClaims.add(claimKey);
     this.moneticCreditsXaf.set(recipient.id, (this.moneticCreditsXaf.get(recipient.id) || 0) + 5000000);
     void this.persistFinancialState();
