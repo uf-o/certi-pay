@@ -228,7 +228,6 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const SESSION_USER_ID_KEY = 'certified_active_user_id';
-const SESSION_TOKEN_KEY = 'certified_session_token';
 const DEFAULT_USER_ID = '';
 const AUTO_WALKTHROUGH_STORAGE_KEY = 'certified_auto_walkthrough_enabled';
 
@@ -1288,7 +1287,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
         try {
           sessionStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
-          if (data.token) sessionStorage.setItem(SESSION_TOKEN_KEY, data.token);
         } catch (_) {}
 
         setCurrentUser(data.user);
