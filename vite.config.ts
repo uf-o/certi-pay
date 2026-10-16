@@ -24,4 +24,12 @@ export default defineConfig({
     // Vite supports null to disable its file watcher in that environment.
     watch: disableHmr ? null : undefined,
   },
+  build: {
+    rollupOptions: {
+      input: {
+        main: path.resolve(projectRoot, 'index.html'),
+        connexion: path.resolve(projectRoot, 'connexion.html'),
+      },
+    },
+  },
 });
