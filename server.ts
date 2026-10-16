@@ -1497,10 +1497,18 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     const privatePaths = new Set([
       '/api/pay/me', '/api/pay/history', '/api/pay/users',
       '/api/pay/user-payment-links', '/api/pay/generate-payment-link',
-      '/api/pay/claim-payment-link', '/api/pay/transfer', '/api/pay/swap'
+      '/api/pay/claim-payment-link', '/api/pay/transfer', '/api/pay/swap',
+      '/api/pay/projects', '/api/pay/create-expense',
+      '/api/pay/deposit-market-payout', '/api/pay/aid/receive-donation',
+      '/api/pay/referral/claim-reward'
     ]);
-    if (req.method === 'GET' && /^\/api\/pay\/payment-link\/[^/]+$/.test(req.path)) return next();
-    if (!privatePaths.has(req.path)) return next();
+    const privatePathPatterns = [
+      /^\/api\/pay\/projects\/[^/]+\/claim-budget$/,
+      /^\/api\/pay\/receipts\/[^/]+$/
+    ];
+    // Public exceptions are read-only link previews and public rate/metadata endpoints.
+    if (req.method === 'GET' && (/^\/api\/pay\/payment-link\/[^/]+$/.test(req.path) || /^\/api\/pay\/payment-link\/[^/]+\/preview\.svg$/.test(req.path))) return next();
+    if (!privatePaths.has(req.path) && !privatePathPatterns.some(pattern => pattern.test(req.path))) return next();
     const userId = getSessionUserId(req);
     if (!userId) return res.status(401).json({ success: false, error: 'Session expirée ou invalide. Veuillez vous reconnecter.' });
     const claimedHeader = req.headers['x-certified-user-id'];
