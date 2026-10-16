@@ -1,5 +1,4 @@
 import React from 'react';
-import { PasswordGate } from './components/PasswordGate.js';
 import { AppProvider, useApp } from './context/AppContext.js';
 import { Header } from './components/Header.js';
 import { MobileFloatingNav } from './components/MobileFloatingNav.js';
@@ -192,6 +191,21 @@ class CertifiedErrorBoundary extends React.Component<
 
 const AppContainer: React.FC = () => {
   const [urlValidateExpenseCode, setUrlValidateExpenseCode] = React.useState<string | null>(null);
+  const { currentUser, setShowGoogleAuthModal } = useApp();
+
+  React.useEffect(() => {
+    setShowGoogleAuthModal(!currentUser);
+  }, [currentUser, setShowGoogleAuthModal]);
+
+  // Never render private application content until the server has confirmed a session.
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+        <GoogleAuthModal />
+        <ToastContainer />
+      </div>
+    );
+  }
 
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -233,13 +247,11 @@ const AppContainer: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <PasswordGate>
-      <CertifiedErrorBoundary>
-        <AppProvider>
-          <AppContainer />
-        </AppProvider>
-      </CertifiedErrorBoundary>
-    </PasswordGate>
+    <CertifiedErrorBoundary>
+      <AppProvider>
+        <AppContainer />
+      </AppProvider>
+    </CertifiedErrorBoundary>
   );
 };
 
