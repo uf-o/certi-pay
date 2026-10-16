@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Connexion — CERTIFIED PAY</title>
+    <meta name="description" content="Certi-Pay — יהוה Monetic App. Plateforme de monétique et d'envoi de monnaie digitale en P2P." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#002470" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Certi-Pay" />
+    <meta property="og:title" content="Certi-Pay" />
+    <meta property="og:description" content="Certi-Pay — Monétique & Envoi de Monnaie Digitale P2P." />
+    <meta property="og:image" content="/images/icon-512.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300..800;1,300..800&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&family=Space+Grotesk:wght@400..700&display=swap" rel="stylesheet">
+  </head>
+  <body class="bg-[#F8FAFC] text-[#0F172A] antialiased selection:bg-[#002470] selection:text-white">
+    <div id="root"></div>
+    <script>
+      // Clean legacy caches while preserving the active payment-service-worker
+      (function () {
+        try {
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function (registrations) {
+              registrations.forEach(function (registration) {
+                if (registration.active && registration.active.scriptURL && !registration.active.scriptURL.includes('payment-service-worker')) {
+                  registration.unregister();
+                }
+              });
+            }).catch(function () {});
+          }
+          if ('caches' in window) {
+            caches.keys().then(function (keys) {
+              keys.filter(function (key) { return key.indexOf('certified-pwa-legacy') === 0; })
+                  .forEach(function (key) { caches.delete(key); });
+            }).catch(function () {});
+          }
+        } catch (_) {}
+      })();
+    </script>
+    <script src="/app.js"></script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
