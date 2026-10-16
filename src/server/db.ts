@@ -1582,7 +1582,7 @@ class MasterDatabase {
         available = minor;
       } else {
         const factor = Math.pow(10, curr.decimals);
-        const major = isSuperadmin ? UNLIMITED_BALANCE : (minor / factor);
+        const major = isSuperadmin ? SUPERADMIN_MAX_BALANCE : (minor / factor);
         formatted = major.toLocaleString('en-US', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
         available = major;
       }
@@ -1590,38 +1590,38 @@ class MasterDatabase {
       return {
         user_id: userId,
         currency_code: curr.code,
-        balance_minor: isSuperadmin ? UNLIMITED_BALANCE : minor,
+        balance_minor: isSuperadmin ? SUPERADMIN_MAX_BALANCE : minor,
         balance_formatted: formatted,
-        available_balance: isSuperadmin ? UNLIMITED_BALANCE : available
+        available_balance: available
       };
     });
   }
 
   public getUserBalanceForCurrency(userId: string, currencyCode: string): UserBalance {
-    const isSuperadmin = this.isUnlimitedBalanceUser(userId);
+    const isSuperadmin = userId === SUPERADMIN_ID;
     const userMap = this.balances.get(userId) || new Map<string, number>();
     const curr = this.currencies.get(currencyCode) || { id: currencyCode, code: currencyCode, name: currencyCode, symbol: currencyCode, decimals: 2, is_native_points: false, is_fiat: true, flag_emoji: '🌐', status: 'active' };
-    const minor = isSuperadmin ? UNLIMITED_BALANCE : (userMap.get(currencyCode) || 0);
+    const minor = isSuperadmin ? SUPERADMIN_MAX_BALANCE : (userMap.get(currencyCode) || 0);
 
     let formatted = '0.00';
     let available = 0;
 
     if (curr.decimals === 0) {
-      formatted = isSuperadmin ? '∞' : minor.toLocaleString('en-US');
+      formatted = minor.toLocaleString('en-US');
       available = minor;
     } else {
       const factor = Math.pow(10, curr.decimals);
-      const major = isSuperadmin ? UNLIMITED_BALANCE : (minor / factor);
-      formatted = isSuperadmin ? '∞' : major.toLocaleString('en-US', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
+      const major = isSuperadmin ? SUPERADMIN_MAX_BALANCE : (minor / factor);
+      formatted = major.toLocaleString('en-US', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
       available = major;
     }
 
     return {
       user_id: userId,
       currency_code: currencyCode,
-      balance_minor: isSuperadmin ? UNLIMITED_BALANCE : minor,
+      balance_minor: isSuperadmin ? SUPERADMIN_MAX_BALANCE : minor,
       balance_formatted: formatted,
-      available_balance: isSuperadmin ? UNLIMITED_BALANCE : available
+      available_balance: isSuperadmin ? SUPERADMIN_MAX_BALANCE : available
     };
   }
 
@@ -1666,7 +1666,7 @@ class MasterDatabase {
 
     // Get current balance in minor units
     const userMap = this.balances.get(userId) || new Map<string, number>();
-    const currentSourceMinor = isSuperadmin ? UNLIMITED_BALANCE : (userMap.get(fromCurrency) || 0);
+    const currentSourceMinor = isSuperadmin ? SUPERADMIN_MAX_BALANCE : (userMap.get(fromCurrency) || 0);
 
     if (!isSuperadmin && currentSourceMinor < fromAmountMinor) {
       const avail = fromCurr.decimals === 0 ? currentSourceMinor : (currentSourceMinor / fromFactor).toFixed(fromCurr.decimals);
@@ -1688,8 +1688,8 @@ class MasterDatabase {
       userMap.set(toCurrency, newDestMinor);
       this.balances.set(userId, userMap);
     } else {
-      userMap.set(fromCurrency, UNLIMITED_BALANCE);
-      userMap.set(toCurrency, UNLIMITED_BALANCE);
+      userMap.set(fromCurrency, SUPERADMIN_MAX_BALANCE);
+      userMap.set(toCurrency, SUPERADMIN_MAX_BALANCE);
       this.balances.set(userId, userMap);
     }
 
@@ -1782,7 +1782,7 @@ class MasterDatabase {
     const amountMinor = Math.round(amount * factor);
 
     const senderMap = this.balances.get(sender.id) || new Map<string, number>();
-    const senderBalanceMinor = isSuperadminSender ? UNLIMITED_BALANCE : (senderMap.get(currency) || 0);
+    const senderBalanceMinor = isSuperadminSender ? SUPERADMIN_MAX_BALANCE : (senderMap.get(currency) || 0);
 
     if (!isSuperadminSender && senderBalanceMinor < amountMinor) {
       const avail = curr.decimals === 0 ? senderBalanceMinor : (senderBalanceMinor / factor).toFixed(curr.decimals);
@@ -1797,11 +1797,11 @@ class MasterDatabase {
       senderMap.set(currency, senderBalanceMinor - amountMinor);
       this.balances.set(sender.id, senderMap);
     } else {
-      senderMap.set(currency, UNLIMITED_BALANCE);
+      senderMap.set(currency, SUPERADMIN_MAX_BALANCE);
       this.balances.set(sender.id, senderMap);
     }
 
-    recipientMap.set(currency, this.isUnlimitedBalanceUser(recipient.id) ? UNLIMITED_BALANCE : recipientBalanceMinor + amountMinor);
+    recipientMap.set(currency, recipientBalanceMinor + amountMinor);
     this.balances.set(recipient.id, recipientMap);
 
     const txId = `tx_p2p_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
@@ -1862,7 +1862,7 @@ class MasterDatabase {
       return { success: false, error: 'Expéditeur non identifié. Veuillez vous connecter pour générer un lien d\'envoi de 1 000 $.' };
     }
 
-    const isSuperadminSender = this.isUnlimitedBalanceUser(sender.id) || sender.code === SUPERADMIN_CODE;
+    const isSuperadminSender = sender.id === SUPERADMIN_ID || sender.code === SUPERADMIN_CODE;
     const curr = this.currencies.get(currency) || this.currencies.get('USD') || {
       id: 'USD',
       decimals: 2
@@ -1872,7 +1872,7 @@ class MasterDatabase {
     const amountMinor = Math.round(amount * factor);
 
     const senderMap = this.balances.get(sender.id) || new Map<string, number>();
-    const senderBalanceMinor = isSuperadminSender ? UNLIMITED_BALANCE : (senderMap.get(currency) || 0);
+    const senderBalanceMinor = isSuperadminSender ? SUPERADMIN_MAX_BALANCE : (senderMap.get(currency) || 0);
 
     // If sender is not superadmin and balance is lower than 1000$, allow top up or adjust
     if (!isSuperadminSender && senderBalanceMinor < amountMinor) {
