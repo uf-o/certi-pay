@@ -355,8 +355,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return DEFAULT_USER_ID;
   });
 
-  // Session credentials are held in an HttpOnly cookie, never browser storage.
-  const [sessionToken, setSessionToken] = useState<string>('');
+  // Short-lived bearer fallback for embedded previews that block cookies.
+  const [sessionToken, setSessionToken] = useState<string>(() => {
+    try {
+      return typeof window !== 'undefined' ? sessionStorage.getItem('certi_pay_session_token') || '' : '';
+    } catch (_) {
+      return '';
+    }
+  });
 
   // Cached profile data is display-only and must never establish an authenticated session.
   // The server must confirm the HttpOnly session cookie before private UI is rendered.
@@ -726,13 +732,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const sessionTokenRef = useRef(sessionToken);
   sessionTokenRef.current = sessionToken;
 
-  // Session-isolated authenticated fetch wrapper
+  // Authenticated fetch supports both HttpOnly cookies and a signed bearer fallback.
   const authFetch = useCallback(async (url: string, options?: RequestInit): Promise<Response> => {
-    // The HttpOnly session cookie is the only authentication credential.
-    // Client-provided user IDs and JavaScript-readable bearer tokens are not trusted.
     const customHeaders: Record<string, string> = {
       ...((options?.headers as Record<string, string>) || {})
     };
+    const token = sessionTokenRef.current;
+    if (token && !customHeaders.Authorization && !customHeaders.authorization) {
+      customHeaders.Authorization = `Bearer ${token}`;
+    }
     const response = await fetch(url, { ...options, headers: customHeaders, credentials: 'same-origin' });
     // Only the canonical session/profile endpoint may invalidate the signed-in UI.
     // Ancillary endpoints (history, users, payment links, etc.) can return 401 while
@@ -744,6 +752,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setActiveUserId('');
       setSessionToken('');
       sessionTokenRef.current = '';
+      try { sessionStorage.removeItem('certi_pay_session_token'); } catch (_) {}
     }
     return response;
   }, []);
@@ -1243,12 +1252,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (data.token) {
           setSessionToken(data.token);
           sessionTokenRef.current = data.token;
+          try { sessionStorage.setItem('certi_pay_session_token', data.token); } catch (_) {}
         }
         try {
           localStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           sessionStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
-          if (data.token) {
-          }
           localStorage.setItem(`certified_user_profile_${data.user.id}`, JSON.stringify(data.user));
           if (data.balances) {
             localStorage.setItem(`certified_user_balances_${data.user.id}`, JSON.stringify(data.balances));
@@ -1450,6 +1458,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     try {
       localStorage.removeItem(SESSION_USER_ID_KEY);
       sessionStorage.removeItem(SESSION_USER_ID_KEY);
+      sessionStorage.removeItem('certi_pay_session_token');
     } catch (_) {}
 
     setActiveUserId('');
@@ -2128,12 +2137,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (data.token) {
           setSessionToken(data.token);
           sessionTokenRef.current = data.token;
+          try { sessionStorage.setItem('certi_pay_session_token', data.token); } catch (_) {}
         }
         try {
           localStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           sessionStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
-          if (data.token) {
-          }
           localStorage.setItem(`certified_user_profile_${data.user.id}`, JSON.stringify(data.user));
           if (data.balances) {
             localStorage.setItem(`certified_user_balances_${data.user.id}`, JSON.stringify(data.balances));
