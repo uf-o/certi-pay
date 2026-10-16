@@ -1658,7 +1658,7 @@ class MasterDatabase {
       return { success: false, error: `Exchange rate unavailable for ${fromCurrency} -> ${toCurrency}.` };
     }
 
-    const isSuperadmin = this.isUnlimitedBalanceUser(userId);
+    const isSuperadmin = userId === SUPERADMIN_ID;
 
     // Convert amount to integer minor units
     const fromFactor = Math.pow(10, fromCurr.decimals);
