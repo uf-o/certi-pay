@@ -1,4 +1,5 @@
 import express from 'express';
+import { applySecurityMiddleware } from './src/server/securityMiddleware.js';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import path from 'path';
 import fs from 'fs';
@@ -40,6 +41,7 @@ const PORT = 3000;
 
 async function createServerApp() {
   const app = express();
+  applySecurityMiddleware(app);
   const expenseRecords = new Map<string, {
     id: string; token: string; payer_id: string; provider: string; purpose: string;
     category: string; amount: number; currency: string; status: 'pending'|'validated';
