@@ -191,11 +191,25 @@ class CertifiedErrorBoundary extends React.Component<
 
 const AppContainer: React.FC = () => {
   const [urlValidateExpenseCode, setUrlValidateExpenseCode] = React.useState<string | null>(null);
-  const { currentUser, setShowGoogleAuthModal } = useApp();
+  const { currentUser, authInitialized, setShowGoogleAuthModal } = useApp();
+  const isAuthPage = typeof window !== 'undefined' && window.location.pathname.endsWith('/connexion.html');
 
   React.useEffect(() => {
-    setShowGoogleAuthModal(!currentUser);
-  }, [currentUser, setShowGoogleAuthModal]);
+    if (typeof window === 'undefined') return;
+
+    if (isAuthPage) {
+      setShowGoogleAuthModal(!currentUser);
+      // A successful login/signup on the dedicated page always returns to the app home.
+      if (currentUser) window.location.replace('/');
+      return;
+    }
+
+    setShowGoogleAuthModal(false);
+    // Do not redirect until the server has checked the existing HttpOnly session cookie.
+    if (authInitialized && !currentUser) {
+      window.location.replace('/connexion.html');
+    }
+  }, [isAuthPage, currentUser, authInitialized, setShowGoogleAuthModal]);
 
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -207,12 +221,23 @@ const AppContainer: React.FC = () => {
     }
   }, []);
 
-  // Never render private application content until the server has confirmed a session.
-  if (!currentUser) {
+  // The login/register screen lives on its own URL, separate from the application home.
+  if (isAuthPage) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
         <GoogleAuthModal />
         <ToastContainer />
+      </div>
+    );
+  }
+
+  // Keep the private app hidden while the server validates the existing session.
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex items-center justify-center">
+        <div className="text-xs font-mono uppercase tracking-widest text-[#2563EB]">
+          Chargement sécurisé de votre compte…
+        </div>
       </div>
     );
   }
