@@ -80,6 +80,12 @@ async function createServerApp() {
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
     res.setHeader('Set-Cookie', SESSION_COOKIE + '=' + encodeURIComponent(token) + '; HttpOnly; SameSite=None; Path=/; Max-Age=' + Math.floor(SESSION_TTL_MS / 1000) + secure);
   };
+  // Issue a server-side session and persist it in the HttpOnly cookie.
+  // Keep this helper name because the PIN and legacy-compatible login routes call it.
+  const issueSessionCookie = (_req: express.Request, res: express.Response, userId: string) => {
+    const token = createSessionToken(userId);
+    setSessionCookie(res, token);
+  };
   const clearSessionCookie = (res: express.Response) => {
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
     res.setHeader('Set-Cookie', SESSION_COOKIE + '=; HttpOnly; SameSite=None; Path=/; Max-Age=0' + secure);
