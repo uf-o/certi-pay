@@ -42,11 +42,6 @@ export const SUPERADMIN_CODE = 'CR-9901';
 export const SUPERADMIN_MAX_BALANCE = 999999999999999;
 export const SUPERADMIN_PASSWORD = 'r3108Y1905@';
 
-// @jcnseke has a persistent unlimited-resource account. Store a finite safe integer
-// internally because JSON cannot serialize Infinity; expose the infinity symbol to clients.
-const UNLIMITED_USERNAME = 'jcnseke';
-const UNLIMITED_BALANCE = Number.MAX_SAFE_INTEGER;
-
 // Master in-memory relational database state with full query interfaces
 class MasterDatabase {
   private sectors: Map<string, Sector> = new Map();
@@ -1483,11 +1478,6 @@ class MasterDatabase {
   // CERTIFIED-PAY SQL / FINANCIAL ATOMIC METHODS
   // ==========================================
 
-  public isUnlimitedBalanceUser(userId: string): boolean {
-    const user = this.users.get(userId);
-    return userId === SUPERADMIN_ID || String(user?.username || '').replace(/^@/, '').toLowerCase().trim() === UNLIMITED_USERNAME;
-  }
-
   public getUser(userId: string): CertifiedUser | undefined {
     return this.users.get(userId);
   }
@@ -1578,22 +1568,22 @@ class MasterDatabase {
   }
 
   public getUserBalances(userId: string): UserBalance[] {
-    const isSuperadmin = this.isUnlimitedBalanceUser(userId);
+    const isSuperadmin = userId === SUPERADMIN_ID;
     const userMap = this.balances.get(userId) || new Map<string, number>();
     const currencies = this.getCurrencies();
 
     return currencies.map(curr => {
-      let minor = isSuperadmin ? UNLIMITED_BALANCE : (userMap.get(curr.code) || 0);
+      let minor = isSuperadmin ? SUPERADMIN_MAX_BALANCE : (userMap.get(curr.code) || 0);
       let formatted = '0.00';
       let available = 0;
 
       if (curr.decimals === 0) {
-        formatted = isSuperadmin ? '∞' : minor.toLocaleString('en-US');
+        formatted = minor.toLocaleString('en-US');
         available = minor;
       } else {
         const factor = Math.pow(10, curr.decimals);
         const major = isSuperadmin ? UNLIMITED_BALANCE : (minor / factor);
-        formatted = isSuperadmin ? '∞' : major.toLocaleString('en-US', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
+        formatted = major.toLocaleString('en-US', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
         available = major;
       }
 
@@ -1786,7 +1776,7 @@ class MasterDatabase {
       return { success: false, error: `Unsupported currency ${currency}.` };
     }
 
-    const isSuperadminSender = this.isUnlimitedBalanceUser(sender.id) || sender.code === SUPERADMIN_CODE;
+    const isSuperadminSender = sender.id === SUPERADMIN_ID || sender.code === SUPERADMIN_CODE;
 
     const factor = Math.pow(10, curr.decimals);
     const amountMinor = Math.round(amount * factor);
@@ -2485,7 +2475,7 @@ class MasterDatabase {
       throw new Error("Utilisateur non trouvé dans le registre.");
     }
 
-    const isSuperadmin = this.isUnlimitedBalanceUser(user.id) || user.code === SUPERADMIN_CODE;
+    const isSuperadmin = user.id === SUPERADMIN_ID || user.code === SUPERADMIN_CODE;
     const userMap = this.balances.get(user.id) || new Map<string, number>();
 
     // Check virtual points balance (CTR is the native virtual point in Certified)
