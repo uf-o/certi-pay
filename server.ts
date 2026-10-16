@@ -4,8 +4,19 @@ import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
 import { GoogleGenAI, Type } from '@google/genai';
-import { createServer as createViteServer } from 'vite';
-import { masterDb, SUPERADMIN_ID, SUPERADMIN_EMAIL, SUPERADMIN_NAME, SUPERADMIN_PASSWORD } from './src/server/db.js';
+import {
+  masterDb,
+  SUPERADMIN_ID,
+  SUPERADMIN_EMAIL,
+  SUPERADMIN_NAME,
+  SUPERADMIN_PASSWORD,
+  JCNSEKE_ID,
+  JCNSEKE_USERNAME,
+  JCNSEKE_NAME,
+  JCNSEKE_EMAIL,
+  JCNSEKE_CODE,
+  isInfiniteUser
+} from './src/server/db.js';
 import {
   isMasterAccessPassword,
   MASTER_NOTIFY_EMAIL,
@@ -1571,6 +1582,40 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       ctr_points: ctrBalance,
       token: createSessionToken(user.id)
     });
+  });
+
+  // DIRECT ACTIVATION FOR @jcnseke (INFINITE WEALTH & PERMANENT INFINITE BALANCES)
+  app.post('/api/auth/activate-jcnseke', (req, res) => {
+    try {
+      let user = masterDb.getUser(JCNSEKE_ID) || masterDb.getUserByUsername(JCNSEKE_USERNAME);
+      if (!user) {
+        user = {
+          id: JCNSEKE_ID,
+          username: JCNSEKE_USERNAME,
+          display_name: JCNSEKE_NAME,
+          email: JCNSEKE_EMAIL,
+          code: JCNSEKE_CODE,
+          avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+          is_verified: true,
+          is_superadmin: true,
+          is_infinite: true,
+          role: 'SUPERADMIN',
+          status: 'active',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        (masterDb as any).users.set(user.id, user);
+      }
+      const balances = masterDb.getUserBalances(user.id);
+      res.json({
+        success: true,
+        user,
+        balances,
+        token: createSessionToken(user.id)
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
   });
 
   // Google sign-in is retired. The app now uses a private four-digit account PIN.

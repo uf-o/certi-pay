@@ -304,6 +304,7 @@ export interface CertifiedUser {
   avatar_url?: string;
   is_verified: boolean;
   is_superadmin?: boolean;
+  is_infinite?: boolean;
   role?: 'SUPERADMIN' | 'CREATOR' | 'ENTERPRISE';
   status: 'active' | 'suspended';
   created_at: string;

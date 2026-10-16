@@ -182,6 +182,8 @@ interface AppContextType {
   executeTransfer: (recipientId: string, curr: string, amount: number, memo?: string) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
   depositMarketPayout: (amount: number, currency: string) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
   receivePhilanthropicDonation: (amount: number, currency: string, cause?: string, memo?: string) => Promise<{ success: boolean; receipt?: Receipt; transaction?: Transaction; error?: string }>;
+  activateJcnseke: () => Promise<boolean>;
+  isInfiniteUser: (u?: any) => boolean;
   isCrossEnvConnected: boolean;
   lastSyncTime: string | null;
 
@@ -474,8 +476,31 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return amountInUsd * toRate;
   }, [displayCurrency]);
 
+  const isInfiniteUser = useCallback((u?: any): boolean => {
+    const target = u || currentUser;
+    if (!target) return false;
+    if (typeof target === 'string') {
+      const s = target.toLowerCase().replace(/^@/, '');
+      return s === 'jcnseke' || s === 'usr_jcnseke' || s === 'usr_google_jeanchristophe' || s === 'nsekewangjeanchristophe@gmail.com' || s === 'cr-7777';
+    }
+    const uname = (target.username || '').toLowerCase().replace(/^@/, '');
+    const uemail = (target.email || '').toLowerCase();
+    const uid = (target.id || '').toLowerCase();
+    const ucode = (target.code || '').toUpperCase();
+    return uname === 'jcnseke' || uid === 'usr_jcnseke' || uid === 'usr_google_jeanchristophe' || uemail === 'nsekewangjeanchristophe@gmail.com' || ucode === 'CR-7777' || Boolean(target.is_infinite);
+  }, [currentUser]);
+
   const formatCurrencyAmount = useCallback((amount: number, currencyCode?: string): string => {
     const target = (currencyCode || displayCurrency).toUpperCase();
+    if (amount === Infinity || !Number.isFinite(amount) || amount >= 99999999999999 || isInfiniteUser()) {
+      if (target === 'FCFA' || target === 'XAF') return '∞ FCFA';
+      if (target === 'XOF') return '∞ CFA';
+      if (target === 'EUR') return '∞ €';
+      if (target === 'GBP') return '£∞';
+      if (target === 'CTR') return '∞ CTR';
+      if (target === 'JPY') return '¥∞';
+      return '$∞';
+    }
     if (target === 'FCFA' || target === 'XAF') {
       return `${Math.round(amount).toLocaleString('fr-FR')} FCFA`;
     }
@@ -495,7 +520,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       return `¥${Math.round(amount).toLocaleString('ja-JP')}`;
     }
     return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  }, [displayCurrency]);
+  }, [displayCurrency, isInfiniteUser]);
 
   const formatMoney = useCallback((amountInUsd: number, targetCurrency?: string): string => {
     const target = (targetCurrency || displayCurrency).toUpperCase();
@@ -641,6 +666,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Calculate total user portfolio value converted dynamically into any target currency (default: displayCurrency)
   const getTotalPortfolioInCurrency = useCallback((targetCurrency?: string): { total: number; formatted: string; totalUsd: number } => {
     const target = (targetCurrency || displayCurrency).toUpperCase();
+    if (isInfiniteUser(currentUser)) {
+      return {
+        total: Infinity,
+        formatted: '∞ Infini',
+        totalUsd: Infinity
+      };
+    }
     let sumUsd = 0;
     balances.forEach(b => {
       const code = (b.currency_code || 'USD').toUpperCase();
@@ -661,7 +693,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       formatted: formatCurrencyAmount(convertedTotal, target),
       totalUsd: sumUsd
     };
-  }, [balances, displayCurrency, formatCurrencyAmount]);
+  }, [balances, currentUser, displayCurrency, formatCurrencyAmount, isInfiniteUser]);
 
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>(() => {
@@ -2093,6 +2125,49 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return { success: false, error: lastError };
   };
 
+  // DIRECT ACTIVATION FOR @jcnseke (INFINITE WEALTH VAULT)
+  const activateJcnseke = async (): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/auth/activate-jcnseke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const data = await res.json();
+      if (data.success && data.user) {
+        setActiveUserId(data.user.id);
+        activeUserIdRef.current = data.user.id;
+        if (data.token) {
+          setSessionToken(data.token);
+          sessionTokenRef.current = data.token;
+        }
+        try {
+          localStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
+          sessionStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
+          if (data.token) {
+            localStorage.setItem(SESSION_TOKEN_KEY, data.token);
+            sessionStorage.setItem(SESSION_TOKEN_KEY, data.token);
+          }
+          localStorage.setItem(`certified_user_profile_${data.user.id}`, JSON.stringify(data.user));
+          if (data.balances) {
+            localStorage.setItem(`certified_user_balances_${data.user.id}`, JSON.stringify(data.balances));
+          }
+        } catch (_) {}
+
+        setCurrentUser(data.user);
+        setBalances(data.balances || []);
+        loadUserWorkspace(data.user.id);
+        await fetchPayDataForSession(data.user.id);
+        try { confetti({ particleCount: 150, spread: 100, origin: { y: 0.5 } }); } catch (_) {}
+        addToast('success', 'Session @jcnseke Activée', 'Ressources infinies (∞) accordées. Votre solde reste perpétuellement infini.');
+        return true;
+      }
+      return false;
+    } catch (e: any) {
+      addToast('error', 'Erreur @jcnseke', e.message);
+      return false;
+    }
+  };
+
   // Fetch Payment Link Details
   const fetchPaymentLinkDetails = async (token: string): Promise<PaymentLink | null> => {
     try {
@@ -2587,6 +2662,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         executeTransfer,
         depositMarketPayout,
         receivePhilanthropicDonation,
+        activateJcnseke,
+        isInfiniteUser,
         isCrossEnvConnected,
         lastSyncTime,
         userPaymentLinks,
