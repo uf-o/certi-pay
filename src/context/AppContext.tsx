@@ -2316,6 +2316,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           await fetchPayDataForSession(targetUserId);
         }
 
+        // A repeat visit is intentionally silent: no second credit, reward popup, or history entry.
+        if (data.alreadyClaimed === true) {
+          try {
+            const cleanUrl = window.location.pathname;
+            window.history.replaceState({}, document.title, cleanUrl);
+          } catch (_) {}
+          return true;
+        }
+
         // Confetti celebration
         try {
           confetti({ particleCount: 100, spread: 80, origin: { y: 0.5 } });
