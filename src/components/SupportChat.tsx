@@ -12,7 +12,7 @@ const makeMessage = (role: ChatRole, content: string): ChatMessage => ({
 });
 
 export const SupportChat: React.FC = () => {
-  const { language } = useApp();
+  const { language, sessionToken, currentUser } = useApp();
   const isFr = language === 'fr';
   const isEs = language === 'es';
   const welcome = isFr
@@ -51,7 +51,11 @@ export const SupportChat: React.FC = () => {
     try {
       const response = await fetch('/api/assistant/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+          ...(currentUser?.id ? { 'x-certified-user-id': currentUser.id } : {})
+        },
         body: JSON.stringify({
           language,
           messages: nextMessages.map(({ role, content }) => ({ role, content }))
