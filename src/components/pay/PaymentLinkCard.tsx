@@ -57,6 +57,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
     setShowGoogleAuthModal,
     addToast,
     balances,
+    moneticCreditXaf,
     currencies,
     formatCurrencyAmount,
     displayCurrency,
@@ -75,7 +76,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
 
   // This permanent link has a server-enforced fixed amount; UI inputs are locked too.
   const [currency] = useState<string>('XAF');
-  const [amount] = useState<string>('5000000');
+  const [amount, setAmount] = useState<string>('5000000');
   const [memo, setMemo] = useState('');
   const [justCopiedToken, setJustCopiedToken] = useState<string | null>(null);
   const [latestGeneratedLink, setLatestGeneratedLink] = useState<any>(null);
@@ -192,6 +193,10 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
 
   return (
     <div id="payment-link-generator-container" className="space-y-6 font-mono">
+      <div className="bg-[#EFF6FF] border border-[#BFDBFE] p-4 flex items-center justify-between gap-3 text-sm">
+        <span className="font-bold text-[#1E40AF]">{isFr ? 'Votre crédit monétique CERTI-PAY' : 'Your CERTI-PAY monetic credit'}</span>
+        <strong className="text-[#1D4ED8]">{Number(moneticCreditXaf || 0).toLocaleString(isFr ? 'fr-FR' : 'en-US')} FCFA</strong>
+      </div>
       {/* Primary Generator Card */}
       <div className="bg-gradient-to-br from-white via-[#F8FAFC] to-[#EFF6FF] border-2 border-[#2563EB] p-5 sm:p-6 shadow-sm relative overflow-hidden">
         {/* Top Header Badge */}
@@ -211,8 +216,8 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
               </div>
               <p className="text-[11px] text-[#64748B] font-bold uppercase mt-0.5">
                 {isFr
-                  ? 'Montant libre au choix • Réception immédiate avec ou sans compte préalable'
-                  : 'Custom amount of your choice • Instant claim with or without an account'}
+                  ? 'Lien permanent • Crédit interne fixe par compte'
+                  : 'Permanent link • Fixed internal credit per account'}
               </p>
             </div>
           </div>
@@ -346,23 +351,10 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
               </div>
             </div>
 
-            {/* Step 2: Optional Memo Field */}
-            <div className="bg-white border border-[#CBD5E1] p-4 space-y-2">
-              <label className="block text-[11px] font-black text-[#0F172A] uppercase tracking-wider flex items-center space-x-1.5">
-                <MessageSquare className="w-3.5 h-3.5 text-[#2563EB]" />
-                <span>{isFr ? '2. Message ou motif d\'envoi (Optionnel) :' : '2. Transfer note / Memo (Optional):'}</span>
-              </label>
-              <input
-                type="text"
-                value={memo}
-                onChange={(e) => setMemo(e.target.value)}
-                placeholder={
-                  isFr
-                    ? `Ex : Virement de ${formatLinkAmount(parsedAmount > 0 ? parsedAmount : 100, currency)} pour honorer la mission.`
-                    : `e.g. Payment of ${formatLinkAmount(parsedAmount > 0 ? parsedAmount : 100, currency)} to settle project milestone.`
-                }
-                className="w-full bg-[#F8FAFC] border border-[#CBD5E1] focus:border-[#2563EB] focus:bg-white px-3 py-2 text-xs text-[#0F172A] focus:outline-hidden font-mono"
-              />
+            <div className="bg-[#EFF6FF] border border-[#BFDBFE] p-4 text-xs text-[#1E40AF]">
+              {isFr
+                ? 'Le lien est permanent et réutilisable. Chaque compte reçoit au maximum une attribution de 5 000 000 FCFA. Ce crédit reste interne à CERTI-PAY et ne peut être retiré ni converti en argent réel.'
+                : 'This permanent reusable link grants at most one 5,000,000 FCFA credit per account. The credit stays inside CERTI-PAY and cannot be withdrawn or converted into real money.'}
             </div>
 
             {/* Action button */}
