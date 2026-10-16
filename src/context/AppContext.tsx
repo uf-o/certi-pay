@@ -355,15 +355,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return DEFAULT_USER_ID;
   });
 
-  const [sessionToken, setSessionToken] = useState<string>(() => {
-    try {
-      if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
-        if (stored) return stored;
-      }
-    } catch (_) {}
-    return '';
-  });
+  // Session credentials are held in an HttpOnly cookie, never browser storage.
+  const [sessionToken, setSessionToken] = useState<string>('');
 
   const [currentUser, setCurrentUser] = useState<CertifiedUser | null>(() => {
     try {
@@ -1006,8 +999,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           setSessionToken(meRes.token);
           sessionTokenRef.current = meRes.token;
           try {
-            localStorage.setItem(SESSION_TOKEN_KEY, meRes.token);
-            sessionStorage.setItem(SESSION_TOKEN_KEY, meRes.token);
           } catch (_) {}
         }
       } else {
@@ -1187,8 +1178,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           localStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           sessionStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           if (data.token) {
-            localStorage.setItem(SESSION_TOKEN_KEY, data.token);
-            sessionStorage.setItem(SESSION_TOKEN_KEY, data.token);
           }
           localStorage.setItem(`certified_user_profile_${data.user.id}`, JSON.stringify(data.user));
           if (data.balances) {
@@ -1252,8 +1241,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           localStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           sessionStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           if (data.token) {
-            localStorage.setItem(SESSION_TOKEN_KEY, data.token);
-            sessionStorage.setItem(SESSION_TOKEN_KEY, data.token);
           }
           localStorage.setItem(`certified_user_profile_${data.user.id}`, JSON.stringify(data.user));
           if (data.balances) {
@@ -1365,8 +1352,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           localStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           sessionStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           if (data.token) {
-            localStorage.setItem(SESSION_TOKEN_KEY, data.token);
-            sessionStorage.setItem(SESSION_TOKEN_KEY, data.token);
           }
           localStorage.setItem(`certified_user_profile_${data.user.id}`, JSON.stringify(data.user));
           if (data.balances) {
@@ -1423,8 +1408,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           localStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           sessionStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           if (data.token) {
-            localStorage.setItem(SESSION_TOKEN_KEY, data.token);
-            sessionStorage.setItem(SESSION_TOKEN_KEY, data.token);
           }
           localStorage.setItem(`certified_user_profile_${data.user.id}`, JSON.stringify(data.user));
           if (data.balances) {
@@ -1458,9 +1441,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     try {
       localStorage.removeItem(SESSION_USER_ID_KEY);
-      localStorage.removeItem(SESSION_TOKEN_KEY);
       sessionStorage.removeItem(SESSION_USER_ID_KEY);
-      sessionStorage.removeItem(SESSION_TOKEN_KEY);
     } catch (_) {}
 
     setActiveUserId('');
@@ -2144,8 +2125,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           localStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           sessionStorage.setItem(SESSION_USER_ID_KEY, data.user.id);
           if (data.token) {
-            localStorage.setItem(SESSION_TOKEN_KEY, data.token);
-            sessionStorage.setItem(SESSION_TOKEN_KEY, data.token);
           }
           localStorage.setItem(`certified_user_profile_${data.user.id}`, JSON.stringify(data.user));
           if (data.balances) {
