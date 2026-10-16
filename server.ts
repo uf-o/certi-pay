@@ -1,6 +1,6 @@
 import express from 'express';
 import { applySecurityMiddleware } from './src/server/securityMiddleware.js';
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
@@ -50,13 +50,29 @@ async function createServerApp() {
   const professionalLinks = new Map<string, { id:string; user_id:string; professional_id:string; status:'connected'; created_at:string }>();
   const chatMessages = new Map<string, { id:string; sender_id:string; recipient_id:string; body:string; created_at:string }[]>();
 
-  // Opaque, random server-side sessions. User IDs are never accepted as proof of identity.
+  // Sessions are signed so every serverless instance can validate the same cookie.
+  // Prefer a dedicated SESSION_SECRET; stable server-side deployment secrets are fallbacks.
+  // The in-memory map remains only as a local-development fallback when no signing secret exists.
   const activeSessions = new Map<string, { userId: string; createdAt: number; expiresAt: number }>();
   const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+  const SESSION_SIGNING_SECRET = process.env.SESSION_SECRET
+    || process.env.JWT_SECRET
+    || process.env.DATABASE_URL
+    || process.env.GEMINI_API_KEY
+    || process.env.FIREBASE_PRIVATE_KEY
+    || '';
+  const signSessionPayload = (payload: string): string =>
+    createHmac('sha256', SESSION_SIGNING_SECRET).update(payload).digest('base64url');
   const createSessionToken = (userId: string): string => {
-    const token = randomBytes(32).toString('base64url');
     const now = Date.now();
-    activeSessions.set(token, { userId, createdAt: now, expiresAt: now + SESSION_TTL_MS });
+    const expiresAt = now + SESSION_TTL_MS;
+    if (SESSION_SIGNING_SECRET) {
+      const payload = Buffer.from(JSON.stringify({ sub: userId, iat: now, exp: expiresAt }), 'utf8').toString('base64url');
+      return payload + '.' + signSessionPayload(payload);
+    }
+    // Local-only fallback; production deployments should configure a stable secret.
+    const token = randomBytes(32).toString('base64url');
+    activeSessions.set(token, { userId, createdAt: now, expiresAt });
     return token;
   };
   const SESSION_COOKIE = 'certi_pay_session';
@@ -68,12 +84,6 @@ async function createServerApp() {
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
     res.setHeader('Set-Cookie', SESSION_COOKIE + '=; HttpOnly; SameSite=None; Path=/; Max-Age=0' + secure);
   };
-  const issueSessionCookie = (req: express.Request, res: express.Response, userId: string) => {
-    const previousToken = getBearerSessionToken(req);
-    if (previousToken) activeSessions.delete(previousToken);
-    const token = createSessionToken(userId);
-    setSessionCookie(res, token);
-  };
   // Authentication is cookie-only: JavaScript-readable bearer tokens are not accepted.
   const getBearerSessionToken = (req: express.Request): string => {
     const cookieHeader = req.headers.cookie || '';
@@ -84,6 +94,23 @@ async function createServerApp() {
   const getSessionUserId = (req: express.Request): string => {
     const token = getBearerSessionToken(req);
     if (!token) return '';
+    if (SESSION_SIGNING_SECRET) {
+      const separator = token.lastIndexOf('.');
+      if (separator <= 0) return '';
+      const payload = token.slice(0, separator);
+      const suppliedSignature = token.slice(separator + 1);
+      const expectedSignature = signSessionPayload(payload);
+      const supplied = Buffer.from(suppliedSignature, 'base64url');
+      const expected = Buffer.from(expectedSignature, 'base64url');
+      if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return '';
+      try {
+        const session = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+        if (typeof session.sub !== 'string' || !session.sub || !Number.isFinite(session.exp) || session.exp <= Date.now()) return '';
+        return session.sub;
+      } catch {
+        return '';
+      }
+    }
     const session = activeSessions.get(token);
     if (!session) return '';
     if (session.expiresAt <= Date.now()) {
@@ -1785,7 +1812,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   // Logout / Terminate Session
   app.post('/api/auth/logout', (req, res) => {
     const token = getBearerSessionToken(req);
-    if (token) activeSessions.delete(token);
+    if (token && !SESSION_SIGNING_SECRET) activeSessions.delete(token);
     clearSessionCookie(res);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ success: true, message: 'Session logged out cleanly.' });
