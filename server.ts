@@ -62,11 +62,11 @@ async function createServerApp() {
   const SESSION_COOKIE = 'certi_pay_session';
   const setSessionCookie = (res: express.Response, token: string) => {
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', SESSION_COOKIE + '=' + encodeURIComponent(token) + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + Math.floor(SESSION_TTL_MS / 1000) + secure);
+    res.setHeader('Set-Cookie', SESSION_COOKIE + '=' + encodeURIComponent(token) + '; HttpOnly; SameSite=None; Path=/; Max-Age=' + Math.floor(SESSION_TTL_MS / 1000) + secure);
   };
   const clearSessionCookie = (res: express.Response) => {
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', SESSION_COOKIE + '=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' + secure);
+    res.setHeader('Set-Cookie', SESSION_COOKIE + '=; HttpOnly; SameSite=None; Path=/; Max-Age=0' + secure);
   };
   const issueSessionCookie = (req: express.Request, res: express.Response, userId: string) => {
     const previousToken = getBearerSessionToken(req);
