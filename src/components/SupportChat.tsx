@@ -179,7 +179,7 @@ export const SupportChat: React.FC = () => {
         className="h-14 pl-4 pr-5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-xl flex items-center gap-3 transition-colors"
       >
         {open ? <X className="w-5 h-5" /> : <MessageCircle className="w-5 h-5" />}
-        <span className="font-display font-black uppercase tracking-wide text-xs">{isFr ? 'Besoin d’aide ?' : isEs ? '¿Necesitas ayuda?' : 'Need help?'}</span>
+        <span className="font-display font-black uppercase tracking-wide text-xs !text-white">{isFr ? 'Besoin d’aide ?' : isEs ? '¿Necesitas ayuda?' : 'Need help?'}</span>
       </button>
     </div>
   );
