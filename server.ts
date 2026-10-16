@@ -405,6 +405,10 @@ async function createServerApp() {
   // Conversational in-app support assistant. The model can explain workflows, but never executes financial actions.
   app.post('/api/assistant/chat', async (req, res) => {
     try {
+      const authenticatedUserId = getAuthUserId(req);
+      if (!authenticatedUserId) {
+        return res.status(401).json({ error: 'Connectez-vous pour utiliser l’assistant.' });
+      }
       if (!ai) {
         return res.status(503).json({
           error: 'L’assistant IA est momentanément indisponible. La clé Gemini doit être configurée côté serveur.'
