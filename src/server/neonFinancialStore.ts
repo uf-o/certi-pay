@@ -74,6 +74,48 @@ export class NeonFinancialStore {
     }
   }
 
+  // Atomic, server-side idempotency for the permanent closed-loop monetic credit.
+  // Unique (token, user_id) guarantees one grant per account even across concurrent instances.
+  static async grantMoneticCredit(token: string, userId: string, amountXaf: number): Promise<{ credited: boolean; balanceXaf: number } | null> {
+    const db = getPool();
+    if (!db) return null;
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS public.certified_monetic_claims (
+          token text NOT NULL,
+          user_id text NOT NULL,
+          amount_xaf bigint NOT NULL CHECK (amount_xaf > 0),
+          claimed_at timestamptz NOT NULL DEFAULT now(),
+          PRIMARY KEY (token, user_id)
+        )
+      `);
+      const inserted = await client.query(
+        `INSERT INTO public.certified_monetic_claims (token, user_id, amount_xaf)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (token, user_id) DO NOTHING
+         RETURNING user_id`,
+        [token, userId, Math.floor(amountXaf)]
+      );
+      const balance = await client.query(
+        'SELECT COALESCE(SUM(amount_xaf), 0)::bigint AS balance_xaf FROM public.certified_monetic_claims WHERE user_id = $1',
+        [userId]
+      );
+      await client.query('COMMIT');
+      return {
+        credited: inserted.rowCount === 1,
+        balanceXaf: Number(balance.rows[0]?.balance_xaf || 0)
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      console.error('[NeonFinancialStore] Atomic monetic credit claim failed:', error);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   static async appendTransaction(transaction: Transaction): Promise<boolean> {
     const db = getPool();
     if (!db) return false;

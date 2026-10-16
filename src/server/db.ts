@@ -32,6 +32,7 @@ import { CREATIVE_SKILLS_DATA, SKILL_CATEGORIES_DATA } from '../data/creativeSki
 import { OpportunityChainGenerator, CompleteOpportunityChain } from '../data/opportunityChainGenerator.js';
 import { CraftSectorOpportunityEngine } from '../data/craftSectorOpportunityEngine.js';
 import { PersistedStorageManager } from './persistedStorage.js';
+import { NeonFinancialStore } from './neonFinancialStore.js';
 
 // Superadmin Identity & Infinite Central Treasury Constants
 export const SUPERADMIN_ID = 'usr_google_jeanchristophe';
@@ -98,6 +99,9 @@ class MasterDatabase {
   private transactions: Map<string, Transaction> = new Map();
   private receipts: Map<string, Receipt> = new Map();
   private paymentLinks: Map<string, PaymentLink> = new Map();
+  // Internal-only monetic credits are deliberately isolated from fiat/token balances.
+  private moneticCreditsXaf: Map<string, number> = new Map();
+  private moneticClaims: Set<string> = new Set();
   private projectBudgets: Map<string, ProjectBudget> = new Map();
   private auditLogs: AuditLog[] = [];
   private activeUserId: string = '';
@@ -147,6 +151,8 @@ class MasterDatabase {
         });
         (state.receipts || []).forEach((item: Receipt) => this.receipts.set(item.transaction_id, item));
         (state.paymentLinks || []).forEach((item: { key: string; value: PaymentLink }) => this.paymentLinks.set(item.key, item.value));
+        (state.moneticCreditsXaf || []).forEach((item: { userId: string; amount: number }) => this.moneticCreditsXaf.set(item.userId, Number(item.amount) || 0));
+        (state.moneticClaims || []).forEach((item: string) => this.moneticClaims.add(item));
         (state.projectBudgets || []).forEach((item: { key: string; value: ProjectBudget }) => this.projectBudgets.set(item.key, item.value));
         if (Array.isArray(state.auditLogs)) this.auditLogs = state.auditLogs as AuditLog[];
         console.log('[MasterDb] Restored durable financial account state from central persistence.');
@@ -177,6 +183,8 @@ class MasterDatabase {
         })),
         receipts: Array.from(this.receipts.values()),
         paymentLinks: Array.from(this.paymentLinks.entries()).map(([key, value]) => ({ key, value })),
+        moneticCreditsXaf: Array.from(this.moneticCreditsXaf.entries()).map(([userId, amount]) => ({ userId, amount })),
+        moneticClaims: Array.from(this.moneticClaims.values()),
         projectBudgets: Array.from(this.projectBudgets.entries()).map(([key, value]) => ({ key, value })),
         auditLogs: this.auditLogs
       };
@@ -1978,6 +1986,73 @@ class MasterDatabase {
     this.logAudit('PAYMENT_LINK_CREATED', sender.id, `Created ${amount}$ payment link ${linkId} (token: ${token})`);
 
     return { success: true, link: paymentLink };
+  }
+
+  // Create/retrieve the single permanent 5,000,000 XAF monetic-credit link.
+  // The credit is a closed-loop in-app unit and is never added to fiat or exchange balances.
+  public createMoneticPaymentLink(senderId: string): { success: boolean; link?: PaymentLink; error?: string } {
+    const sender = this.users.get(senderId) || this.getUserByCode(senderId) || this.getUserByUsername(senderId);
+    if (!sender) return { success: false, error: 'Connexion requise pour créer le lien monétique.' };
+
+    const token = 'certipay-monetic-5000000-permanent-v1';
+    let link = this.paymentLinks.get(token);
+    if (!link) {
+      link = {
+        id: 'plink_certipay_monetic_5000000_permanent_v1',
+        token,
+        sender_id: sender.id,
+        sender_name: 'CERTI-PAY',
+        sender_code: 'CERTI-PAY',
+        sender_email: '',
+        amount: 5000000,
+        currency: 'XAF',
+        memo: 'Crédit monétique interne CERTI-PAY — non retirable et non convertible',
+        status: 'active',
+        created_at: new Date().toISOString()
+      };
+      this.paymentLinks.set(token, link);
+      this.paymentLinks.set(link.id, link);
+      void this.persistFinancialState();
+    }
+    return { success: true, link };
+  }
+
+  // Idempotent per authenticated account: repeated claims never add a second credit.
+  public async claimMoneticPaymentLink(params: { token: string; recipientUserId: string }): Promise<{
+    success: boolean; link?: PaymentLink; monetic_credit_xaf?: number; alreadyClaimed?: boolean; error?: string
+  }> {
+    const { token, recipientUserId } = params;
+    if (token !== 'certipay-monetic-5000000-permanent-v1') {
+      return { success: false, error: 'Lien monétique introuvable ou invalide.' };
+    }
+    const recipient = this.users.get(recipientUserId) || this.getUserByCode(recipientUserId) || this.getUserByUsername(recipientUserId);
+    if (!recipient) return { success: false, error: 'Compte destinataire introuvable.' };
+
+    const claimKey = token + ':' + recipient.id;
+    const link = this.paymentLinks.get(token);
+    if (!link) return { success: false, error: 'Lien monétique introuvable ou invalide.' };
+
+    // Prefer a database uniqueness constraint so parallel requests and multiple server
+    // instances cannot award the same permanent link twice to one account.
+    const atomicGrant = await NeonFinancialStore.grantMoneticCredit(token, recipient.id, 5000000);
+    if (atomicGrant) {
+      this.moneticClaims.add(claimKey);
+      this.moneticCreditsXaf.set(recipient.id, atomicGrant.balanceXaf);
+      void this.persistFinancialState();
+      return { success: true, link, monetic_credit_xaf: atomicGrant.balanceXaf, alreadyClaimed: !atomicGrant.credited };
+    }
+
+    if (this.moneticClaims.has(claimKey)) {
+      return { success: true, link, monetic_credit_xaf: this.moneticCreditsXaf.get(recipient.id) || 0, alreadyClaimed: true };
+    }
+    this.moneticClaims.add(claimKey);
+    this.moneticCreditsXaf.set(recipient.id, (this.moneticCreditsXaf.get(recipient.id) || 0) + 5000000);
+    void this.persistFinancialState();
+    return { success: true, link, monetic_credit_xaf: this.moneticCreditsXaf.get(recipient.id) || 0, alreadyClaimed: false };
+  }
+
+  public getMoneticCreditBalanceXaf(userId: string): number {
+    return this.moneticCreditsXaf.get(userId) || 0;
   }
 
   // GET PAYMENT LINK DETAILS

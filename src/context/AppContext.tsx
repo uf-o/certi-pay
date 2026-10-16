@@ -174,6 +174,7 @@ interface AppContextType {
   showPayHubTour: boolean;
   setShowPayHubTour: (show: boolean) => void;
   balances: UserBalance[];
+  moneticCreditXaf: number;
   currencies: Currency[];
   transactions: Transaction[];
   selectedReceipt: Receipt | null;
@@ -520,6 +521,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [displayCurrency, convertAmountFromUsd, formatCurrencyAmount]);
 
   const [payTab, setPayTab] = useState<'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp'>('swap');
+  const [moneticCreditXaf, setMoneticCreditXaf] = useState<number>(0);
   const [balances, setBalances] = useState<UserBalance[]>(() => {
     try {
       if (typeof window !== 'undefined') {
@@ -995,6 +997,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (meRes.user) {
         setCurrentUser(meRes.user);
         setBalances(meRes.balances || []);
+        setMoneticCreditXaf(Number(meRes.monetic_credit_xaf) || 0);
         try {
           if (typeof window !== 'undefined') {
             localStorage.setItem(SESSION_USER_ID_KEY, meRes.user.id);
@@ -2295,6 +2298,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const data = await res.json();
 
       if (data.success && data.link) {
+        if (typeof data.monetic_credit_xaf === 'number') setMoneticCreditXaf(data.monetic_credit_xaf);
         try {
           localStorage.removeItem('certified_pending_claim_1000');
         } catch (_) {}
@@ -2310,6 +2314,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           void syncAccountToFirestore(targetUserId, data.updated_balances, data.transaction);
         } else {
           await fetchPayDataForSession(targetUserId);
+        }
+
+        // A repeat visit is intentionally silent: no second credit, reward popup, or history entry.
+        if (data.alreadyClaimed === true) {
+          try {
+            const cleanUrl = window.location.pathname;
+            window.history.replaceState({}, document.title, cleanUrl);
+          } catch (_) {}
+          return true;
         }
 
         // Confetti celebration
@@ -2656,6 +2669,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         showPayHubTour: false,
         setShowPayHubTour: () => {},
         balances,
+        moneticCreditXaf,
         currencies,
         transactions,
         selectedReceipt,

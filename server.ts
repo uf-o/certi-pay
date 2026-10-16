@@ -1595,6 +1595,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       user,
       balances,
       ctr_points: ctrBalance,
+      monetic_credit_xaf: masterDb.getMoneticCreditBalanceXaf(user.id),
 
       guarantee: {
         fees: '0% for verified members',
@@ -2043,7 +2044,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const memo = typeof req.body?.memo === 'string' ? req.body.memo.trim().slice(0, 240) : '';
       if (!senderId) return res.status(401).json({ success: false, error: 'Connexion requise pour envoyer un paiement.' });
       if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ success: false, error: 'Le montant doit être supérieur à zéro.' });
-      const result = masterDb.createPaymentLink({ senderId, amount, currency, memo });
+      const result = memo === 'CERTIPAY_MONETIC_5000000_PERMANENT'
+        ? masterDb.createMoneticPaymentLink(senderId)
+        : masterDb.createPaymentLink({ senderId, amount, currency, memo });
       if (!result.success || !result.link) return res.status(400).json({ success: false, error: result.error || 'Impossible de générer le lien.' });
       res.json({ success: true, link: result.link });
     } catch (err: any) {
@@ -2093,6 +2096,20 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         return res.status(401).json({
           success: false,
           error: 'Veuillez vous connecter ou créer votre compte pour encaisser les 1 000 $.'
+        });
+      }
+
+      // The permanent monetic credit is a closed-loop internal balance: no FX refresh,
+      // fiat balance credit, cash-out, or exchange operation is performed.
+      if (token === 'certipay-monetic-5000000-permanent-v1') {
+        const result = await masterDb.claimMoneticPaymentLink({ token, recipientUserId: getAuthUserId(req) || recipientUserId });
+        if (!result.success) return res.status(400).json({ success: false, error: result.error });
+        return res.json({
+          success: true,
+          link: result.link,
+          monetic_credit_xaf: result.monetic_credit_xaf,
+          alreadyClaimed: result.alreadyClaimed,
+          updated_balances: masterDb.getUserBalances(getAuthUserId(req) || recipientUserId)
         });
       }
 
