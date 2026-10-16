@@ -52,16 +52,28 @@ async function createServerApp() {
 
   // Opaque, random server-side sessions. User IDs are never accepted as proof of identity.
   const activeSessions = new Map<string, { userId: string; createdAt: number; expiresAt: number }>();
-  const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
   const createSessionToken = (userId: string): string => {
     const token = randomBytes(32).toString('base64url');
     const now = Date.now();
     activeSessions.set(token, { userId, createdAt: now, expiresAt: now + SESSION_TTL_MS });
     return token;
   };
+  const SESSION_COOKIE = 'certi_pay_session';
+  const setSessionCookie = (res: express.Response, token: string) => {
+    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    res.setHeader('Set-Cookie', SESSION_COOKIE + '=' + encodeURIComponent(token) + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + Math.floor(SESSION_TTL_MS / 1000) + secure);
+  };
+  const clearSessionCookie = (res: express.Response) => {
+    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    res.setHeader('Set-Cookie', SESSION_COOKIE + '=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' + secure);
+  };
+  // Authentication is cookie-only: JavaScript-readable bearer tokens are not accepted.
   const getBearerSessionToken = (req: express.Request): string => {
-    const authHeader = req.headers.authorization;
-    return authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const cookieHeader = req.headers.cookie || '';
+    const entry = cookieHeader.split(';').map(part => part.trim()).find(part => part.startsWith(SESSION_COOKIE + '='));
+    if (!entry) return '';
+    try { return decodeURIComponent(entry.slice(SESSION_COOKIE.length + 1)); } catch { return ''; }
   };
   const getSessionUserId = (req: express.Request): string => {
     const token = getBearerSessionToken(req);
@@ -1532,7 +1544,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       user,
       balances,
       ctr_points: ctrBalance,
-      token: getBearerSessionToken(req) || '',
+
       guarantee: {
         fees: '0% for verified members',
         settlement: 'Instant 24/7 ACID atomic transfers',
@@ -1769,12 +1781,13 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const balances = masterDb.getUserBalances(user.id);
       const ctrBalance = balances.find((b: any) => b.currency_code === 'CTR')?.balance_minor || 0;
       await (masterDb as any).persistFinancialState?.();
+      const sessionToken = createSessionToken(user.id);
+      setSessionCookie(res, sessionToken);
       res.json({
         success: true,
         user: safeUserForClient(user),
         balances,
-        ctr_points: ctrBalance,
-        token: createSessionToken(user.id)
+        ctr_points: ctrBalance
       });
     } catch (err: any) {
       console.error('[PIN auth] Failed:', err?.message || err);
@@ -1791,6 +1804,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   app.post('/api/auth/logout', (req, res) => {
     const token = getBearerSessionToken(req);
     if (token) activeSessions.delete(token);
+    clearSessionCookie(res);
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ success: true, message: 'Session logged out cleanly.' });
   });
 
