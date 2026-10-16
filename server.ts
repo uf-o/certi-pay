@@ -1761,7 +1761,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       }
       const balances = masterDb.getUserBalances(user.id);
       const ctrBalance = balances.find((b: any) => b.currency_code === 'CTR')?.balance_minor || 0;
-      await (masterDb as any).persistFinancialState?.();
+      // Account mutations (signup / secret setup) are persisted at their mutation sites.
+      // A normal login changes no financial data, so do not serialize and write the entire
+      // financial database snapshot on every sign-in.
       issueSessionCookie(req, res, user.id);
       res.json({
         success: true,
