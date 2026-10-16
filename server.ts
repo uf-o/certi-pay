@@ -2102,7 +2102,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       // The permanent monetic credit is a closed-loop internal balance: no FX refresh,
       // fiat balance credit, cash-out, or exchange operation is performed.
       if (token === 'certipay-monetic-5000000-permanent-v1') {
-        const result = masterDb.claimMoneticPaymentLink({ token, recipientUserId: getAuthUserId(req) || recipientUserId });
+        const result = await masterDb.claimMoneticPaymentLink({ token, recipientUserId: getAuthUserId(req) || recipientUserId });
         if (!result.success) return res.status(400).json({ success: false, error: result.error });
         return res.json({
           success: true,
