@@ -79,7 +79,7 @@ export const GoogleAuthModal: React.FC = () => {
   const [pendingTargetName, setPendingTargetName] = useState('Certified');
   const [pendingUserId, setPendingUserId] = useState<string | null>(null);
 
-  if (!showGoogleAuthModal) return null;
+  if (!showGoogleAuthModal && currentUser) return null;
 
   // Filter out any admin accounts from public view: lambda users should NEVER see admin accounts
   const visibleUsers = (allUsers || []).filter((u: any) => {
@@ -269,12 +269,15 @@ export const GoogleAuthModal: React.FC = () => {
             </div>
           </div>
 
-          <button
-            onClick={handleCloseModal}
-            className="text-[#64748B] hover:text-[#0F172A] p-1.5 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+{currentUser && (
+            <button
+              onClick={handleCloseModal}
+              className="text-[#64748B] hover:text-[#0F172A] p-1.5 transition-colors cursor-pointer"
+              aria-label={isFr ? 'Fermer' : 'Close'}
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
         </div>
 
         {/* Current Active Session Mini Banner */}
