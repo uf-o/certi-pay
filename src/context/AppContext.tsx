@@ -731,7 +731,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const customHeaders: Record<string, string> = {
       ...((options?.headers as Record<string, string>) || {})
     };
-    return fetch(url, { ...options, headers: customHeaders });
+    const response = await fetch(url, { ...options, headers: customHeaders, credentials: 'same-origin' });
+    if (response.status === 401 && url.startsWith('/api/pay/')) {
+      // Expired/revoked sessions must close the private UI, not leave cached access open.
+      setCurrentUser(null);
+      setActiveUserId('');
+      setSessionToken('');
+      sessionTokenRef.current = '';
+    }
+    return response;
   }, []);
 
   // Translations dictionary
