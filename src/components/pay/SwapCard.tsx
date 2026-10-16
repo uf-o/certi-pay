@@ -86,7 +86,7 @@ function getFallbackRate(from: string, to: string): number {
 }
 
 export const SwapCard: React.FC = () => {
-  const { balances = [], currencies = [], executeSwap, addToast, language } = useApp();
+  const { currentUser, balances = [], currencies = [], executeSwap, addToast, language } = useApp();
   const isFr = language === 'fr';
 
   const availableCurrencies = (currencies && currencies.length > 0) ? currencies : DEFAULT_CURRENCIES;
