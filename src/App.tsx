@@ -192,15 +192,24 @@ class CertifiedErrorBoundary extends React.Component<
 const AppContainer: React.FC = () => {
   const [urlValidateExpenseCode, setUrlValidateExpenseCode] = React.useState<string | null>(null);
   const { currentUser, authInitialized, setShowGoogleAuthModal } = useApp();
-  const isAuthPage = typeof window !== 'undefined' && window.location.pathname.endsWith('/connexion.html');
+  // Keep authentication navigation inside the existing React session. A full page reload
+  // can lose an authenticated in-memory session when browsers block embedded cookies.
+  const [isAuthPage, setIsAuthPage] = React.useState(() =>
+    typeof window !== 'undefined' && window.location.pathname.endsWith('/connexion.html')
+  );
 
   React.useEffect(() => {
     if (typeof window === 'undefined') return;
 
     if (isAuthPage) {
       setShowGoogleAuthModal(!currentUser);
-      // A successful login/signup on the dedicated page always returns to the app home.
-      if (currentUser) window.location.replace('/');
+      // Change the URL without reloading React: preserve the just-authenticated user state
+      // and avoid a second session check that could reopen the login page in embedded browsers.
+      if (currentUser) {
+        window.history.replaceState({}, '', '/');
+        setIsAuthPage(false);
+        setShowGoogleAuthModal(false);
+      }
       return;
     }
 
