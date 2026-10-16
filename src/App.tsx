@@ -1,4 +1,5 @@
 import React from 'react';
+import { PasswordGate } from './components/PasswordGate.js';
 import { AppProvider, useApp } from './context/AppContext.js';
 import { Header } from './components/Header.js';
 import { MobileFloatingNav } from './components/MobileFloatingNav.js';
@@ -232,11 +233,13 @@ const AppContainer: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <CertifiedErrorBoundary>
-      <AppProvider>
-        <AppContainer />
-      </AppProvider>
-    </CertifiedErrorBoundary>
+    <PasswordGate>
+      <CertifiedErrorBoundary>
+        <AppProvider>
+          <AppContainer />
+        </AppProvider>
+      </CertifiedErrorBoundary>
+    </PasswordGate>
   );
 };
 
