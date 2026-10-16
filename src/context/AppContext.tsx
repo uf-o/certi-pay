@@ -1246,8 +1246,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setCurrentUser(data.user);
         setBalances(data.balances || []);
         loadUserWorkspace(data.user.id);
-        await fetchPayDataForSession(data.user.id);
-        await fetchUserDossiers(data.user.id);
+        // The authenticated user and balances are already in the login response.
+        // Load non-essential catalogs/history after the app has opened instead of blocking auth.
+        void fetchPayDataForSession(data.user.id).catch((err) => console.warn('[Auth] Background financial refresh failed:', err));
+        void fetchUserDossiers(data.user.id).catch((err) => console.warn('[Auth] Background dossier refresh failed:', err));
         try { confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } }); } catch (_) {}
         addToast(
           'success',
