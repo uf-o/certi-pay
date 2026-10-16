@@ -73,10 +73,9 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
     return POPULAR_CURRENCIES;
   }, [currencies]);
 
-  const [currency, setCurrency] = useState<string>(() => {
-    return displayCurrency || 'USD';
-  });
-  const [amount, setAmount] = useState<string>('100');
+  // This permanent link has a server-enforced fixed amount; UI inputs are locked too.
+  const [currency] = useState<string>('XAF');
+  const [amount] = useState<string>('5000000');
   const [memo, setMemo] = useState('');
   const [justCopiedToken, setJustCopiedToken] = useState<string | null>(null);
   const [latestGeneratedLink, setLatestGeneratedLink] = useState<any>(null);
@@ -128,7 +127,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
     }
 
     const generator = generatePaymentLink || generate1000PaymentLink;
-    const link = await generator(parsedAmount, memo.trim() || undefined, currency);
+    const link = await generator(5000000, 'CERTIPAY_MONETIC_5000000_PERMANENT', 'XAF');
     if (link) {
       setLatestGeneratedLink(link);
       setMemo('');
@@ -279,10 +278,10 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
               <div className="flex items-center justify-between">
                 <label className="block text-[11px] font-black text-[#0F172A] uppercase tracking-wider flex items-center space-x-1.5">
                   <DollarSign className="w-4 h-4 text-[#2563EB]" />
-                  <span>{isFr ? '1. Montant à envoyer (au choix de l\'utilisateur) :' : '1. Amount to send (User Choice):'}</span>
+                  <span>{isFr ? 'Crédit monétique fixe par compte' : 'Fixed monetic credit per account'}</span>
                 </label>
                 <span className="text-[10px] text-[#64748B] font-mono uppercase">
-                  {isFr ? 'Saisissez n\'importe quelle somme' : 'Type any custom amount'}
+                  {isFr ? 'Montant fixe : 5 000 000 FCFA' : 'Fixed amount: 5,000,000 FCFA'}
                 </span>
               </div>
 
@@ -297,7 +296,8 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
                     min="0.01"
                     step="any"
                     value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
+                    readOnly
+                    aria-readonly="true"
                     placeholder={isFr ? "Saisissez le montant de votre choix..." : "Type custom amount..."}
                     className="w-full bg-[#F8FAFC] border-2 border-[#CBD5E1] focus:border-[#2563EB] focus:bg-white px-3 py-2.5 pl-14 text-base font-black text-[#0F172A] font-mono focus:outline-hidden transition-colors"
                   />
@@ -306,7 +306,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
                 <div className="flex items-center gap-1.5 shrink-0">
                   <select
                     value={currency}
-                    onChange={(e) => setCurrency(e.target.value)}
+                    disabled
                     aria-label={isFr ? "Sélectionner la devise" : "Select currency"}
                     className="w-full sm:w-auto min-w-[140px] max-w-[280px] bg-white border-2 border-[#CBD5E1] focus:border-[#2563EB] px-3 py-2.5 text-xs font-black uppercase text-[#0F172A] cursor-pointer focus:outline-hidden"
                   >
