@@ -82,16 +82,20 @@ async function createServerApp() {
   };
   // Issue a server-side session and persist it in the HttpOnly cookie.
   // Keep this helper name because the PIN and legacy-compatible login routes call it.
-  const issueSessionCookie = (_req: express.Request, res: express.Response, userId: string) => {
+  const issueSessionCookie = (_req: express.Request, res: express.Response, userId: string): string => {
     const token = createSessionToken(userId);
     setSessionCookie(res, token);
+    return token;
   };
   const clearSessionCookie = (res: express.Response) => {
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
     res.setHeader('Set-Cookie', SESSION_COOKIE + '=; HttpOnly; SameSite=None; Path=/; Max-Age=0' + secure);
   };
-  // Authentication is cookie-only: JavaScript-readable bearer tokens are not accepted.
+  // Prefer bearer auth for embedded previews that block cookies; keep the HttpOnly cookie fallback.
   const getBearerSessionToken = (req: express.Request): string => {
+    const authorization = req.headers.authorization || '';
+    const bearerMatch = authorization.match(/^Bearer\s+(.+)$/i);
+    if (bearerMatch?.[1]) return bearerMatch[1].trim();
     const cookieHeader = req.headers.cookie || '';
     const entry = cookieHeader.split(';').map(part => part.trim()).find(part => part.startsWith(SESSION_COOKIE + '='));
     if (!entry) return '';
@@ -1637,9 +1641,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
 
     const balances = masterDb.getUserBalances(user.id);
     const ctrBalance = balances.find(b => b.currency_code === 'CTR')?.balance_minor || 0;
-    issueSessionCookie(req, res, user.id);
+    const token = issueSessionCookie(req, res, user.id);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ success: true, user, balances, ctr_points: ctrBalance });
+    res.json({ success: true, user, balances, ctr_points: ctrBalance, token });
   });
 
   // This legacy endpoint bypassed the PIN + secret-question login and is intentionally disabled.
@@ -1797,12 +1801,14 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       // Account mutations (signup / secret setup) are persisted at their mutation sites.
       // A normal login changes no financial data, so do not serialize and write the entire
       // financial database snapshot on every sign-in.
-      issueSessionCookie(req, res, user.id);
+      const token = issueSessionCookie(req, res, user.id);
+      res.setHeader('Cache-Control', 'no-store');
       res.json({
         success: true,
         user: safeUserForClient(user),
         balances,
-        ctr_points: ctrBalance
+        ctr_points: ctrBalance,
+        token
       });
     } catch (err: any) {
       console.error('[PIN auth] Failed:', err?.message || err);
