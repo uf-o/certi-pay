@@ -197,16 +197,6 @@ const AppContainer: React.FC = () => {
     setShowGoogleAuthModal(!currentUser);
   }, [currentUser, setShowGoogleAuthModal]);
 
-  // Never render private application content until the server has confirmed a session.
-  if (!currentUser) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
-        <GoogleAuthModal />
-        <ToastContainer />
-      </div>
-    );
-  }
-
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -216,6 +206,16 @@ const AppContainer: React.FC = () => {
       }
     }
   }, []);
+
+  // Never render private application content until the server has confirmed a session.
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+        <GoogleAuthModal />
+        <ToastContainer />
+      </div>
+    );
+  }
 
   const expenseToken = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('expense') : null;
   if (expenseToken) {
