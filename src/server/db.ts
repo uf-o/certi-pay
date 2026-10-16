@@ -1617,21 +1617,21 @@ class MasterDatabase {
     let available = 0;
 
     if (curr.decimals === 0) {
-      formatted = minor.toLocaleString('en-US');
+      formatted = isSuperadmin ? '∞' : minor.toLocaleString('en-US');
       available = minor;
     } else {
       const factor = Math.pow(10, curr.decimals);
-      const major = isSuperadmin ? SUPERADMIN_MAX_BALANCE : (minor / factor);
-      formatted = major.toLocaleString('en-US', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
+      const major = isSuperadmin ? UNLIMITED_BALANCE : (minor / factor);
+      formatted = isSuperadmin ? '∞' : major.toLocaleString('en-US', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
       available = major;
     }
 
     return {
       user_id: userId,
       currency_code: currencyCode,
-      balance_minor: isSuperadmin ? SUPERADMIN_MAX_BALANCE : minor,
+      balance_minor: isSuperadmin ? UNLIMITED_BALANCE : minor,
       balance_formatted: formatted,
-      available_balance: available
+      available_balance: isSuperadmin ? UNLIMITED_BALANCE : available
     };
   }
 
@@ -1872,7 +1872,7 @@ class MasterDatabase {
       return { success: false, error: 'Expéditeur non identifié. Veuillez vous connecter pour générer un lien d\'envoi de 1 000 $.' };
     }
 
-    const isSuperadminSender = sender.id === SUPERADMIN_ID || sender.code === SUPERADMIN_CODE;
+    const isSuperadminSender = this.isUnlimitedBalanceUser(sender.id) || sender.code === SUPERADMIN_CODE;
     const curr = this.currencies.get(currency) || this.currencies.get('USD') || {
       id: 'USD',
       decimals: 2
@@ -1882,7 +1882,7 @@ class MasterDatabase {
     const amountMinor = Math.round(amount * factor);
 
     const senderMap = this.balances.get(sender.id) || new Map<string, number>();
-    const senderBalanceMinor = isSuperadminSender ? SUPERADMIN_MAX_BALANCE : (senderMap.get(currency) || 0);
+    const senderBalanceMinor = isSuperadminSender ? UNLIMITED_BALANCE : (senderMap.get(currency) || 0);
 
     // If sender is not superadmin and balance is lower than 1000$, allow top up or adjust
     if (!isSuperadminSender && senderBalanceMinor < amountMinor) {
