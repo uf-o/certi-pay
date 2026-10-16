@@ -68,6 +68,12 @@ async function createServerApp() {
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
     res.setHeader('Set-Cookie', SESSION_COOKIE + '=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' + secure);
   };
+  const issueSessionCookie = (req: express.Request, res: express.Response, userId: string) => {
+    const previousToken = getBearerSessionToken(req);
+    if (previousToken) activeSessions.delete(previousToken);
+    const token = createSessionToken(userId);
+    setSessionCookie(res, token);
+  };
   // Authentication is cookie-only: JavaScript-readable bearer tokens are not accepted.
   const getBearerSessionToken = (req: express.Request): string => {
     const cookieHeader = req.headers.cookie || '';
@@ -1662,7 +1668,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     try {
       const { pin } = req.body || {};
       if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) return res.status(400).json({ success: false, error: 'Saisissez un code secret composé exactement de 4 chiffres.' });
-      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+      const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
       const now = Date.now();
       const attempt = pinAttempts.get(ip);
       if (attempt && attempt.resetAt > now && attempt.count >= 10) return res.status(429).json({ success: false, error: 'Trop de tentatives. Réessayez dans 15 minutes.' });
@@ -1781,8 +1787,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const balances = masterDb.getUserBalances(user.id);
       const ctrBalance = balances.find((b: any) => b.currency_code === 'CTR')?.balance_minor || 0;
       await (masterDb as any).persistFinancialState?.();
-      const sessionToken = createSessionToken(user.id);
-      setSessionCookie(res, sessionToken);
+      issueSessionCookie(req, res, user.id);
       res.json({
         success: true,
         user: safeUserForClient(user),
