@@ -19,11 +19,11 @@
       "dest": "server.ts"
     },
     {
-      "src": "/(.*)",
-      "dest": "/dist/$1"
+      "handle": "filesystem"
     },
     {
-      "handle": "filesystem"
+      "src": "/(.*)",
+      "dest": "/dist/$1"
     },
     {
       "src": "/.*",
