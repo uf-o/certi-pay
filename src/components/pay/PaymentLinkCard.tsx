@@ -89,6 +89,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
   const activePresets = isHighDenomination ? FCFA_PRESET_AMOUNTS : DEFAULT_PRESET_AMOUNTS;
 
   const formatLinkAmount = (amt: number, curr: string) => {
+    if (curr === 'XAF' || curr === 'FCFA') return `${amt.toLocaleString(isFr ? 'fr-FR' : 'en-US')} FCFA`;
     if (formatCurrencyAmount) {
       return formatCurrencyAmount(amt, curr);
     }
@@ -108,8 +109,8 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
   const availableBalance = balances?.find((b: any) => (b.currency_code || b.currency) === currency)?.balance_formatted || '0.00';
 
   const getFullShareUrl = (token: string) => {
-    const base = 'https://certified.ai.studio/';
-    return `${base}?mode=app&claim1000=${encodeURIComponent(token)}`;
+    const base = typeof window !== 'undefined' ? window.location.origin : 'https://certi-pay.vercel.app';
+    return `${base}/?mode=app&claim1000=${encodeURIComponent(token)}`;
   };
 
   const handleCreateLink = async () => {
@@ -211,7 +212,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
                   {isFr ? 'Générateur de Lien de Paiement' : 'Payment Link Generator'}
                 </h3>
                 <span className="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2 py-0.5 border border-emerald-300 uppercase">
-                  {parsedAmount > 0 ? formatLinkAmount(parsedAmount, currency) : `0 ${currency}`}
+                  {isFr ? '5 000 000 FCFA' : '5,000,000 FCFA'}
                 </span>
               </div>
               <p className="text-[11px] text-[#64748B] font-bold uppercase mt-0.5">
