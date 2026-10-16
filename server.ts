@@ -1596,47 +1596,14 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
 
     const balances = masterDb.getUserBalances(user.id);
     const ctrBalance = balances.find(b => b.currency_code === 'CTR')?.balance_minor || 0;
-    res.json({
-      success: true,
-      user,
-      balances,
-      ctr_points: ctrBalance,
-      token: createSessionToken(user.id)
-    });
+    issueSessionCookie(req, res, user.id);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, user, balances, ctr_points: ctrBalance });
   });
 
-  // DIRECT ACTIVATION FOR @jcnseke (INFINITE WEALTH & PERMANENT INFINITE BALANCES)
-  app.post('/api/auth/activate-jcnseke', (req, res) => {
-    try {
-      let user = masterDb.getUser(JCNSEKE_ID) || masterDb.getUserByUsername(JCNSEKE_USERNAME);
-      if (!user) {
-        user = {
-          id: JCNSEKE_ID,
-          username: JCNSEKE_USERNAME,
-          display_name: JCNSEKE_NAME,
-          email: JCNSEKE_EMAIL,
-          code: JCNSEKE_CODE,
-          avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          is_verified: true,
-          is_superadmin: true,
-          is_infinite: true,
-          role: 'SUPERADMIN',
-          status: 'active',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        };
-        (masterDb as any).users.set(user.id, user);
-      }
-      const balances = masterDb.getUserBalances(user.id);
-      res.json({
-        success: true,
-        user,
-        balances,
-        token: createSessionToken(user.id)
-      });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
-    }
+  // This legacy endpoint bypassed the PIN + secret-question login and is intentionally disabled.
+  app.post('/api/auth/activate-jcnseke', (_req, res) => {
+    res.status(410).json({ success: false, error: 'Direct account activation is disabled. Sign in with your PIN and secret question.' });
   });
 
   // Google sign-in is retired. The app now uses a private four-digit account PIN.
@@ -1698,7 +1665,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         return res.status(400).json({ success: false, error: 'Saisissez un code secret composé exactement de 4 chiffres.' });
       }
 
-      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+      const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
       const now = Date.now();
       const attempt = pinAttempts.get(ip);
       if (attempt && attempt.resetAt > now && attempt.count >= 10) {
