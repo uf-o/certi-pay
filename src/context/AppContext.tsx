@@ -734,8 +734,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       ...((options?.headers as Record<string, string>) || {})
     };
     const response = await fetch(url, { ...options, headers: customHeaders, credentials: 'same-origin' });
-    if (response.status === 401 && url.startsWith('/api/pay/')) {
-      // Expired/revoked sessions must close the private UI, not leave cached access open.
+    // Only the canonical session/profile endpoint may invalidate the signed-in UI.
+    // Ancillary endpoints (history, users, payment links, etc.) can return 401 while
+    // their own data is unavailable; treating those as logout races the login flow and
+    // sends the user straight back to connexion.html after a successful PIN login.
+    const endpointPath = url.split('?')[0];
+    if (response.status === 401 && endpointPath === '/api/pay/me') {
       setCurrentUser(null);
       setActiveUserId('');
       setSessionToken('');
