@@ -358,18 +358,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Session credentials are held in an HttpOnly cookie, never browser storage.
   const [sessionToken, setSessionToken] = useState<string>('');
 
-  const [currentUser, setCurrentUser] = useState<CertifiedUser | null>(() => {
-    try {
-      if (typeof window !== 'undefined') {
-        const storedUid = localStorage.getItem(SESSION_USER_ID_KEY) || sessionStorage.getItem(SESSION_USER_ID_KEY);
-        if (storedUid) {
-          const cached = localStorage.getItem(`certified_user_profile_${storedUid}`);
-          if (cached) return JSON.parse(cached);
-        }
-      }
-    } catch (_) {}
-    return null;
-  });
+  // Cached profile data is display-only and must never establish an authenticated session.
+  // The server must confirm the HttpOnly session cookie before private UI is rendered.
+  const [currentUser, setCurrentUser] = useState<CertifiedUser | null>(null);
   const [allUsers, setAllUsers] = useState<CertifiedUser[]>([]);
 
   // Market Catalog State (Global datasets with persistent local fallback)
@@ -736,11 +727,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // Session-isolated authenticated fetch wrapper
   const authFetch = useCallback(async (url: string, options?: RequestInit): Promise<Response> => {
-    const uid = activeUserIdRef.current;
-    const token = sessionTokenRef.current;
+    // The HttpOnly session cookie is the only authentication credential.
+    // Client-provided user IDs and JavaScript-readable bearer tokens are not trusted.
     const customHeaders: Record<string, string> = {
-      'x-certified-user-id': uid,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...((options?.headers as Record<string, string>) || {})
     };
     return fetch(url, { ...options, headers: customHeaders });
