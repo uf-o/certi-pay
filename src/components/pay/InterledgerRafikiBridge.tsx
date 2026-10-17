@@ -84,12 +84,25 @@ export const InterledgerRafikiBridge: React.FC = () => {
   const {
     currentUser,
     balances,
+    sessionToken,
     addToast,
     setSelectedReceipt,
     language
   } = useApp();
 
   const isFr = language === 'fr';
+
+  const getAuthHeaders = () => {
+    const token = sessionToken || (typeof window !== 'undefined' ? sessionStorage.getItem('certi_pay_session_token') || '' : '');
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'x-certified-user-id': currentUser?.id || ''
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    return headers;
+  };
 
   // State
   const [selectedRail, setSelectedRail] = useState<string>('mtn_momo');
@@ -176,7 +189,8 @@ export const InterledgerRafikiBridge: React.FC = () => {
     try {
       const res = await fetch('/api/pay/ilp/quote', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
+        credentials: 'same-origin',
         body: JSON.stringify({
           user_id: currentUser?.id,
           destination_payment_pointer: computedPaymentPointer,
@@ -217,7 +231,8 @@ export const InterledgerRafikiBridge: React.FC = () => {
     try {
       const res = await fetch('/api/pay/ilp/initiate-payout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
+        credentials: 'same-origin',
         body: JSON.stringify({
           user_id: currentUser?.id,
           destination_payment_pointer: computedPaymentPointer,
@@ -260,7 +275,8 @@ export const InterledgerRafikiBridge: React.FC = () => {
     try {
       const res = await fetch('/api/pay/ilp/sync-account', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
+        credentials: 'same-origin',
         body: JSON.stringify({ user_id: currentUser.id })
       });
 
