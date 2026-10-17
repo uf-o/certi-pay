@@ -1,0 +1,173 @@
+version: '3.8'
+
+# ==============================================================================
+# CERTI-PAY & RAFIKI / INTERLEDGER PROTOCOL (ILP) DOCKER-COMPOSE ARCHITECTURE
+#
+# Services :
+# 1. TigerBeetle DB   : Moteur comptable haute performance (double entrée / comptes de transit)
+# 2. Rafiki Postgres  : Métadonnées de l'instance Rafiki (Grants GNAP, Clients, Clés, Pairs ILP)
+# 3. Rafiki Auth      : Serveur d'autorisation GNAP (RFC 9635) & validation des signatures HTTP
+# 4. Rafiki Backend   : Connecteur ILPv4 natif, API Open Payments & GraphQL Admin API
+# 5. CERTI-PAY App    : Application principale CERTI-PAY avec Ledger Postgres & passerelle ILP
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. TIGERBEETLE : Registre financier haute cadence pour les comptes de transit Rafiki
+  # ----------------------------------------------------------------------------
+  tigerbeetle:
+    image: ghcr.io/tigerbeetle/tigerbeetle:0.16.27
+    container_name: certipay-tigerbeetle
+    restart: unless-stopped
+    volumes:
+      - tigerbeetle-data:/var/lib/tigerbeetle
+    ports:
+      - "3004:3004"
+    command:
+      - "start"
+      - "--addresses=0.0.0.0:3004"
+      - "/var/lib/tigerbeetle/0_0.tigerbeetle"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 3004 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Initialisation du cluster TigerBeetle (exécuté une seule fois pour formater le fichier de données)
+  tigerbeetle-init:
+    image: ghcr.io/tigerbeetle/tigerbeetle:0.16.27
+    container_name: certipay-tigerbeetle-init
+    volumes:
+      - tigerbeetle-data:/var/lib/tigerbeetle
+    entrypoint:
+      - "sh"
+      - "-c"
+      - |
+        if [ ! -f /var/lib/tigerbeetle/0_0.tigerbeetle ]; then
+          echo "[TigerBeetle] Initialisation du fichier de cluster 0_0.tigerbeetle..."
+          /tigerbeetle format --cluster=0 --replica=0 --replica-count=1 /var/lib/tigerbeetle/0_0.tigerbeetle
+        else
+          echo "[TigerBeetle] Fichier de données déjà présent. Étape ignorée."
+        fi
+
+  # ----------------------------------------------------------------------------
+  # 2. RAFIKI POSTGRES : Base relationnelle pour l'authentification et les entités Open Payments
+  # ----------------------------------------------------------------------------
+  rafiki-postgres:
+    image: postgres:15-alpine
+    container_name: certipay-rafiki-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${RAFIKI_POSTGRES_USER:-rafiki}
+      POSTGRES_PASSWORD: ${RAFIKI_POSTGRES_PASSWORD:-rafikisecret123}
+      POSTGRES_MULTIPLE_DATABASES: "rafiki_auth,rafiki_backend"
+    volumes:
+      - rafiki-pgdata:/var/lib/postgresql/data
+      - ./migrations/init-rafiki-dbs.sh:/docker-entrypoint-initdb.d/init-rafiki-dbs.sh:ro
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${RAFIKI_POSTGRES_USER:-rafiki}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ----------------------------------------------------------------------------
+  # 3. RAFIKI AUTH : Service d'Autorisation GNAP & Gestion des clés asymétriques
+  # ----------------------------------------------------------------------------
+  rafiki-auth:
+    image: ghcr.io/interledger/rafiki-auth:v1.0.0-beta.2
+    container_name: certipay-rafiki-auth
+    restart: unless-stopped
+    depends_on:
+      rafiki-postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3006
+      DATABASE_URL: postgresql://${RAFIKI_POSTGRES_USER:-rafiki}:${RAFIKI_POSTGRES_PASSWORD:-rafikisecret123}@rafiki-postgres:5432/rafiki_auth
+      IDENTITY_SERVER_SECRET: ${RAFIKI_IDENTITY_SERVER_SECRET:-certipay-identity-secret-key-32chars-min}
+      COOKIE_KEY: ${RAFIKI_COOKIE_KEY:-certipay-cookie-secret-key-32chars-min}
+      ROOT_DOMAIN: ${RAFIKI_ROOT_DOMAIN:-certi-pay.app}
+      AUTH_SERVER_URL: ${RAFIKI_AUTH_URL:-http://localhost:3006}
+      BACKEND_URL: ${RAFIKI_BACKEND_URL:-http://rafiki-backend:3001}
+    ports:
+      - "3006:3006"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3006/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------------------------------------------
+  # 4. RAFIKI BACKEND : Connecteur ILP, API Open Payments & API Admin GraphQL
+  # ----------------------------------------------------------------------------
+  rafiki-backend:
+    image: ghcr.io/interledger/rafiki-backend:v1.0.0-beta.2
+    container_name: certipay-rafiki-backend
+    restart: unless-stopped
+    depends_on:
+      tigerbeetle:
+        condition: service_healthy
+      rafiki-postgres:
+        condition: service_healthy
+      rafiki-auth:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      OPEN_PAYMENTS_PORT: 3001
+      ADMIN_PORT: 3002
+      CONNECTOR_PORT: 3003
+      DATABASE_URL: postgresql://${RAFIKI_POSTGRES_USER:-rafiki}:${RAFIKI_POSTGRES_PASSWORD:-rafikisecret123}@rafiki-postgres:5432/rafiki_backend
+      TIGERBEETLE_CLUSTER_ID: 0
+      TIGERBEETLE_REPLICA_ADDRESSES: "tigerbeetle:3004"
+      AUTH_SERVER_GRANT_URL: http://rafiki-auth:3006/
+      OPEN_PAYMENTS_URL: ${RAFIKI_OPEN_PAYMENTS_URL:-http://localhost:3001}
+      ADMIN_URL: ${RAFIKI_ADMIN_URL:-http://localhost:3002/graphql}
+      ILP_ADDRESS: test.certipay
+      WEBHOOK_URL: http://certi-pay-app:3000/api/webhooks/rafiki
+      WEBHOOK_SECRET: ${RAFIKI_WEBHOOK_SECRET:-certipay-super-secure-webhook-secret-999}
+      EXCHANGE_RATES_URL: https://openexchangerates.org/api/latest.json
+    ports:
+      - "3001:3001" # Open Payments API publique
+      - "3002:3002" # GraphQL Admin API (interne)
+      - "3003:3003" # Connecteur ILP STREAM
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3001/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------------------------------------------
+  # 5. CERTI-PAY APP : Application principale avec pont ILP & synchronisation
+  # ----------------------------------------------------------------------------
+  certi-pay-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: certipay-main-app
+    restart: unless-stopped
+    depends_on:
+      rafiki-backend:
+        condition: service_healthy
+      rafiki-auth:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+      RAFIKI_GRAPHQL_URL: http://rafiki-backend:3002/graphql
+      RAFIKI_AUTH_URL: http://rafiki-auth:3006
+      RAFIKI_OPEN_PAYMENTS_URL: http://rafiki-backend:3001
+      RAFIKI_WEBHOOK_SECRET: ${RAFIKI_WEBHOOK_SECRET:-certipay-super-secure-webhook-secret-999}
+      CERTI_PAY_WALLET_DOMAIN: ${CERTI_PAY_WALLET_DOMAIN:-certi-pay.app}
+      CERTI_PAY_ILP_PRIVATE_KEY: ${CERTI_PAY_ILP_PRIVATE_KEY}
+      CERTI_PAY_ILP_KEY_ID: ${CERTI_PAY_ILP_KEY_ID:-key-certipay-v1}
+    ports:
+      - "3000:3000"
+
+volumes:
+  tigerbeetle-data:
+    driver: local
+  rafiki-pgdata:
+    driver: local

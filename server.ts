@@ -32,6 +32,12 @@ import { getAudioDesignGrammar, AUDIO_DESIGN_GRAMMAR_VERSION } from './src/data/
 import { CraftSectorOpportunityEngine } from './src/data/craftSectorOpportunityEngine.js';
 import { SectorIntelligenceWatchEngine } from './src/server/sectorWatchEngine.js';
 import { NeonFinancialStore } from './src/server/neonFinancialStore.js';
+import {
+  OpenPaymentsPayoutService,
+  RafikiWebhookHandler,
+  RafikiAdminClient,
+  GnapSigner
+} from './src/server/interledger/index.js';
 
 dotenv.config();
 
@@ -141,6 +147,51 @@ async function createServerApp() {
     res.json({
       default_applications: ['https://monetic.ai.studio/manifest.json'],
       supported_origins: ['https://monetic.ai.studio']
+    });
+  });
+
+  // Open Payments & Interledger Payment Pointer Discovery Manifest (.well-known/pay)
+  app.get('/.well-known/pay', (req, res) => {
+    const domain = process.env.CERTI_PAY_WALLET_DOMAIN || req.get('host') || 'certi-pay.app';
+    const baseUrl = `${req.protocol}://${domain}`;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.json({
+      id: `${baseUrl}/.well-known/pay`,
+      publicName: 'CERTI-PAY Central Monetics & Interledger Node',
+      assetCode: 'XAF',
+      assetScale: 0,
+      authServer: `${process.env.RAFIKI_AUTH_URL || 'http://localhost:3006'}`,
+      resourceServer: `${process.env.RAFIKI_OPEN_PAYMENTS_URL || 'http://localhost:3001'}`,
+      supportedMethods: [
+        'https://interledger.org',
+        'https://openpayments.dev'
+      ]
+    });
+  });
+
+  // Open Payments User Payment Pointer Discovery ($domain/users/:username)
+  app.get(['/pay/users/:username', '/users/:username'], (req, res) => {
+    const rawUsername = (req.params.username || '').toLowerCase().replace(/^@/, '').trim();
+    const user = masterDb.getUserByUsername(rawUsername) || masterDb.getAllUsers().find(u => (u.username || '').toLowerCase() === rawUsername);
+    const domain = process.env.CERTI_PAY_WALLET_DOMAIN || req.get('host') || 'certi-pay.app';
+    const baseUrl = `${req.protocol}://${domain}`;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    if (!user) {
+      return res.status(404).json({ error: `Adresse de portefeuille introuvable pour @${rawUsername}.` });
+    }
+    res.json({
+      id: `${baseUrl}/pay/users/${rawUsername}`,
+      publicName: user.display_name || user.username,
+      assetCode: 'XAF',
+      assetScale: 0,
+      authServer: `${process.env.RAFIKI_AUTH_URL || 'http://localhost:3006'}`,
+      resourceServer: `${process.env.RAFIKI_OPEN_PAYMENTS_URL || 'http://localhost:3001'}`,
+      supportedMethods: [
+        'https://interledger.org',
+        'https://openpayments.dev'
+      ]
     });
   });
 
@@ -1537,7 +1588,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       '/api/pay/claim-payment-link', '/api/pay/transfer', '/api/pay/swap',
       '/api/pay/projects', '/api/pay/create-expense',
       '/api/pay/deposit-market-payout', '/api/pay/aid/receive-donation',
-      '/api/pay/referral/claim-reward'
+      '/api/pay/referral/claim-reward',
+      '/api/pay/ilp/initiate-payout', '/api/pay/ilp/sync-account'
     ]);
     const privatePathPatterns = [
       /^\/api\/pay\/projects\/[^/]+\/claim-budget$/,
@@ -2300,6 +2352,177 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       console.error('Error claiming referral reward:', err);
       res.status(500).json({ success: false, error: err.message || 'Internal server error' });
     }
+  });
+
+  // ==============================================================================
+  // INTERLEDGER (ILPv4) & RAFIKI OPEN PAYMENTS BRIDGE ENDPOINTS
+  // ==============================================================================
+  const ilpPayoutService = OpenPaymentsPayoutService.getInstance();
+  const rafikiAdminClient = RafikiAdminClient.getInstance();
+  const rafikiWebhookHandler = RafikiWebhookHandler.getInstance();
+  const gnapSigner = GnapSigner.getInstance();
+
+  // 1. Demande de Cotation (Quote) en temps réel avant virement sortant
+  app.post('/api/pay/ilp/quote', async (req, res) => {
+    try {
+      const sessionUserId = getAuthUserId(req);
+      const userId = req.body.user_id || sessionUserId;
+      const { destination_payment_pointer, amount_xaf } = req.body;
+      if (!destination_payment_pointer || !amount_xaf) {
+        return res.status(400).json({ success: false, error: 'Payment Pointer et montant en XAF requis.' });
+      }
+
+      const numAmount = Number(amount_xaf);
+      if (isNaN(numAmount) || numAmount <= 0) {
+        return res.status(400).json({ success: false, error: 'Montant XAF invalide.' });
+      }
+
+      const user = masterDb.getUser(userId);
+      const walletAddress = await rafikiAdminClient.createWalletAddress({
+        userId,
+        username: user?.username || 'user',
+        displayName: user?.display_name || 'Utilisateur'
+      });
+
+      const fee = Math.round(numAmount * 0.003); // 0.3% micro-commission de routage courtier ILP
+      const netAmount = Math.max(0, numAmount - fee);
+      const destinationNetwork = ilpPayoutService.detectDestinationNetwork(destination_payment_pointer);
+
+      res.json({
+        success: true,
+        quote: {
+          id: `quote_prev_${Date.now()}`,
+          sender_wallet_address: walletAddress.url,
+          receiver: destination_payment_pointer,
+          destination_network: destinationNetwork,
+          debit_amount_xaf: numAmount,
+          receive_amount_xaf: netAmount,
+          estimated_fee_xaf: fee,
+          fee_percentage: '0.30% (Micro-commission Connecteur ILP)',
+          exchange_rate: 1.0,
+          ilp_protocol: 'ILPv4 STREAM',
+          expires_in_seconds: 600
+        }
+      });
+    } catch (err: any) {
+      console.error('Error calculating ILP quote:', err);
+      res.status(500).json({ success: false, error: err.message || 'Erreur lors du calcul de devis ILP' });
+    }
+  });
+
+  // 2. Expédition de Fonds Sortants (initiateExternalPayout)
+  app.post('/api/pay/ilp/initiate-payout', async (req, res) => {
+    try {
+      const sessionUserId = getAuthUserId(req);
+      const userId = req.body.user_id || sessionUserId;
+      const { destination_payment_pointer, amount_xaf, memo } = req.body;
+
+      if (!userId) {
+        return res.status(401).json({ success: false, error: 'Session non authentifiée.' });
+      }
+
+      if (!destination_payment_pointer || !amount_xaf) {
+        return res.status(400).json({ success: false, error: 'destination_payment_pointer et amount_xaf requis.' });
+      }
+
+      const result = await ilpPayoutService.initiateExternalPayout({
+        userId,
+        destinationPaymentPointer: destination_payment_pointer,
+        amountXaf: Number(amount_xaf),
+        memo
+      });
+
+      if (!result.success) {
+        return res.status(400).json({ success: false, error: result.error });
+      }
+
+      res.json({
+        success: true,
+        status: result.status,
+        outgoing_payment_id: result.outgoingPaymentId,
+        transaction: result.transaction,
+        receipt: result.receipt,
+        quote: result.quote,
+        message: result.message,
+        updated_balances: masterDb.getUserBalances(userId)
+      });
+    } catch (err: any) {
+      console.error('Error initiating ILP payout:', err);
+      res.status(500).json({ success: false, error: err.message || 'Erreur interne lors du virement ILP' });
+    }
+  });
+
+  // 3. Webhook de Règlement Rafiki (Fulfill / Reject)
+  app.post('/api/webhooks/rafiki', async (req, res) => {
+    try {
+      const signatureHeader = req.headers['signature'] as string || req.headers['x-signature'] as string;
+      const rawPayload = JSON.stringify(req.body);
+
+      const result = await rafikiWebhookHandler.handleWebhookEvent({
+        rawPayload,
+        signatureHeader,
+        parsedEvent: req.body
+      });
+
+      if (!result.success) {
+        return res.status(400).json({ success: false, error: result.error });
+      }
+
+      res.json({ success: true, action: result.actionTaken, transaction_id: result.transactionId });
+    } catch (err: any) {
+      console.error('Error processing Rafiki webhook:', err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 4. Synchronisation de Compte Utilisateur vers Rafiki / TigerBeetle
+  app.post('/api/pay/ilp/sync-account', async (req, res) => {
+    try {
+      const sessionUserId = getAuthUserId(req);
+      const userId = req.body.user_id || sessionUserId;
+      const user = masterDb.getUser(userId);
+      if (!user) return res.status(404).json({ success: false, error: 'Utilisateur introuvable.' });
+
+      const balances = masterDb.getUserBalances(user.id);
+      const xafBal = balances.find(b => b.currency_code === 'XAF' || b.currency_code === 'FCFA')?.balance_minor || 0;
+
+      const result = await rafikiAdminClient.syncUserBalanceToRafiki({
+        userId: user.id,
+        username: user.username,
+        displayName: user.display_name,
+        amountXaf: xafBal
+      });
+
+      res.json({
+        success: true,
+        wallet_address: result.walletAddress,
+        synced_amount_xaf: result.syncedAmount,
+        payment_pointer: `$${process.env.CERTI_PAY_WALLET_DOMAIN || 'certi-pay.app'}/users/${user.username.replace('@', '')}`
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 5. Statut d'Intégration Rafiki / TigerBeetle / Connecteurs ILP
+  app.get('/api/pay/ilp/status', (req, res) => {
+    res.json({
+      success: true,
+      service: 'CERTI-PAY Interledger & Open Payments Node',
+      rafiki_backend_url: process.env.RAFIKI_OPEN_PAYMENTS_URL || 'http://localhost:3001',
+      rafiki_auth_url: process.env.RAFIKI_AUTH_URL || 'http://localhost:3006',
+      rafiki_admin_url: process.env.RAFIKI_GRAPHQL_URL || 'http://localhost:3002/graphql',
+      tigerbeetle_cluster: 0,
+      protocol_version: 'ILPv4 STREAM',
+      supported_asset: { code: 'XAF', scale: 0, name: 'Franc CFA CEMAC' },
+      supported_mobile_money_rails: [
+        { name: 'MTN Mobile Money Cameroun', prefix: 'cm.mtn_momo', example: '$courtier.net/rails/cm.mtn_momo/237670000000' },
+        { name: 'Orange Money Cameroun', prefix: 'cm.orange_money', example: '$courtier.net/rails/cm.orange_money/237690000000' },
+        { name: 'Wafacash Express', prefix: 'cm.wafacash', example: '$courtier.net/rails/cm.wafacash/237600000000' },
+        { name: 'Express Union Rail', prefix: 'cm.express_union', example: '$courtier.net/rails/cm.express_union/237600000000' }
+      ],
+      public_key_id: gnapSigner.getKeyId()
+    });
   });
 
   // BROADCAST NOTIFICATION TO ALL USERS (e.g. 24h Daily Referral Missions)

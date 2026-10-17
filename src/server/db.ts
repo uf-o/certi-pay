@@ -1003,7 +1003,7 @@ class MasterDatabase {
     return '0x' + crypto.createHash('sha256').update(raw).digest('hex').substring(0, 40).toUpperCase();
   }
 
-  private createReceiptFromTransaction(tx: Transaction): Receipt {
+  public createReceiptFromTransaction(tx: Transaction): Receipt {
     const invoiceNum = tx.invoice_number || `FAC-${tx.id.replace('tx_', '').toUpperCase()}`;
     const ipClause = tx.ip_transfer_clause || (tx.type === 'MARKET_PAYOUT'
       ? `Cession exclusive, universelle et irrévocable de l'ensemble des droits patrimoniaux et d'exploitation de la propriété intellectuelle à Certified (${SUPERADMIN_CODE}, ${SUPERADMIN_EMAIL}), propriétaire légal de l'application et des entreprises associées.`

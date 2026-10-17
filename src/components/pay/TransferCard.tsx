@@ -9,7 +9,8 @@ import {
   ShieldCheck,
   Zap,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Globe
 } from 'lucide-react';
 import { CertifiedUser } from '../../types.js';
 
@@ -79,7 +80,7 @@ const FALLBACK_USERS: Record<string, CertifiedUser> = {
 
 
 export const TransferCard: React.FC = () => {
-  const { currentUser, balances = [], currencies = [], executeTransfer, addToast, language, displayCurrency } = useApp() as any;
+  const { currentUser, balances = [], currencies = [], executeTransfer, addToast, setPayTab, language, displayCurrency } = useApp() as any;
   const isFr = language === 'fr';
 
   const availableCurrencies = (currencies && currencies.length > 0) ? currencies : DEFAULT_CURRENCIES;
@@ -348,6 +349,24 @@ export const TransferCard: React.FC = () => {
             : (isFr ? `ENVOYER ${transferAmount || '0'} ${selectedCurrency} À @${verifiedRecipient?.username || 'destinataire'}` : `SEND ${transferAmount || '0'} ${selectedCurrency} TO @${verifiedRecipient?.username || 'recipient'}`)}
         </span>
       </button>
+
+      {/* Direct Interledger & Rafiki Open Payments Bridge Callout */}
+      <div className="p-3.5 bg-[#EFF6FF] border border-[#2563EB]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="flex items-center space-x-2.5">
+          <Globe className="w-4 h-4 text-[#2563EB] shrink-0" />
+          <div className="text-[11px] text-[#1E3A8A]">
+            <span className="font-black uppercase block">{isFr ? "Envoyer vers un numéro Mobile Money externe ?" : "Send to an external Mobile Money account?"}</span>
+            <span>{isFr ? "Utilisez le Pont Interledger & Rafiki pour envoyer directement vers MTN MoMo ou Orange Money." : "Use the Interledger & Rafiki Bridge to pay out directly to MTN MoMo or Orange Money."}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setPayTab('ilp')}
+          className="px-3 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-black text-[10px] uppercase tracking-wider shrink-0 cursor-pointer shadow-xs"
+        >
+          {isFr ? "Passerelle ILP →" : "ILP Bridge →"}
+        </button>
+      </div>
     </div>
   );
 };

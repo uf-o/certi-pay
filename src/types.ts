@@ -340,7 +340,7 @@ export interface UserBalance {
   available_balance: number;
 }
 
-export type TransactionType = 'SWAP' | 'TRANSFER_P2P' | 'MARKET_PAYOUT' | 'DEPOSIT' | 'OFFRAMP_WITHDRAWAL' | 'DONATION_RECEIVED';
+export type TransactionType = 'SWAP' | 'TRANSFER_P2P' | 'MARKET_PAYOUT' | 'DEPOSIT' | 'OFFRAMP_WITHDRAWAL' | 'DONATION_RECEIVED' | 'ILP_OUTGOING_PAYOUT';
 export type TransactionStatus = 'COMPLETED' | 'PENDING' | 'FAILED' | 'REVERTED';
 
 export interface OfframpSolutionConfig {

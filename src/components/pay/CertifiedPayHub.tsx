@@ -8,6 +8,7 @@ import { ProfessionalNetwork } from './ProfessionalNetwork.js';
 import { ReferralRewardsHub } from './ReferralRewardsHub.js';
 import { MerchantTrackingPortal } from './MerchantTrackingPortal.js';
 import { PhilanthropicAidHub } from './PhilanthropicAidHub.js';
+import { InterledgerRafikiBridge } from './InterledgerRafikiBridge.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import { sanitizeEmailForDisplay } from '../../utils/sanitizeEmail.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
@@ -234,6 +235,13 @@ export const CertifiedPayHub: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            <button
+              onClick={() => setPayTab('ilp')}
+              className="px-3.5 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-mono font-black text-xs uppercase tracking-wider flex items-center gap-2 cursor-pointer shrink-0 border border-[#38BDF8]/40 shadow-xs transition-all"
+            >
+              <span>{isFr ? "Pont Interledger / Rafiki (OTC) →" : "Interledger / Rafiki Bridge (OTC) →"}</span>
+            </button>
           </div>
         </div>
 
@@ -549,6 +557,12 @@ export const CertifiedPayHub: React.FC = () => {
           {payTab === 'aid' && (
             <div className="py-2">
               <PhilanthropicAidHub />
+            </div>
+          )}
+
+          {payTab === 'ilp' && (
+            <div className="py-2">
+              <InterledgerRafikiBridge />
             </div>
           )}
         </ErrorBoundary>

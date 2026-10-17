@@ -8,7 +8,8 @@ import {
   RefreshCw,
   Info,
   CheckCircle2,
-  TrendingUp
+  TrendingUp,
+  Globe
 } from 'lucide-react';
 
 const DEFAULT_CURRENCIES = [
@@ -86,7 +87,7 @@ function getFallbackRate(from: string, to: string): number {
 }
 
 export const SwapCard: React.FC = () => {
-  const { currentUser, balances = [], currencies = [], executeSwap, addToast, language } = useApp();
+  const { currentUser, balances = [], currencies = [], executeSwap, addToast, setPayTab, language } = useApp();
   const isFr = language === 'fr';
 
   const availableCurrencies = (currencies && currencies.length > 0) ? currencies : DEFAULT_CURRENCIES;
@@ -337,6 +338,24 @@ export const SwapCard: React.FC = () => {
             : (isFr ? `CONVERTIR ${inputAmount || '0'} ${fromCurrency} EN ${toCurrency}` : `CONVERT ${inputAmount || '0'} ${fromCurrency} TO ${toCurrency}`)}
         </span>
       </button>
+
+      {/* Direct Interledger & Rafiki Open Payments Bridge Callout */}
+      <div className="p-3.5 bg-[#EFF6FF] border border-[#2563EB]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="flex items-center space-x-2.5">
+          <Globe className="w-4 h-4 text-[#2563EB] shrink-0" />
+          <div className="text-[11px] text-[#1E3A8A]">
+            <span className="font-black uppercase block">{isFr ? "Virement Externe Mobile Money (OTC) ?" : "External Mobile Money Payout?"}</span>
+            <span>{isFr ? "Envoyez des fonds vers MTN MoMo, Orange Money ou Wafacash via l'API Open Payments." : "Send funds directly to MTN MoMo, Orange Money or Wafacash via Open Payments."}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setPayTab('ilp')}
+          className="px-3 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-black text-[10px] uppercase tracking-wider shrink-0 cursor-pointer shadow-xs"
+        >
+          {isFr ? "Ouvrir Passerelle ILP →" : "Open ILP Bridge →"}
+        </button>
+      </div>
     </div>
   );
 };

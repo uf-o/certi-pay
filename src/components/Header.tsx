@@ -25,7 +25,8 @@ import {
   Users,
   Banknote,
   Store,
-  Heart
+  Heart,
+  Globe
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -166,6 +167,16 @@ export const Header: React.FC = () => {
       desc: isFr ? 'Fonds philanthropique universel : recevez directement des dons sur votre compte dans la devise de votre choix' : 'Universal philanthropic fund: receive grants and donations directly into your account in your chosen currency',
       icon: Heart,
       badge: 'PHILANTHROPIE'
+    },
+    {
+      id: 'ilp',
+      num: 12,
+      code: 'P-12',
+      label: isFr ? 'Pont ILP / OTC' : 'ILP & OTC Bridge',
+      fullLabel: isFr ? '12. Pont Interledger & Rafiki (Open Payments OTC)' : '12. Interledger & Rafiki OTC Bridge',
+      desc: isFr ? 'Virements & swaps sortants automatisés vers MTN MoMo, Orange Money, Wafacash via l’API Open Payments' : 'Automated outgoing payouts & swaps to MTN MoMo, Orange Money, Wafacash via Open Payments API',
+      icon: Globe,
+      badge: 'RAFIKI ILP'
     }
   ];
 

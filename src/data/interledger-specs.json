@@ -1,0 +1,86 @@
+{
+  "$schema": "https://interledger.org/schemas/architecture-v1.json",
+  "protocol": "Interledger Protocol V4 (ILPv4)",
+  "standard": "Open Payments API",
+  "implementation_reference": "Rafiki",
+  "ledger_engine": "TigerBeetle",
+  "security_framework": "GNAP (Grant Negotiation and Authorization Protocol - RFC 9635)",
+  "metadata": {
+    "archived_at": "2026-10-17T09:53:00Z",
+    "purpose": "Internal architectural specifications & non-visible technical blueprint",
+    "sources": [
+      "https://interledger.org/developers/get-started/",
+      "https://interledger.org/blog/interledger-universe/",
+      "https://interledger.org/developers/rfcs/interledger-protocol/"
+    ]
+  },
+  "ilpv4_packet_types": [
+    {
+      "type": "Prepare",
+      "code": 12,
+      "description": "Locks funds on local peer ledger with SHA-256 cryptographic condition and timestamp expiry"
+    },
+    {
+      "type": "Fulfill",
+      "code": 13,
+      "description": "Returned by receiver with 32-byte pre-image proving execution and triggering cascading balance settlements"
+    },
+    {
+      "type": "Reject",
+      "code": 14,
+      "description": "Aborts payment and releases locked funds along intermediate connectors"
+    }
+  ],
+  "transport_protocol": {
+    "name": "STREAM",
+    "description": "Multiplexed, encrypted bidirectional streaming protocol handling dynamic exchange rate probing, chunking, and congestion control"
+  },
+  "open_payments_resources": {
+    "incoming_payments": {
+      "method": "POST",
+      "path": "/incoming-payments",
+      "purpose": "Receivable invoice generation"
+    },
+    "quotes": {
+      "method": "POST",
+      "path": "/quotes",
+      "purpose": "Real-time cost, liquidity, and broker exchange rate quotation"
+    },
+    "outgoing_payments": {
+      "method": "POST",
+      "path": "/outgoing-payments",
+      "purpose": "Finalized disbursement order committed against a valid quote"
+    }
+  },
+  "payment_pointer_standard": {
+    "syntax": "$<domain>/<path>",
+    "resolution": "HTTPS GET with Accept: application/json",
+    "sample_manifest": {
+      "id": "https://votre-appli.cm/user/paul",
+      "publicName": "Paul Eto'o",
+      "assetCode": "XAF",
+      "assetScale": 0,
+      "authServer": "https://votre-appli.cm/auth",
+      "resourceServer": "https://votre-appli.cm",
+      "supportedMethods": [
+        "https://interledger.org"
+      ]
+    }
+  },
+  "rafiki_subsystems": {
+    "auth": {
+      "role": "GNAP authorization server, cryptographic key management, user interactive consent"
+    },
+    "backend": {
+      "role": "ILP routing node, Open Payments REST API implementation, GraphQL admin interface"
+    },
+    "tigerbeetle": {
+      "role": "Distributed OLTP high-throughput double-entry transit account balance ledger"
+    }
+  },
+  "regional_mobile_money_rails": {
+    "jurisdiction": "CEMAC / XAF",
+    "operators": ["MTN Mobile Money", "Orange Money"],
+    "brokerage_mechanism": "Automated liquidity exchange and payout through regional infrastructure gateways without requiring direct central approval"
+  }
+}
