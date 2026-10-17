@@ -1,0 +1,12 @@
+[submodule "docs/vendor/rafiki"]
+	path = docs/vendor/rafiki
+	url = https://github.com/interledger/rafiki.git
+[submodule "docs/vendor/interledger-rfcs"]
+	path = docs/vendor/interledger-rfcs
+	url = https://github.com/interledger/rfcs.git
+[submodule "docs/vendor/open-payments-specifications"]
+	path = docs/vendor/open-payments-specifications
+	url = https://github.com/interledger/open-payments-specifications.git
+[submodule "docs/vendor/tigerbeetle"]
+	path = docs/vendor/tigerbeetle
+	url = https://github.com/tigerbeetle/tigerbeetle.git
