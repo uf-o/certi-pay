@@ -228,10 +228,15 @@ export const Header: React.FC = () => {
             title={currentUser ? (isFr ? "Mon Profil & Informations de Compte" : "My Profile & Account Info") : (isFr ? "S'inscrire / Se connecter" : "Register / Sign-In")}
           >
             <UserCheck className="w-3.5 h-3.5 text-white shrink-0" />
-            <span className="whitespace-nowrap">
+            <span className="whitespace-nowrap hidden sm:inline">
               {currentUser
                 ? (currentUser.display_name?.split(' ')[0] || currentUser.username || 'Profil')
                 : (isFr ? "S'inscrire / Se connecter" : "Register / Sign-In")}
+            </span>
+            <span className="whitespace-nowrap sm:hidden">
+              {currentUser
+                ? (currentUser.display_name?.split(' ')[0] || 'Profil')
+                : (isFr ? "Connexion" : "Sign In")}
             </span>
             {currentUser && (
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 animate-pulse" title="Compte connecté" />
@@ -379,13 +384,13 @@ export const Header: React.FC = () => {
 
       {/* TIER 2: SINGLE CENTRALIZED DOWNWARD MENU WITH PROFILE & LOGIN ACCESS */}
       <div className="bg-[#F8FAFC] border-t border-[#E2E8F0] relative">
-        <div className="max-w-7xl mx-auto px-2.5 sm:px-4 lg:px-6 py-2 flex items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-2 sm:px-4 lg:px-6 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-3 min-w-0">
           {/* THE SINGLE DOWNWARD-DROPDOWN MENU BUTTON */}
-          <div className="flex items-center space-x-2 shrink-0">
+          <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0 flex-1">
             <button
               id="btn-toggle-steps-accordion"
               onClick={() => setIsStepsExpanded(!isStepsExpanded)}
-              className={`flex items-center space-x-2 sm:space-x-2.5 px-3 py-1.5 text-xs font-mono font-bold uppercase tracking-wider transition-all cursor-pointer border ${
+              className={`flex items-center space-x-1.5 sm:space-x-2.5 px-2 sm:px-3 py-1 sm:py-1.5 text-xs font-mono font-bold uppercase tracking-wider transition-all cursor-pointer border min-w-0 max-w-full ${
                 isStepsExpanded
                   ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-xs ring-2 ring-[#2563EB]/20'
                   : 'bg-white hover:bg-[#F1F5F9] text-[#0F172A] border-[#CBD5E1] hover:border-[#2563EB]'
@@ -393,40 +398,45 @@ export const Header: React.FC = () => {
               title={isStepsExpanded ? (isFr ? "Rétracter la liste vers le haut" : "Collapse menu upwards") : (isFr ? "Dérouler la liste des services vers le bas" : "Unroll services list downwards")}
             >
               <ListOrdered className={`w-3.5 h-3.5 shrink-0 ${isStepsExpanded ? 'text-white' : 'text-[#2563EB]'}`} />
-              <span className="font-display font-black text-[11px] sm:text-xs">
+              <span className="hidden sm:inline font-display font-black text-[11px] sm:text-xs">
                 {isFr ? 'SERVICES P2P :' : 'SERVICES:'}
               </span>
-              <span className={`px-2 py-0.5 text-[10px] font-mono font-black border ${
+              <span className={`px-1.5 sm:px-2 py-0.5 text-[9px] sm:text-[10px] font-mono font-black border truncate max-w-[120px] sm:max-w-none ${
                 isStepsExpanded ? 'bg-white text-[#2563EB] border-white' : 'bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]'
               }`}>
                 {currentTabObj.code} • {currentTabObj.label}
               </span>
               {isStepsExpanded ? (
-                <ChevronUp className="w-3.5 h-3.5 text-white shrink-0 ml-1" />
+                <ChevronUp className="w-3.5 h-3.5 text-white shrink-0 ml-0.5" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-[#64748B] shrink-0 ml-1" />
+                <ChevronDown className="w-3.5 h-3.5 text-[#64748B] shrink-0 ml-0.5" />
               )}
             </button>
           </div>
 
           {/* DEDICATED BUTTON ON THE MENU FOR PROFILE & ACCOUNT LOGIN */}
-          <div className="flex items-center space-x-2 shrink-0">
+          <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
             <button
               id="btn-menu-profile-auth"
               onClick={() => setShowGoogleAuthModal(true)}
-              className="flex items-center space-x-2 px-3 py-1.5 bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#2563EB] border border-[#CBD5E1] hover:border-[#2563EB] text-xs font-mono font-bold uppercase tracking-wider transition-all cursor-pointer shadow-2xs group"
+              className="flex items-center space-x-1.5 sm:space-x-2 px-2 sm:px-3 py-1 sm:py-1.5 bg-white hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#2563EB] border border-[#CBD5E1] hover:border-[#2563EB] text-xs font-mono font-bold uppercase tracking-wider transition-all cursor-pointer shadow-2xs group shrink-0"
               title={currentUser ? (isFr ? "Accéder à mon Profil et mon Compte" : "Access Profile & Account") : (isFr ? "Connexion au Compte / S'inscrire" : "Sign In / Register")}
             >
-              <div className={`w-5 h-5 flex items-center justify-center font-display font-black text-[10px] text-white shrink-0 ${currentUser ? 'bg-[#2563EB]' : 'bg-slate-600'}`}>
+              <div className={`w-4 h-4 sm:w-5 sm:h-5 flex items-center justify-center font-display font-black text-[9px] sm:text-[10px] text-white shrink-0 ${currentUser ? 'bg-[#2563EB]' : 'bg-slate-600'}`}>
                 {currentUser ? (currentUser.display_name || currentUser.username || 'U').charAt(0).toUpperCase() : <UserCheck className="w-3 h-3 text-white" />}
               </div>
-              <span className="font-mono font-bold text-[10px] sm:text-xs tracking-wider whitespace-nowrap">
-                {currentUser
-                  ? (isFr ? `Profil : ${currentUser.display_name?.split(' ')[0] || currentUser.username}` : `Profile: ${currentUser.display_name?.split(' ')[0] || currentUser.username}`)
-                  : (isFr ? "Profil & Connexion" : "Profile & Login")}
+              <span className="font-mono font-bold text-[9px] sm:text-xs tracking-wider whitespace-nowrap">
+                <span className="hidden sm:inline">
+                  {currentUser
+                    ? (isFr ? `Profil : ${currentUser.display_name?.split(' ')[0] || currentUser.username}` : `Profile: ${currentUser.display_name?.split(' ')[0] || currentUser.username}`)
+                    : (isFr ? "Profil & Connexion" : "Profile & Login")}
+                </span>
+                <span className="sm:hidden">
+                  {currentUser ? (currentUser.display_name?.split(' ')[0] || 'Profil') : 'Profil'}
+                </span>
               </span>
               {currentUser ? (
-                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse" title={isFr ? "Compte connecté" : "Connected account"} />
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 animate-pulse" title={isFr ? "Compte connecté" : "Connected account"} />
               ) : (
                 <ArrowRight className="w-3 h-3 text-[#2563EB] group-hover:translate-x-0.5 transition-transform shrink-0" />
               )}

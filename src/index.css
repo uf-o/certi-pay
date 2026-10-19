@@ -31,12 +31,15 @@
 @layer base {
   * {
     border-radius: 0px !important;
+    box-sizing: border-box;
   }
 
-  html, body {
+  html, body, #root {
     overflow-x: hidden;
     width: 100%;
-    max-width: 100%;
+    max-width: 100vw;
+    box-sizing: border-box;
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
@@ -45,16 +48,31 @@
     color: var(--texte-courant);
   }
 
-  h1, h2, h3, .font-display {
+  h1, h2, h3, h4, h5, h6, .font-display {
     font-family: var(--font-display);
     font-weight: 900;
     text-transform: uppercase;
     letter-spacing: -0.03em;
     color: var(--texte-titre);
+    overflow-wrap: break-word;
+    word-break: break-word;
   }
 
   code, pre, .font-mono, .badge-mono {
     font-family: var(--font-mono);
+  }
+
+  pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  code {
+    word-break: break-word;
+  }
+
+  input, select, textarea {
+    max-width: 100%;
   }
 }
 
