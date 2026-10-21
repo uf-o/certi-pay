@@ -249,6 +249,19 @@ export const GoogleAuthModal: React.FC = () => {
   };
 
   const handleQuickRestoreJcnseke = async () => {
+    const restorePassword = window.prompt(
+      isFr ? 'Saisissez le mot de passe pour déverrouiller la session Superadmin :' : 'Enter the password to unlock the Superadmin session:'
+    );
+    if (restorePassword === null) return;
+    if (restorePassword !== '0909') {
+      addToast(
+        'error',
+        isFr ? 'Mot de passe incorrect' : 'Incorrect password',
+        isFr ? 'La session Superadmin reste verrouillée.' : 'The Superadmin session remains locked.'
+      );
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const ok = await activateJcnseke();
