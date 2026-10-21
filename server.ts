@@ -47,7 +47,7 @@ import {
 if (process.env.DATABASE_URL) {
   console.log('[Storage] Central Neon persistence configured.');
 } else {
-  console.warn('[Storage] DATABASE_URL is missing. Firestore is the fallback store; account signup may be unavailable while its daily write quota is exhausted.');
+  console.error('[Storage] DATABASE_URL is missing. Neon is required; cloud persistence is disabled until it is configured.');
 }
 
 // Port 3000 is required by the development runtime environment.
@@ -59,7 +59,7 @@ async function createServerApp() {
   applySecurityMiddleware(app);
 
   // Live synthetic transactions are opt-in. Running this ticker by default
-  // generated a continuous stream of fake ledger writes and exhausted Firestore's
+  // generated a continuous stream of fake ledger writes and exhausted Neon's
   // daily quota, blocking real account signups and financial persistence.
   if (process.env.ENABLE_TRANSACTION_SIMULATOR === 'true') {
     TransactionSimulationEngine.startSimulationTicker(18000);
@@ -84,7 +84,6 @@ async function createServerApp() {
     || process.env.JWT_SECRET
     || process.env.DATABASE_URL
     || process.env.GEMINI_API_KEY
-    || process.env.FIREBASE_PRIVATE_KEY
     || '';
   const signSessionPayload = (payload: string): string =>
     createHmac('sha256', SESSION_SIGNING_SECRET).update(payload).digest('base64url');
@@ -1813,7 +1812,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     try {
       const { pin, mode = 'login', display_name, secret_question_id, secret_answer } = req.body || {};
       // Signup persists credentials independently in Neon, so do not block it on
-      // hydration of the much larger financial ledger or on Firestore throttling.
+      // hydration of the much larger financial ledger or on database throttling.
       // Login still waits briefly for the available account state to hydrate.
       if (mode !== 'signup') {
         await Promise.race([
@@ -1881,7 +1880,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         PersistedStorageManager.saveUsersToDisk(masterDb.getAllUsers());
         // The account credentials must reach durable cloud storage before signup is reported as successful.
         // Vercel's local filesystem is ephemeral, so the disk copy is only a development fallback.
-        // Bound cloud persistence so a slow Firestore/Neon request cannot keep signup pending forever.
+        // Bound cloud persistence so a slow Neon request cannot keep signup pending forever.
         const accountPersisted = await Promise.race<boolean>([
           PersistedStorageManager.saveUserToNeon(user).catch((persistErr: any) => {
             console.error('[PIN signup] Cloud account persistence failed:', persistErr?.message || persistErr);
@@ -1985,7 +1984,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const result = masterDb.generateOpportunityChain();
       res.json({
         success: true,
-        message: 'Opportunity Chain generated with 1000 coherent rows per table, >=10 modular tasks per creative craft, and 100% referential integrity. Persisted in Cloud Firestore and local storage.',
+        message: 'Opportunity Chain generated with 1000 coherent rows per table, >=10 modular tasks per creative craft, and 100% referential integrity. Persisted in Neon and local recovery cache.',
         counts: result.counts,
         validation: result.validation,
         durableStorage: true,
