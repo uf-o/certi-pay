@@ -174,7 +174,18 @@ export const GoogleAuthModal: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ pin: pinInput })
         });
-        const data = await response.json();
+        const responseText = await response.text();
+        let data: any;
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          const contentType = response.headers.get('content-type') || '';
+          console.error('[PIN challenge] Expected JSON but received:', { status: response.status, contentType, preview: responseText.slice(0, 180) });
+          addToast('error', isFr ? 'Service de connexion indisponible' : 'Sign-in service unavailable', response.status === 404
+            ? (isFr ? 'La route API de connexion est introuvable. Vérifiez le déploiement du serveur.' : 'The sign-in API route was not found. Check the server deployment.')
+            : (isFr ? 'Le serveur a renvoyé une page HTML au lieu des données de connexion. La route /api/auth/pin-challenge doit être dirigée vers le serveur API.' : 'The server returned an HTML page instead of sign-in data. Route /api/auth/pin-challenge to the API server.'));
+          return;
+        }
         if (!response.ok || !data.success || !data.question) {
           addToast('error', isFr ? 'Connexion impossible' : 'Sign-in failed', data.error || (isFr ? 'Vérifiez votre code.' : 'Check your PIN.'));
         } else {
