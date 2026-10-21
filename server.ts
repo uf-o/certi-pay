@@ -1824,7 +1824,10 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         (masterDb as any).setInitialUserBalance(user.id, 'XAF', 2500000);
         PersistedStorageManager.saveUsersToDisk(masterDb.getAllUsers());
         void PersistedStorageManager.saveUserToFirestore(user);
-        await (masterDb as any).persistFinancialState?.();
+        // Disk/user state is already persisted synchronously above. Cloud synchronization must not block account creation.
+        void Promise.resolve((masterDb as any).persistFinancialState?.()).catch((persistErr: any) => {
+          console.warn('[PIN auth] Background financial persistence failed after account mutation:', persistErr?.message || persistErr);
+        });
       } else {
         if (!user) return res.status(401).json({ success: false, error: 'Code incorrect ou compte introuvable.' });
         // A lookup alone identifies the account; verify the salted hash as a second check.
@@ -1848,7 +1851,10 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
           user.updated_at = new Date().toISOString();
           PersistedStorageManager.saveUsersToDisk(masterDb.getAllUsers());
           void PersistedStorageManager.saveUserToFirestore(user);
-          await (masterDb as any).persistFinancialState?.();
+          // Disk/user state is already persisted synchronously above. Cloud synchronization must not block account creation.
+        void Promise.resolve((masterDb as any).persistFinancialState?.()).catch((persistErr: any) => {
+          console.warn('[PIN auth] Background financial persistence failed after account mutation:', persistErr?.message || persistErr);
+        });
         } else {
           const selectedQuestion = SECRET_QUESTIONS.find(q => q.id === user.secret_question_id);
           const [answerSalt, answerStoredHash] = String(user.secret_answer_hash || '').split(':');
