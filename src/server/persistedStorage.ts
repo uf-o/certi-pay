@@ -344,20 +344,16 @@ export class PersistedStorageManager {
     companies: Company[];
     source: 'disk' | 'neon' | 'seed';
   }> {
-    const diskCompanies = this.loadCompaniesFromDisk();
-    if (diskCompanies !== null) {
-      return { companies: diskCompanies, source: 'disk' };
-    }
-
+    // Shared Neon data takes precedence so every user sees the same catalog.
     try {
       const neonCompanies = await this.loadCompaniesFromNeon();
-      if (neonCompanies !== null) {
-        return { companies: neonCompanies, source: 'neon' };
-      }
+      if (neonCompanies !== null) return { companies: neonCompanies, source: 'neon' };
     } catch (err) {
       console.warn('[Storage] Neon startup check encountered error:', err);
     }
 
+    const diskCompanies = this.loadCompaniesFromDisk();
+    if (diskCompanies !== null) return { companies: diskCompanies, source: 'disk' };
     return { companies: seedCompanies, source: 'seed' };
   }
 }
