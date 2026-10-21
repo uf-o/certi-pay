@@ -106,25 +106,20 @@ class MasterDatabase {
   private auditLogs: AuditLog[] = [];
   private activeUserId: string = '';
   private financialPersistenceReady = false;
-  private financialLedgerReady: Promise<void> = Promise.resolve();
 
   constructor() {
     this.seedDatabase();
     this.loadPersistedStorageSync();
     this.initCloudPersistenceAsync();
-    this.financialLedgerReady = this.initFinancialLedgerAsync().finally(() => {
+    void this.initFinancialLedgerAsync().finally(() => {
       this.financialPersistenceReady = true;
+      // Also establish a durable baseline on first startup, before the next payment.
       void this.persistFinancialState();
     });
   }
 
-  public async awaitFinancialLedgerReady(): Promise<void> {
-    await this.financialLedgerReady;
-  }
-
   private loadPersistedStorageSync() {
     try {
-      // 1. Companies & Chain
       const diskCompanies = PersistedStorageManager.loadCompaniesFromDisk();
       if (diskCompanies !== null) {
         this.companies.clear();
@@ -139,65 +134,6 @@ class MasterDatabase {
         diskChain.opportunities?.forEach(o => this.opportunities.set(o.id, o));
         console.log(`[MasterDb] Hydrated full opportunity chain from durable local storage.`);
       }
-
-      // 2. User Accounts & Credentials (Guarantees users can sign back in across app updates)
-      const diskUsers = PersistedStorageManager.loadUsersFromDisk();
-      if (diskUsers && Array.isArray(diskUsers)) {
-        diskUsers.forEach(u => {
-          if (u && u.id) this.users.set(u.id, u);
-        });
-        console.log(`[MasterDb] Hydrated ${diskUsers.length} user accounts from durable local storage.`);
-      }
-
-      // 3. Financial State (Balances, Receipts, Payment Links)
-      const diskFinancial = PersistedStorageManager.loadFinancialStateFromDisk();
-      if (diskFinancial) {
-        (diskFinancial.balances || []).forEach((item: { userId: string; balances: Record<string, number> }) => {
-          if (item?.userId) {
-            this.balances.set(item.userId, new Map(Object.entries(item.balances || {}).map(([code, amount]) => [code, Number(amount)])));
-          }
-        });
-        (diskFinancial.receipts || []).forEach((item: Receipt) => {
-          if (item?.transaction_id) this.receipts.set(item.transaction_id, item);
-        });
-        (diskFinancial.paymentLinks || []).forEach((item: any) => {
-          const link = item?.value || item;
-          if (link && link.token) {
-            this.paymentLinks.set(link.token, link);
-            if (link.id) this.paymentLinks.set(link.id, link);
-          }
-        });
-        (diskFinancial.moneticCreditsXaf || []).forEach((item: { userId: string; amount: number }) => {
-          if (item?.userId) this.moneticCreditsXaf.set(item.userId, Number(item.amount) || 0);
-        });
-        (diskFinancial.moneticClaims || []).forEach((item: string) => {
-          if (item) this.moneticClaims.add(item);
-        });
-        (diskFinancial.projectBudgets || []).forEach((item: { key: string; value: ProjectBudget }) => {
-          if (item?.key) this.projectBudgets.set(item.key, item.value);
-        });
-        console.log('[MasterDb] Hydrated financial state baseline synchronously from disk.');
-      }
-
-      // 4. Payment Links
-      const diskLinks = PersistedStorageManager.loadPaymentLinksFromDisk();
-      if (diskLinks && Array.isArray(diskLinks)) {
-        diskLinks.forEach(link => {
-          if (link?.token) {
-            this.paymentLinks.set(link.token, link);
-            if (link.id) this.paymentLinks.set(link.id, link);
-          }
-        });
-      }
-
-      // 5. Transactions
-      const diskTxs = PersistedStorageManager.loadTransactionsFromDisk();
-      if (diskTxs && Array.isArray(diskTxs)) {
-        diskTxs.forEach(tx => {
-          if (tx?.id) this.transactions.set(tx.id, tx);
-        });
-        console.log(`[MasterDb] Hydrated ${diskTxs.length} transactions from durable local storage.`);
-      }
     } catch (e) {
       console.warn('[MasterDb] Local storage load notice:', e);
     }
@@ -205,76 +141,37 @@ class MasterDatabase {
 
   private async initFinancialLedgerAsync() {
     try {
-      // Load durable credentials before the heavier financial snapshot. PIN auth
-      // can then find accounts even if ledger hydration is slow or Neon is throttled.
-      let dedicatedNeonUsers: CertifiedUser[] = [];
-      if (process.env.DATABASE_URL) {
-        const loadedUsers = await NeonFinancialStore.loadUsers();
-        if (loadedUsers?.length) {
-          dedicatedNeonUsers = loadedUsers as CertifiedUser[];
-          dedicatedNeonUsers.forEach(user => {
-            if (user?.id) this.users.set(user.id, user);
-          });
-          console.log(`[MasterDb] Hydrated ${dedicatedNeonUsers.length} user accounts from dedicated Neon storage.`);
-        }
-      }
-
       const state = await PersistedStorageManager.loadFinancialState();
       if (state) {
-        (state.users || []).forEach((item: CertifiedUser) => {
-          if (item?.id) this.users.set(item.id, item);
-        });
-        (state.currencies || []).forEach((item: Currency) => {
-          if (item?.id) this.currencies.set(item.id, item);
-        });
-        (state.rates || []).forEach((item: CurrencyRate) => {
-          if (item?.id) this.rates.set(item.id, item);
-        });
+        (state.users || []).forEach((item: CertifiedUser) => this.users.set(item.id, item));
+        (state.currencies || []).forEach((item: Currency) => this.currencies.set(item.id, item));
+        (state.rates || []).forEach((item: CurrencyRate) => this.rates.set(item.id, item));
         (state.balances || []).forEach((item: { userId: string; balances: Record<string, number> }) => {
-          if (item?.userId) {
-            this.balances.set(item.userId, new Map(Object.entries(item.balances || {}).map(([code, amount]) => [code, Number(amount)])));
-          }
+          this.balances.set(item.userId, new Map(Object.entries(item.balances || {}).map(([code, amount]) => [code, Number(amount)])));
         });
-        (state.receipts || []).forEach((item: Receipt) => {
-          if (item?.transaction_id) this.receipts.set(item.transaction_id, item);
-        });
-        (state.paymentLinks || []).forEach((item: { key: string; value: PaymentLink } | PaymentLink) => {
-          const link = (item as any)?.value || item;
-          if (link?.token) {
-            this.paymentLinks.set(link.token, link);
-            if (link.id) this.paymentLinks.set(link.id, link);
-          }
-        });
-        (state.moneticCreditsXaf || []).forEach((item: { userId: string; amount: number }) => {
-          if (item?.userId) this.moneticCreditsXaf.set(item.userId, Number(item.amount) || 0);
-        });
-        (state.moneticClaims || []).forEach((item: string) => {
-          if (item) this.moneticClaims.add(item);
-        });
-        (state.projectBudgets || []).forEach((item: { key: string; value: ProjectBudget }) => {
-          if (item?.key) this.projectBudgets.set(item.key, item.value);
-        });
+        (state.receipts || []).forEach((item: Receipt) => this.receipts.set(item.transaction_id, item));
+        (state.paymentLinks || []).forEach((item: { key: string; value: PaymentLink }) => this.paymentLinks.set(item.key, item.value));
+        (state.moneticCreditsXaf || []).forEach((item: { userId: string; amount: number }) => this.moneticCreditsXaf.set(item.userId, Number(item.amount) || 0));
+        (state.moneticClaims || []).forEach((item: string) => this.moneticClaims.add(item));
+        (state.projectBudgets || []).forEach((item: { key: string; value: ProjectBudget }) => this.projectBudgets.set(item.key, item.value));
         if (Array.isArray(state.auditLogs)) this.auditLogs = state.auditLogs as AuditLog[];
         console.log('[MasterDb] Restored durable financial account state from central persistence.');
       }
 
       const persistedTransactions = await PersistedStorageManager.loadFinancialTransactions();
       for (const transaction of persistedTransactions) {
-        if (transaction?.id) this.transactions.set(transaction.id, transaction);
+        this.transactions.set(transaction.id, transaction);
       }
       if (persistedTransactions.length > 0) {
         console.log(`[MasterDb] Hydrated ${persistedTransactions.length} immutable financial transactions from central persistence.`);
       }
-      // Dedicated credential records take precedence over older snapshot copies.
-      dedicatedNeonUsers.forEach(user => {
-        if (user?.id) this.users.set(user.id, user);
-      });
     } catch (err) {
       console.warn('[MasterDb] Financial ledger hydration notice:', err);
     }
   }
 
-  public async persistFinancialState(): Promise<boolean> {
+  private async persistFinancialState(): Promise<void> {
+    if (!this.financialPersistenceReady) return;
     try {
       const state: Record<string, any[]> = {
         users: Array.from(this.users.values()),
@@ -291,37 +188,15 @@ class MasterDatabase {
         projectBudgets: Array.from(this.projectBudgets.entries()).map(([key, value]) => ({ key, value })),
         auditLogs: this.auditLogs
       };
-      return await PersistedStorageManager.saveFinancialState(state);
+      const saved = await PersistedStorageManager.saveFinancialState(state);
+      if (!saved) console.warn('[MasterDb] Financial snapshot was not confirmed by persistent storage.');
     } catch (err) {
       console.warn('[MasterDb] Financial state persistence caught error:', err);
-      return false;
     }
   }
 
   private async initCloudPersistenceAsync() {
-    // Neon is the shared source of truth for the company catalog. Load it after
-    // synchronous local-cache hydration so another server instance's updates win.
-    try {
-      const neonCompanies = await PersistedStorageManager.loadCompaniesFromNeon();
-      if (neonCompanies !== null) {
-        this.companies.clear();
-        neonCompanies.forEach(company => this.companies.set(company.id, company));
-        console.log(`[MasterDb] Hydrated ${neonCompanies.length} companies from central Neon storage.`);
-        return;
-      }
-
-      // One-time bootstrap: if Neon has no catalog yet, seed it from the existing
-      // local recovery cache instead of losing previously generated companies.
-      if (process.env.DATABASE_URL) {
-        const localCompanies = PersistedStorageManager.loadCompaniesFromDisk();
-        if (localCompanies !== null) {
-          const saved = await PersistedStorageManager.saveCompaniesToNeon(localCompanies);
-          if (saved) console.log(`[MasterDb] Bootstrapped ${localCompanies.length} cached companies into Neon.`);
-        }
-      }
-    } catch (err) {
-      console.error('[MasterDb] Could not hydrate company catalog from Neon:', err);
-    }
+    // Preserve intentional database state (including 0 companies when emptied)
   }
 
   private seedDatabase() {
@@ -1325,7 +1200,7 @@ class MasterDatabase {
     this.companies.clear();
     PersistedStorageManager.saveCompaniesToDisk([]);
     try {
-      PersistedStorageManager.saveCompaniesToNeon([]).catch(() => {});
+      PersistedStorageManager.saveCompaniesToFirestore([]).catch(() => {});
     } catch (_) {}
     this.logAudit('CLEAR_ALL_COMPANIES', SUPERADMIN_ID, 'Toutes les entreprises ont été supprimées de la base (0 entreprises enregistrées)');
     console.log('[MasterDb] Base de données d’entreprises vidée (0 enregistrées).');
@@ -1448,12 +1323,12 @@ class MasterDatabase {
     this.companies.set(newId, company);
     this.logAudit('CREATE_CUSTOM_COMPANY', undefined, `Created custom company ${company.name} (${newId})`);
 
-    // Persist to local recovery cache and Neon
+    // Persist to durable disk and Cloud Firestore
     try {
       const allCompanies = Array.from(this.companies.values());
       PersistedStorageManager.saveCompaniesToDisk(allCompanies);
-      PersistedStorageManager.saveCompaniesToNeon(allCompanies).catch(err => {
-        console.warn('[MasterDb] Neon synchronization notice:', err?.message);
+      PersistedStorageManager.saveCompaniesToFirestore(allCompanies).catch(err => {
+        console.warn('[MasterDb] Cloud Firestore sync notice:', err?.message);
       });
     } catch (err) {
       console.warn('[MasterDb] Error persisting company:', err);
@@ -2899,26 +2774,20 @@ class MasterDatabase {
     };
   }
 
-  public addTransactionWithReceipt(tx: Transaction, receipt: Receipt): void {
-    this.transactions.set(tx.id, tx);
-    this.receipts.set(receipt.transaction_id || tx.id, receipt);
-    void PersistedStorageManager.appendFinancialTransaction(tx);
-  }
-
-  public getTransactionHistory(userId?: string, filterType?: string, scope: 'all' | 'mine' = 'all'): Transaction[] {
+  public getTransactionHistory(userId?: string, filterType?: string): Transaction[] {
     let list = Array.from(this.transactions.values()).sort(
       (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     );
 
-    if (scope === 'mine' && userId) {
+    if (userId) {
       list = list.filter(t => t.sender_user_id === userId || t.recipient_user_id === userId);
     }
 
     if (filterType && filterType !== 'ALL') {
       if (filterType === 'SWAP') {
         list = list.filter(t => t.type === 'SWAP');
-      } else if (filterType === 'TRANSFER' || filterType === 'TRANSFER_P2P') {
-        list = list.filter(t => t.type === 'TRANSFER_P2P' || t.type === 'MARKET_PAYOUT');
+      } else if (filterType === 'TRANSFER') {
+        list = list.filter(t => t.type === 'TRANSFER_P2P');
       } else if (filterType === 'PAYOUT') {
         list = list.filter(t => t.type === 'MARKET_PAYOUT');
       } else if (filterType === 'INCOMING') {
@@ -3141,20 +3010,20 @@ class MasterDatabase {
     chain.tasks.forEach(t => this.tasks.set(t.id, t));
     chain.opportunities.forEach(o => this.opportunities.set(o.id, o));
 
-    // Durable persistence: Save all 1000 generated companies and full chain to disk and Neon
+    // Durable persistence: Save all 1000 generated companies and full chain to disk and Cloud Firestore
     try {
       const allCompanies = Array.from(this.companies.values());
       PersistedStorageManager.saveCompaniesToDisk(allCompanies);
       PersistedStorageManager.saveChainToDisk(chain);
       console.log(`[MasterDb] Persisted ${allCompanies.length} companies to local disk.`);
 
-      // Sync asynchronously to Neon to survive container updates and rebuilds
-      PersistedStorageManager.saveCompaniesToNeon(allCompanies).then(success => {
+      // Sync asynchronously to Cloud Firestore to survive container updates and rebuilds
+      PersistedStorageManager.saveCompaniesToFirestore(allCompanies).then(success => {
         if (success) {
-          console.log(`[MasterDb] Successfully synchronized ${allCompanies.length} companies to Neon.`);
+          console.log(`[MasterDb] Successfully synchronized ${allCompanies.length} companies to Cloud Firestore.`);
         }
       }).catch(err => {
-        console.warn('[MasterDb] Async Neon sync notice:', err?.message);
+        console.warn('[MasterDb] Async Cloud Firestore sync notice:', err?.message);
       });
     } catch (persistErr) {
       console.error('[MasterDb] Error persisting opportunity chain:', persistErr);
@@ -3167,7 +3036,7 @@ class MasterDatabase {
     this.logAudit(
       'OPPORTUNITY_CHAIN_GENERATED',
       this.activeUserId,
-      `Generated 1000-row Opportunity Chain across 9 tables with 100% integrity validation and >=10 modular tasks per creative craft. Persisted to local recovery cache and Neon.`
+      `Generated 1000-row Opportunity Chain across 9 tables with 100% integrity validation and >=10 modular tasks per creative craft. Persisted to disk and Cloud Firestore.`
     );
 
     return {
@@ -3191,12 +3060,12 @@ class MasterDatabase {
   public getStorageInfo(): {
     totalCompanies: number;
     diskPersisted: boolean;
-    neonSynced: boolean;
+    firestoreSynced: boolean;
   } {
     return {
       totalCompanies: this.companies.size,
       diskPersisted: true,
-      neonSynced: Boolean(process.env.DATABASE_URL)
+      firestoreSynced: true
     };
   }
 

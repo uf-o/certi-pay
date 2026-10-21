@@ -1182,23 +1182,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           id_token: firebaseIdToken
         })
       });
-      const responseText = await res.text();
-      let data: any;
-      try {
-        data = JSON.parse(responseText);
-      } catch {
-        const contentType = res.headers.get('content-type') || '';
-        console.error('[PIN auth] API returned a non-JSON response:', {
-          status: res.status,
-          contentType,
-          preview: responseText.slice(0, 180)
-        });
-        throw new Error(
-          res.status === 404
-            ? "Le service d'inscription est introuvable (404). La route API doit être redéployée."
-            : "Le serveur a renvoyé une page HTML au lieu d'une réponse API. Vérifiez le déploiement de la route /api/auth/pin-login."
-        );
-      }
+      const data = await res.json();
       if (data.success && data.user) {
         // Save isolated session locally
         setActiveUserId(data.user.id);
@@ -1261,9 +1245,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const res = await fetch('/api/auth/pin-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin, mode, display_name: displayName, secret_question_id: secretQuestionId, secret_answer: secretAnswer }),
-        // Fail visibly instead of leaving the registration button spinning forever if the API stalls.
-        signal: AbortSignal.timeout(15000)
+        body: JSON.stringify({ pin, mode, display_name: displayName, secret_question_id: secretQuestionId, secret_answer: secretAnswer })
       });
       const data = await res.json();
       if (data.success && data.user) {
