@@ -1,8 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getFirestore, doc, setDoc, getDoc, collection, getDocs, runTransaction } from 'firebase/firestore';
-import { Company, Transaction } from '../types.js';
+import { Company, Transaction, CertifiedUser, PaymentLink } from '../types.js';
 import { CompleteOpportunityChain } from '../data/opportunityChainGenerator.js';
 import { NeonFinancialStore } from './neonFinancialStore.js';
 
@@ -10,7 +8,10 @@ import { NeonFinancialStore } from './neonFinancialStore.js';
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const COMPANIES_FILE = path.resolve(DATA_DIR, 'persisted_companies.json');
 const CHAIN_FILE = path.resolve(DATA_DIR, 'persisted_opportunity_chain.json');
-const CONFIG_FILE = path.resolve(process.cwd(), 'firebase-applet-config.json');
+const USERS_FILE = path.resolve(DATA_DIR, 'persisted_users.json');
+const FINANCIAL_STATE_FILE = path.resolve(DATA_DIR, 'persisted_financial_state.json');
+const TRANSACTIONS_FILE = path.resolve(DATA_DIR, 'persisted_transactions.json');
+const PAYMENT_LINKS_FILE = path.resolve(DATA_DIR, 'persisted_payment_links.json');
 const COMPANY_CATALOG_RESET_VERSION = '2026-10-06-custom-only-v1';
 
 // Ensure local data directory exists
@@ -22,196 +23,245 @@ if (!fs.existsSync(DATA_DIR)) {
   }
 }
 
-// Lazy-initialize Firebase Firestore in Node server environment
-let firestoreDb: any = null;
-function getFirestoreInstance() {
-  if (firestoreDb) return firestoreDb;
-  try {
-    if (!fs.existsSync(CONFIG_FILE)) {
-      console.warn('[Storage] firebase-applet-config.json not found on disk');
-      return null;
-    }
-    const configRaw = fs.readFileSync(CONFIG_FILE, 'utf-8');
-    const config = JSON.parse(configRaw);
-    const app = getApps().length > 0 ? getApp() : initializeApp(config);
-    firestoreDb = getFirestore(app, config.firestoreDatabaseId || undefined);
-    return firestoreDb;
-  } catch (err) {
-    console.error('[Storage] Error initializing Firebase Firestore:', err);
-    return null;
-  }
-}
-
 export class PersistedStorageManager {
-  private static isSyncingToFirestore = false;
+  // ==========================================
+  // DISK PERSISTENCE: USERS
+  // ==========================================
 
-  /**
-   * Persist mutable financial state in versioned Firestore chunks so account data
-   * survives ephemeral hosting containers, redeployments, and server restarts.
-   */
-  public static async saveFinancialState(state: Record<string, any[]>): Promise<boolean> {
-    if (process.env.DATABASE_URL) {
-      try {
-        const ok = await NeonFinancialStore.saveState(state);
-        if (ok) return true;
-      } catch (neonErr) {
-        console.warn('[Storage] Neon saveState failed, falling back to Firestore:', neonErr);
-      }
-    }
-    return await this.saveFinancialStateToFirestore(state);
-  }
-
-  private static sanitizeForFirestore<T>(val: T): T {
-    return JSON.parse(JSON.stringify(val, (_, v) => (v === undefined ? null : v)));
-  }
-
-  private static async saveFinancialStateToFirestore(state: Record<string, any[]>): Promise<boolean> {
-    const db = getFirestoreInstance();
-    if (!db) return false;
+  public static saveUsersToDisk(users: CertifiedUser[]): boolean {
     try {
-      const chunkSize = 100;
-      const counts: Record<string, number> = {};
-      const writes: Promise<any>[] = [];
-      for (const [key, rawItems] of Object.entries(state)) {
-        const items = this.sanitizeForFirestore(Array.isArray(rawItems) ? rawItems : []);
-        const chunkCount = Math.max(1, Math.ceil(items.length / chunkSize));
-        counts[key] = chunkCount;
-        for (let i = 0; i < chunkCount; i++) {
-          const chunkItems = items.slice(i * chunkSize, (i + 1) * chunkSize);
-          writes.push(
-            setDoc(doc(db, 'certified_financial_state', `${key}_${i}`), {
-              key,
-              chunk_index: i,
-              items: chunkItems,
-              updated_at: new Date().toISOString()
-            }).catch(e => {
-              console.warn(`[Storage] Chunk write failed for ${key}_${i}:`, e);
-              throw e;
-            })
-          );
-        }
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
       }
-      await Promise.all(writes);
-      await setDoc(doc(db, 'certified_financial_state', 'meta'), {
-        schema_version: 1, chunk_counts: counts, updated_at: new Date().toISOString()
-      });
+      const tmpFile = `${USERS_FILE}.tmp_${Date.now()}`;
+      fs.writeFileSync(tmpFile, JSON.stringify(users, null, 2), 'utf-8');
+      fs.renameSync(tmpFile, USERS_FILE);
       return true;
     } catch (err) {
-      console.error('[Storage] Error saving financial state snapshot:', err);
+      console.error('[Storage] Error saving users to disk:', err);
       return false;
     }
   }
 
-  /** Restore the latest persisted financial state snapshot from Firestore. */
-  public static async loadFinancialState(): Promise<Record<string, any[]> | null> {
-    if (process.env.DATABASE_URL) {
-      const neonState = await NeonFinancialStore.loadState();
-      if (neonState) return neonState;
-      // Safe lazy migration: only copy the existing Firestore snapshot when Neon
-      // has no usable snapshot. Never replace populated Neon state with empty data.
-      const legacyState = await this.loadFinancialStateFromFirestore();
-      if (legacyState && Object.values(legacyState).some(items => Array.isArray(items) && items.length > 0)) {
-        const migrated = await NeonFinancialStore.saveState(legacyState);
-        if (migrated) console.log('[Storage] Migrated existing Firestore financial snapshot to Neon.');
-        else console.error('[Storage] Legacy financial snapshot loaded but Neon migration failed.');
+  public static loadUsersFromDisk(): CertifiedUser[] | null {
+    try {
+      if (!fs.existsSync(USERS_FILE)) return null;
+      const data = fs.readFileSync(USERS_FILE, 'utf-8');
+      const parsed = JSON.parse(data);
+      if (Array.isArray(parsed)) {
+        return parsed;
       }
-      return legacyState;
+      return null;
+    } catch (err) {
+      console.error('[Storage] Error loading users from disk:', err);
+      return null;
     }
-    return this.loadFinancialStateFromFirestore();
   }
 
-  private static async loadFinancialStateFromFirestore(): Promise<Record<string, any[]> | null> {
-    const db = getFirestoreInstance();
-    if (!db) return null;
+  // ==========================================
+  // NEON PERSISTENCE: USERS
+  // ==========================================
+
+  public static async saveUserToNeon(user: CertifiedUser): Promise<boolean> {
+    const saved = await NeonFinancialStore.saveUser({ ...user, updated_at: new Date().toISOString() } as any);
+    if (!saved) console.error('[Storage] Neon did not confirm account persistence.');
+    return saved;
+  }
+
+
+  public static async loadUsersFromNeon(): Promise<CertifiedUser[] | null> {
+    return await NeonFinancialStore.loadUsers() as CertifiedUser[] | null;
+  }
+
+
+  public static saveFinancialStateToDisk(state: Record<string, any[]>): boolean {
     try {
-      const metaSnap = await getDoc(doc(db, 'certified_financial_state', 'meta'));
-      if (!metaSnap.exists()) return null;
-      const counts = metaSnap.data().chunk_counts || {};
-      const result: Record<string, any[]> = {};
-      for (const [key, rawCount] of Object.entries(counts)) {
-        const count = Number(rawCount) || 0;
-        const snapshots = await Promise.all(Array.from({ length: count }, (_, i) =>
-          getDoc(doc(db, 'certified_financial_state', `${key}_${i}`))
-        ));
-        result[key] = snapshots.flatMap(snapshot => {
-          if (!snapshot.exists()) return [];
-          const items = snapshot.data().items;
-          return Array.isArray(items) ? items : [];
-        });
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      const tmpFile = `${FINANCIAL_STATE_FILE}.tmp_${Date.now()}`;
+      fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), 'utf-8');
+      fs.renameSync(tmpFile, FINANCIAL_STATE_FILE);
+      return true;
+    } catch (err) {
+      console.error('[Storage] Error saving financial state to disk:', err);
+      return false;
+    }
+  }
+
+  public static loadFinancialStateFromDisk(): Record<string, any[]> | null {
+    try {
+      if (!fs.existsSync(FINANCIAL_STATE_FILE)) return null;
+      const data = fs.readFileSync(FINANCIAL_STATE_FILE, 'utf-8');
+      const parsed = JSON.parse(data);
+      if (parsed && typeof parsed === 'object') {
+        return parsed;
+      }
+      return null;
+    } catch (err) {
+      console.error('[Storage] Error loading financial state from disk:', err);
+      return null;
+    }
+  }
+
+  // ==========================================
+  // DISK PERSISTENCE: TRANSACTIONS
+  // ==========================================
+
+  public static saveTransactionsToDisk(transactions: Transaction[]): boolean {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      const tmpFile = `${TRANSACTIONS_FILE}.tmp_${Date.now()}`;
+      fs.writeFileSync(tmpFile, JSON.stringify(transactions, null, 2), 'utf-8');
+      fs.renameSync(tmpFile, TRANSACTIONS_FILE);
+      return true;
+    } catch (err) {
+      console.error('[Storage] Error saving transactions to disk:', err);
+      return false;
+    }
+  }
+
+  public static loadTransactionsFromDisk(): Transaction[] | null {
+    try {
+      if (!fs.existsSync(TRANSACTIONS_FILE)) return null;
+      const data = fs.readFileSync(TRANSACTIONS_FILE, 'utf-8');
+      const parsed = JSON.parse(data);
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+      return null;
+    } catch (err) {
+      console.error('[Storage] Error loading transactions from disk:', err);
+      return null;
+    }
+  }
+
+  // ==========================================
+  // DISK PERSISTENCE: PAYMENT LINKS
+  // ==========================================
+
+  public static savePaymentLinksToDisk(links: PaymentLink[]): boolean {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      const tmpFile = `${PAYMENT_LINKS_FILE}.tmp_${Date.now()}`;
+      fs.writeFileSync(tmpFile, JSON.stringify(links, null, 2), 'utf-8');
+      fs.renameSync(tmpFile, PAYMENT_LINKS_FILE);
+      return true;
+    } catch (err) {
+      console.error('[Storage] Error saving payment links to disk:', err);
+      return false;
+    }
+  }
+
+  public static loadPaymentLinksFromDisk(): PaymentLink[] | null {
+    try {
+      if (!fs.existsSync(PAYMENT_LINKS_FILE)) return null;
+      const data = fs.readFileSync(PAYMENT_LINKS_FILE, 'utf-8');
+      const parsed = JSON.parse(data);
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+      return null;
+    } catch (err) {
+      console.error('[Storage] Error loading payment links from disk:', err);
+      return null;
+    }
+  }
+
+  public static async savePaymentLinkToNeon(link: PaymentLink): Promise<boolean> {
+    const existing = await NeonFinancialStore.loadCollection<PaymentLink[]>('payment_links') || [];
+    const byToken = new Map(existing.filter(item => item?.token).map(item => [item.token, item]));
+    byToken.set(link.token, { ...link, updated_at: new Date().toISOString() } as PaymentLink);
+    return NeonFinancialStore.saveCollection('payment_links', Array.from(byToken.values()));
+  }
+
+
+  public static async loadPaymentLinksFromNeon(): Promise<PaymentLink[] | null> {
+    return await NeonFinancialStore.loadCollection<PaymentLink[]>('payment_links');
+  }
+
+
+  public static async saveFinancialState(state: Record<string, any[]>): Promise<boolean> {
+    // Disk is a local recovery cache; Neon is the only authoritative persistence layer.
+    this.saveFinancialStateToDisk(state);
+    if (Array.isArray(state.users)) this.saveUsersToDisk(state.users as CertifiedUser[]);
+    if (Array.isArray(state.paymentLinks)) this.savePaymentLinksToDisk(state.paymentLinks.map((p: any) => p.value || p));
+    if (!process.env.DATABASE_URL) {
+      console.error('[Storage] DATABASE_URL is required. No fallback persistence is available.');
+      return false;
+    }
+    return NeonFinancialStore.saveState(state);
+  }
+
+
+
+
+
+  public static async loadFinancialState(): Promise<Record<string, any[]> | null> {
+    const diskState = this.loadFinancialStateFromDisk() || {};
+    const diskUsers = this.loadUsersFromDisk() || [];
+    const neonState = process.env.DATABASE_URL ? await NeonFinancialStore.loadState() : null;
+    const dedicatedUsers = process.env.DATABASE_URL ? (await NeonFinancialStore.loadUsers() || []) as CertifiedUser[] : [];
+    const combinedUsers = new Map<string, CertifiedUser>();
+    for (const user of [...((diskState.users || []) as CertifiedUser[]), ...diskUsers, ...((neonState?.users || []) as CertifiedUser[]), ...dedicatedUsers]) {
+      if (user?.id) combinedUsers.set(user.id, user);
+    }
+    if (neonState) {
+      const result = { ...diskState, ...neonState };
+      result.users = Array.from(combinedUsers.values());
+      try {
+        const links = await NeonFinancialStore.loadCollection<PaymentLink[]>('payment_links');
+        if (links?.length) result.paymentLinks = links.map(link => ({ key: link.token, value: link }));
+      } catch (err) {
+        console.warn('[Storage] Could not load the supplemental Neon payment-link collection; retaining the financial snapshot copy.', err);
       }
       return result;
-    } catch (err) {
-      console.error('[Storage] Error loading financial state snapshot:', err);
-      return null;
     }
+    if (Object.keys(diskState).length || combinedUsers.size) return { ...diskState, users: Array.from(combinedUsers.values()) };
+    return null;
   }
 
-  /**
-   * Append a financial transaction to the immutable cloud ledger.
-   * Existing transaction IDs are never overwritten.
-   */
+
+
+
+
   public static async appendFinancialTransaction(transaction: Transaction): Promise<boolean> {
-    if (process.env.DATABASE_URL) {
-      try {
-        const ok = await NeonFinancialStore.appendTransaction(transaction);
-        if (ok) return true;
-      } catch (neonErr) {
-        console.warn('[Storage] Neon appendTransaction failed, falling back to Firestore:', neonErr);
-      }
-    }
-    return await this.appendFinancialTransactionToFirestore(transaction);
-  }
-
-  private static async appendFinancialTransactionToFirestore(transaction: Transaction): Promise<boolean> {
-    const db = getFirestoreInstance();
-    if (!db) return false;
     try {
-      const ref = doc(db, 'certified_financial_ledger', transaction.id);
-      await runTransaction(db, async (ledgerTx) => {
-        const existing = await ledgerTx.get(ref);
-        if (existing.exists()) return;
-        const sanitized = this.sanitizeForFirestore({ ...transaction, immutable: true, ledger_version: 1, persisted_at: new Date().toISOString() });
-        ledgerTx.set(ref, sanitized);
-      });
-      return true;
-    } catch (err) {
-      console.error('[Storage] Error appending immutable financial transaction:', err);
+      const cached = this.loadTransactionsFromDisk() || [];
+      if (!cached.some(t => t.id === transaction.id)) this.saveTransactionsToDisk([transaction, ...cached].slice(0, 5000));
+    } catch (err) { console.warn('[Storage] Local transaction cache update notice:', err); }
+    if (!process.env.DATABASE_URL) {
+      console.error('[Storage] DATABASE_URL is required to append to the financial ledger.');
       return false;
     }
+    return NeonFinancialStore.appendTransaction(transaction);
   }
 
-  /**
-   * Restore the complete append-only financial ledger after a server restart.
-   */
+
+
+
+
   public static async loadFinancialTransactions(): Promise<Transaction[]> {
-    if (process.env.DATABASE_URL) {
-      try {
-        const txs = await NeonFinancialStore.loadTransactions();
-        if (txs && txs.length > 0) return txs;
-      } catch (e) {
-        console.warn('[Storage] Neon loadTransactions notice:', e);
-      }
-    }
-    return this.loadFinancialTransactionsFromFirestore();
+    const diskTxs = this.loadTransactionsFromDisk() || [];
+    if (!process.env.DATABASE_URL) return diskTxs;
+    const neonTxs = await NeonFinancialStore.loadTransactions();
+    const combined = [...neonTxs];
+    if (combined.length === 0) return diskTxs;
+    const seen = new Set(combined.map(tx => tx.id));
+    for (const tx of diskTxs) if (!seen.has(tx.id)) { combined.push(tx); seen.add(tx.id); }
+    const sorted = combined.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    if (sorted.length > diskTxs.length) this.saveTransactionsToDisk(sorted);
+    return sorted;
   }
 
-  private static async loadFinancialTransactionsFromFirestore(): Promise<Transaction[]> {
-    const db = getFirestoreInstance();
-    if (!db) return [];
-    try {
-      const snapshot = await getDocs(collection(db, 'certified_financial_ledger'));
-      return snapshot.docs.map(snap => snap.data() as Transaction)
-        .filter(tx => !!tx?.id && !!tx?.created_at)
-        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-    } catch (err) {
-      console.error('[Storage] Error loading immutable financial ledger:', err);
-      return [];
-    }
-  }
 
-  /**
-   * Save companies to local disk storage atomically
-   */
+
+
+
   public static saveCompaniesToDisk(companies: Company[]): boolean {
     try {
       if (!fs.existsSync(DATA_DIR)) {
@@ -220,7 +270,6 @@ export class PersistedStorageManager {
       const tmpFile = `${COMPANIES_FILE}.tmp_${Date.now()}`;
       fs.writeFileSync(tmpFile, JSON.stringify(companies, null, 2), 'utf-8');
       fs.renameSync(tmpFile, COMPANIES_FILE);
-      console.log(`[Storage] Saved ${companies.length} companies to ${COMPANIES_FILE}`);
       return true;
     } catch (err) {
       console.error('[Storage] Error saving companies to disk:', err);
@@ -228,16 +277,12 @@ export class PersistedStorageManager {
     }
   }
 
-  /**
-   * Load companies from local disk storage
-   */
   public static loadCompaniesFromDisk(): Company[] | null {
     try {
       if (!fs.existsSync(COMPANIES_FILE)) return null;
       const data = fs.readFileSync(COMPANIES_FILE, 'utf-8');
       const parsed = JSON.parse(data);
       if (Array.isArray(parsed)) {
-        console.log(`[Storage] Loaded ${parsed.length} companies from disk (${COMPANIES_FILE})`);
         return parsed;
       }
       return null;
@@ -247,9 +292,6 @@ export class PersistedStorageManager {
     }
   }
 
-  /**
-   * Save entire 1000-row Opportunity Chain to disk for instant restoration
-   */
   public static saveChainToDisk(chain: CompleteOpportunityChain): boolean {
     try {
       if (!fs.existsSync(DATA_DIR)) {
@@ -258,7 +300,6 @@ export class PersistedStorageManager {
       const tmpFile = `${CHAIN_FILE}.tmp_${Date.now()}`;
       fs.writeFileSync(tmpFile, JSON.stringify(chain, null, 2), 'utf-8');
       fs.renameSync(tmpFile, CHAIN_FILE);
-      console.log(`[Storage] Saved Complete Opportunity Chain (${chain.companies.length} rows) to disk`);
       return true;
     } catch (err) {
       console.error('[Storage] Error saving chain to disk:', err);
@@ -266,16 +307,12 @@ export class PersistedStorageManager {
     }
   }
 
-  /**
-   * Load entire 1000-row Opportunity Chain from disk
-   */
   public static loadChainFromDisk(): CompleteOpportunityChain | null {
     try {
       if (!fs.existsSync(CHAIN_FILE)) return null;
       const data = fs.readFileSync(CHAIN_FILE, 'utf-8');
       const parsed = JSON.parse(data);
       if (parsed && Array.isArray(parsed.companies) && parsed.companies.length > 0) {
-        console.log(`[Storage] Loaded Opportunity Chain (${parsed.companies.length} companies) from disk`);
         return parsed;
       }
       return null;
@@ -285,173 +322,42 @@ export class PersistedStorageManager {
     }
   }
 
-  /**
-   * Save companies to Cloud Firestore in chunked documents (200 companies per chunk)
-   * This guarantees durable cloud persistence surviving container re-creation and updates.
-   */
-  public static async saveCompaniesToFirestore(companies: Company[]): Promise<boolean> {
-    const db = getFirestoreInstance();
-    if (!db) return false;
-
-    if (this.isSyncingToFirestore) {
-      console.log('[Storage] Firestore sync already in progress, skipping concurrent run');
+  public static async saveCompaniesToNeon(companies: Company[]): Promise<boolean> {
+    this.saveCompaniesToDisk(companies);
+    if (!process.env.DATABASE_URL) {
+      console.error('[Storage] DATABASE_URL is required to persist the company catalog.');
       return false;
     }
-
-    this.isSyncingToFirestore = true;
-    try {
-      const CHUNK_SIZE = 200;
-      const chunks: Company[][] = [];
-      for (let i = 0; i < companies.length; i += CHUNK_SIZE) {
-        chunks.push(companies.slice(i, i + CHUNK_SIZE));
-      }
-
-      console.log(`[Storage] Writing ${companies.length} companies across ${chunks.length} Firestore chunks...`);
-
-      // Write meta document
-      const metaRef = doc(db, 'certified_company_catalog', 'meta');
-      await setDoc(metaRef, {
-        total_companies: companies.length,
-        total_chunks: chunks.length,
-        chunk_size: CHUNK_SIZE,
-        updated_at: new Date().toISOString(),
-        version: '3.0.0',
-        author: "ז'אן-כריסטוף (Certified Network)"
-      });
-
-      // Write chunk documents in parallel
-      const writePromises = chunks.map((chunk, idx) => {
-        const chunkRef = doc(db, 'certified_company_catalog', `chunk_${idx}`);
-        return setDoc(chunkRef, {
-          chunk_index: idx,
-          count: chunk.length,
-          updated_at: new Date().toISOString(),
-          companies: chunk
-        });
-      });
-
-      await Promise.all(writePromises);
-      console.log(`[Storage] Successfully saved ${companies.length} companies to Cloud Firestore collection 'certified_company_catalog'`);
-      return true;
-    } catch (err) {
-      console.error('[Storage] Error saving companies to Cloud Firestore:', err);
-      return false;
-    } finally {
-      this.isSyncingToFirestore = false;
-    }
+    return NeonFinancialStore.saveCollection('company_catalog', {
+      version: '3.0.0', catalog_reset_version: COMPANY_CATALOG_RESET_VERSION,
+      author: 'CERTIFIED', updated_at: new Date().toISOString(), companies
+    });
   }
 
-  /**
-   * Load companies from Cloud Firestore catalog
-   */
-  public static async loadCompaniesFromFirestore(): Promise<Company[] | null> {
-    const db = getFirestoreInstance();
-    if (!db) return null;
 
-    try {
-      const metaRef = doc(db, 'certified_company_catalog', 'meta');
-      const metaSnap = await getDoc(metaRef);
-
-      if (!metaSnap.exists()) {
-        await setDoc(metaRef, {
-          total_companies: 0,
-          total_chunks: 0,
-          chunk_size: 200,
-          updated_at: new Date().toISOString(),
-          version: '3.0.0',
-          catalog_reset_version: COMPANY_CATALOG_RESET_VERSION,
-          author: "CERTIFIED"
-        });
-        console.log('[Storage] Company catalog initialized empty.');
-        return [];
-      }
-
-      const metaData = metaSnap.data();
-      if (metaData.catalog_reset_version !== COMPANY_CATALOG_RESET_VERSION) {
-        await setDoc(metaRef, {
-          total_companies: 0,
-          total_chunks: 0,
-          chunk_size: 200,
-          updated_at: new Date().toISOString(),
-          version: '3.0.0',
-          catalog_reset_version: COMPANY_CATALOG_RESET_VERSION,
-          author: "CERTIFIED"
-        });
-        console.log('[Storage] Company catalog reset migration applied.');
-        return [];
-      }
-      const totalChunks = metaData.total_chunks || 0;
-      if (totalChunks <= 0) return null;
-
-      console.log(`[Storage] Fetching ${totalChunks} chunks from Cloud Firestore (total expected: ${metaData.total_companies})...`);
-
-      const chunkPromises = [];
-      for (let i = 0; i < totalChunks; i++) {
-        const chunkRef = doc(db, 'certified_company_catalog', `chunk_${i}`);
-        chunkPromises.push(getDoc(chunkRef));
-      }
-
-      const chunkSnaps = await Promise.all(chunkPromises);
-      const allCompanies: Company[] = [];
-
-      for (const snap of chunkSnaps) {
-        if (snap.exists()) {
-          const chunkData = snap.data();
-          if (Array.isArray(chunkData.companies)) {
-            allCompanies.push(...chunkData.companies);
-          }
-        }
-      }
-
-      if (allCompanies.length > 0) {
-        console.log(`[Storage] Successfully restored ${allCompanies.length} companies from Cloud Firestore`);
-        // Refresh local disk cache as well
-        this.saveCompaniesToDisk(allCompanies);
-        return allCompanies;
-      }
-
-      return null;
-    } catch (err) {
-      console.error('[Storage] Error loading companies from Cloud Firestore:', err);
-      return null;
-    }
+  public static async loadCompaniesFromNeon(): Promise<Company[] | null> {
+    if (!process.env.DATABASE_URL) return null;
+    const catalog = await NeonFinancialStore.loadCollection<{ companies?: Company[]; catalog_reset_version?: string }>('company_catalog');
+    if (!catalog || !Array.isArray(catalog.companies)) return null;
+    this.saveCompaniesToDisk(catalog.companies);
+    return catalog.companies;
   }
 
-  /**
-   * Hydrates companies upon server startup.
-   * Checks disk first for instant response, then syncs with Cloud Firestore.
-   */
+
   public static async hydrateInitialCompanies(seedCompanies: Company[] = []): Promise<{
     companies: Company[];
-    source: 'disk' | 'firestore' | 'seed';
+    source: 'disk' | 'neon' | 'seed';
   }> {
-    // 1. Check local disk first (instant synchronous-style file read)
-    const diskCompanies = this.loadCompaniesFromDisk();
-    if (diskCompanies !== null) {
-      console.log(`[Storage] Hydrated ${diskCompanies.length} companies directly from local disk`);
-      if (process.env.ENABLE_FIRESTORE_CATALOG_SYNC === 'true') {
-        setTimeout(() => {
-          this.saveCompaniesToFirestore(diskCompanies).catch(e =>
-            console.warn('[Storage] Background firestore sync failed:', e)
-          );
-        }, 3000);
-      }
-      return { companies: diskCompanies, source: 'disk' };
-    }
-
-    // 2. If disk had only seeds or was missing, check Cloud Firestore
+    // Shared Neon data takes precedence so every user sees the same catalog.
     try {
-      const firestoreCompanies = await this.loadCompaniesFromFirestore();
-      if (firestoreCompanies && firestoreCompanies.length > seedCompanies.length) {
-        console.log(`[Storage] Hydrated ${firestoreCompanies.length} companies from Cloud Firestore`);
-        return { companies: firestoreCompanies, source: 'firestore' };
-      }
+      const neonCompanies = await this.loadCompaniesFromNeon();
+      if (neonCompanies !== null) return { companies: neonCompanies, source: 'neon' };
     } catch (err) {
-      console.warn('[Storage] Firestore startup check encountered error:', err);
+      console.warn('[Storage] Neon startup check encountered error:', err);
     }
 
-    // 3. Fallback to seed companies (and save seed to disk)
-    console.log(`[Storage] Using initial ${seedCompanies.length} seed companies`);
+    const diskCompanies = this.loadCompaniesFromDisk();
+    if (diskCompanies !== null) return { companies: diskCompanies, source: 'disk' };
     return { companies: seedCompanies, source: 'seed' };
   }
 }
