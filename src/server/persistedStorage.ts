@@ -359,7 +359,30 @@ export class PersistedStorageManager {
     if (process.env.DATABASE_URL) {
       const neonState = await NeonFinancialStore.loadState();
       if (neonState) {
-        return { ...mergedState, ...neonState };
+        // Neon is the canonical financial snapshot, but PIN credentials may also
+        // exist in Firestore's certified_users collection from earlier releases.
+        // Merge both stores before returning so a valid account is never hidden
+        // merely because the Neon snapshot already exists.
+        const combinedUsers = new Map<string, CertifiedUser>();
+        for (const user of (mergedState.users || []) as CertifiedUser[]) {
+          if (user?.id) combinedUsers.set(user.id, user);
+        }
+        for (const user of ((neonState.users || []) as CertifiedUser[])) {
+          if (user?.id) combinedUsers.set(user.id, user);
+        }
+        try {
+          const firestoreUsers = await this.loadUsersFromFirestore();
+          for (const user of (firestoreUsers || [])) {
+            if (user?.id) combinedUsers.set(user.id, user);
+          }
+        } catch (err) {
+          console.warn('[Storage] Firestore user merge notice while loading Neon state:', err);
+        }
+        return {
+          ...mergedState,
+          ...neonState,
+          users: Array.from(combinedUsers.values())
+        };
       }
     }
 
