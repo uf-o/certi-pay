@@ -429,17 +429,7 @@ export const GoogleAuthModal: React.FC = () => {
                 </button>
               )}
 
-              <button
-                id="tab-btn-auth-email"
-                onClick={() => setActiveTab('email')}
-                className={`flex-1 py-2.5 px-2 text-center font-black uppercase tracking-wider transition-colors cursor-pointer border-b-2 whitespace-nowrap ${
-                  activeTab === 'email'
-                    ? 'bg-white text-[#2563EB] border-[#2563EB]'
-                    : 'text-[#64748B] hover:text-[#0F172A] border-transparent'
-                }`}
-              >
-                {isFr ? 'Identifiants' : 'Credentials'}
-              </button>
+              
 
               <button
                 id="tab-btn-auth-restore"
@@ -453,26 +443,10 @@ export const GoogleAuthModal: React.FC = () => {
                 ⚡ {isFr ? 'Restauration' : 'Restore'}
               </button>
 
-              <button
-                id="tab-btn-auth-pin"
-                onClick={() => setActiveTab('pin')}
-                className={`flex-1 py-2.5 px-2 text-center font-black uppercase tracking-wider transition-colors cursor-pointer border-b-2 whitespace-nowrap ${activeTab === 'pin' ? 'bg-white text-[#2563EB] border-[#2563EB]' : 'text-[#64748B] hover:text-[#0F172A] border-transparent'}`}
-              >
-                {isFr ? 'Code PIN' : 'PIN'}
-              </button>
+              
 
               {visibleUsers.length > 0 && (
-                <button
-                  id="tab-btn-auth-switch"
-                  onClick={() => setActiveTab('switch')}
-                  className={`flex-1 py-2.5 px-2 text-center font-black uppercase tracking-wider transition-colors cursor-pointer border-b-2 whitespace-nowrap ${
-                    activeTab === 'switch'
-                      ? 'bg-white text-[#2563EB] border-[#2563EB]'
-                      : 'text-[#64748B] hover:text-[#0F172A] border-transparent'
-                  }`}
-                >
-                  {isFr ? `Comptes (${visibleUsers.length})` : `Switch (${visibleUsers.length})`}
-                </button>
+                
               )}
             </div>
 
