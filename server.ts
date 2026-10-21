@@ -1824,8 +1824,19 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 2500000);
         (masterDb as any).setInitialUserBalance(user.id, 'XAF', 2500000);
         PersistedStorageManager.saveUsersToDisk(masterDb.getAllUsers());
-        void PersistedStorageManager.saveUserToFirestore(user);
-        // Disk/user state is already persisted synchronously above. Cloud synchronization must not block account creation.
+        // The account credentials must reach durable cloud storage before signup is reported as successful.
+        // Vercel's local filesystem is ephemeral, so the disk copy is only a development fallback.
+        const accountPersisted = await PersistedStorageManager.saveUserToFirestore(user);
+        if (!accountPersisted) {
+          (masterDb as any).users.delete(user.id);
+          (masterDb as any).balances.delete(user.id);
+          PersistedStorageManager.saveUsersToDisk(masterDb.getAllUsers());
+          return res.status(503).json({
+            success: false,
+            error: 'Le compte n’a pas pu être enregistré dans le stockage permanent. Réessayez dans quelques instants.'
+          });
+        }
+        // Keep balances and the rest of the financial state synchronized in the background.
         void Promise.resolve((masterDb as any).persistFinancialState?.()).catch((persistErr: any) => {
           console.warn('[PIN auth] Background financial persistence failed after account mutation:', persistErr?.message || persistErr);
         });
