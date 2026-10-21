@@ -205,6 +205,20 @@ class MasterDatabase {
 
   private async initFinancialLedgerAsync() {
     try {
+      // Load durable credentials before the heavier financial snapshot. PIN auth
+      // can then find accounts even if ledger hydration is slow or Firestore is throttled.
+      let dedicatedNeonUsers: CertifiedUser[] = [];
+      if (process.env.DATABASE_URL) {
+        const loadedUsers = await NeonFinancialStore.loadUsers();
+        if (loadedUsers?.length) {
+          dedicatedNeonUsers = loadedUsers as CertifiedUser[];
+          dedicatedNeonUsers.forEach(user => {
+            if (user?.id) this.users.set(user.id, user);
+          });
+          console.log(`[MasterDb] Hydrated ${dedicatedNeonUsers.length} user accounts from dedicated Neon storage.`);
+        }
+      }
+
       const state = await PersistedStorageManager.loadFinancialState();
       if (state) {
         (state.users || []).forEach((item: CertifiedUser) => {
@@ -251,6 +265,10 @@ class MasterDatabase {
       if (persistedTransactions.length > 0) {
         console.log(`[MasterDb] Hydrated ${persistedTransactions.length} immutable financial transactions from central persistence.`);
       }
+      // Dedicated credential records take precedence over older snapshot copies.
+      dedicatedNeonUsers.forEach(user => {
+        if (user?.id) this.users.set(user.id, user);
+      });
     } catch (err) {
       console.warn('[MasterDb] Financial ledger hydration notice:', err);
     }
