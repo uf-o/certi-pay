@@ -75,7 +75,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
   }, [currencies]);
 
   // This permanent link has a server-enforced fixed amount; UI inputs are locked too.
-  const [currency] = useState<string>('XAF');
+  const [currency, setCurrency] = useState<string>('XAF');
   const [amount, setAmount] = useState<string>('5000000');
   const [memo, setMemo] = useState('');
   const [justCopiedToken, setJustCopiedToken] = useState<string | null>(null);
@@ -129,7 +129,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
     }
 
     const generator = generatePaymentLink || generate1000PaymentLink;
-    const link = await generator(5000000, 'CERTIPAY_MONETIC_5000000_PERMANENT', 'XAF');
+    const link = await generator(parsedAmount, memo.trim(), currency);
     if (link) {
       setLatestGeneratedLink(link);
       setMemo('');
@@ -212,13 +212,13 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
                   {isFr ? 'Générateur de Lien de Paiement' : 'Payment Link Generator'}
                 </h3>
                 <span className="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2 py-0.5 border border-emerald-300 uppercase">
-                  {isFr ? '5 000 000 FCFA' : '5,000,000 FCFA'}
+                  {formatLinkAmount(parsedAmount, currency)}
                 </span>
               </div>
               <p className="text-[11px] text-[#64748B] font-bold uppercase mt-0.5">
                 {isFr
-                  ? 'Lien permanent • Crédit interne fixe par compte'
-                  : 'Permanent link • Fixed internal credit per account'}
+                  ? 'Montant et devise au choix'
+                  : 'Choose your amount and currency'}
               </p>
             </div>
           </div>
@@ -284,10 +284,10 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
               <div className="flex items-center justify-between">
                 <label className="block text-[11px] font-black text-[#0F172A] uppercase tracking-wider flex items-center space-x-1.5">
                   <DollarSign className="w-4 h-4 text-[#2563EB]" />
-                  <span>{isFr ? 'Crédit monétique fixe par compte' : 'Fixed monetic credit per account'}</span>
+                  <span>{isFr ? 'Montant du paiement' : 'Payment amount'}</span>
                 </label>
                 <span className="text-[10px] text-[#64748B] font-mono uppercase">
-                  {isFr ? 'Montant fixe : 5 000 000 FCFA' : 'Fixed amount: 5,000,000 FCFA'}
+                  {isFr ? 'Montant libre' : 'Custom amount'}
                 </span>
               </div>
 
@@ -302,8 +302,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
                     min="0.01"
                     step="any"
                     value={amount}
-                    readOnly
-                    aria-readonly="true"
+                    onChange={e => setAmount(e.target.value)}
                     placeholder={isFr ? "Saisissez le montant de votre choix..." : "Type custom amount..."}
                     className="w-full bg-[#F8FAFC] border-2 border-[#CBD5E1] focus:border-[#2563EB] focus:bg-white px-3 py-2.5 pl-14 text-base font-black text-[#0F172A] font-mono focus:outline-hidden transition-colors"
                   />
@@ -312,7 +311,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
                 <div className="flex items-center gap-1.5 shrink-0">
                   <select
                     value={currency}
-                    disabled
+                    onChange={e => setCurrency(e.target.value)}
                     aria-label={isFr ? "Sélectionner la devise" : "Select currency"}
                     className="w-full sm:w-auto min-w-[140px] max-w-[280px] bg-white border-2 border-[#CBD5E1] focus:border-[#2563EB] px-3 py-2.5 text-xs font-black uppercase text-[#0F172A] cursor-pointer focus:outline-hidden"
                   >
@@ -354,8 +353,8 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
 
             <div className="bg-[#EFF6FF] border border-[#BFDBFE] p-4 text-xs text-[#1E40AF]">
               {isFr
-                ? 'Le lien est permanent et réutilisable. Chaque compte reçoit au maximum une attribution de 5 000 000 FCFA. Ce crédit reste interne à CERTI-PAY et ne peut être retiré ni converti en argent réel.'
-                : 'This permanent reusable link grants at most one 5,000,000 FCFA credit per account. The credit stays inside CERTI-PAY and cannot be withdrawn or converted into real money.'}
+                ? 'Définissez le montant et la devise de votre choix. Le lien partage ces paramètres avec le destinataire ; les opérations de démonstration restent séparées des paiements réels.'
+                : 'Set the amount and currency you want. The link shares these details with the recipient; demonstration activity remains separate from real payments.'}
             </div>
 
             {/* Action button */}
