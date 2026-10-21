@@ -497,7 +497,7 @@ export const GoogleAuthModal: React.FC = () => {
                           required
                           value={emailInput}
                           onChange={(e) => setEmailInput(e.target.value)}
-                          placeholder="nsekewangjeanchristophe@gmail.com"
+                          placeholder="nom@exemple.com"
                           className="w-full px-3.5 py-2.5 bg-[#F8FAFC] border border-[#CBD5E1] text-[#0F172A] text-xs focus:outline-none focus:border-[#2563EB]"
                         />
                       </div>
