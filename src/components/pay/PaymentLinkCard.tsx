@@ -74,9 +74,9 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
     return POPULAR_CURRENCIES;
   }, [currencies]);
 
-  // This permanent link has a server-enforced fixed amount; UI inputs are locked too.
-  const [currency] = useState<string>('XAF');
-  const [amount, setAmount] = useState<string>('5000000');
+  // The generated transfer must use the exact amount and currency selected in this form.
+  const [currency, setCurrency] = useState<string>('XAF');
+  const [amount, setAmount] = useState<string>('10000');
   const [memo, setMemo] = useState('');
   const [justCopiedToken, setJustCopiedToken] = useState<string | null>(null);
   const [latestGeneratedLink, setLatestGeneratedLink] = useState<any>(null);
@@ -129,7 +129,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
     }
 
     const generator = generatePaymentLink || generate1000PaymentLink;
-    const link = await generator(5000000, 'CERTIPAY_MONETIC_5000000_PERMANENT', 'XAF');
+    const link = await generator(parsedAmount, memo.trim(), currency);
     if (link) {
       setLatestGeneratedLink(link);
       setMemo('');
@@ -284,10 +284,10 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
               <div className="flex items-center justify-between">
                 <label className="block text-[11px] font-black text-[#0F172A] uppercase tracking-wider flex items-center space-x-1.5">
                   <DollarSign className="w-4 h-4 text-[#2563EB]" />
-                  <span>{isFr ? 'Crédit monétique fixe par compte' : 'Fixed monetic credit per account'}</span>
+                  <span>{isFr ? 'Montant du transfert' : 'Transfer amount'}</span>
                 </label>
                 <span className="text-[10px] text-[#64748B] font-mono uppercase">
-                  {isFr ? 'Montant fixe : 5 000 000 FCFA' : 'Fixed amount: 5,000,000 FCFA'}
+                  {isFr ? 'Montant à transférer' : 'Amount to transfer'}
                 </span>
               </div>
 
@@ -302,8 +302,6 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
                     min="0.01"
                     step="any"
                     value={amount}
-                    readOnly
-                    aria-readonly="true"
                     placeholder={isFr ? "Saisissez le montant de votre choix..." : "Type custom amount..."}
                     className="w-full bg-[#F8FAFC] border-2 border-[#CBD5E1] focus:border-[#2563EB] focus:bg-white px-3 py-2.5 pl-14 text-base font-black text-[#0F172A] font-mono focus:outline-hidden transition-colors"
                   />
@@ -312,7 +310,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
                 <div className="flex items-center gap-1.5 shrink-0">
                   <select
                     value={currency}
-                    disabled
+                    onChange={(e) => setCurrency(e.target.value)}
                     aria-label={isFr ? "Sélectionner la devise" : "Select currency"}
                     className="w-full sm:w-auto min-w-[140px] max-w-[280px] bg-white border-2 border-[#CBD5E1] focus:border-[#2563EB] px-3 py-2.5 text-xs font-black uppercase text-[#0F172A] cursor-pointer focus:outline-hidden"
                   >
@@ -354,8 +352,8 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
 
             <div className="bg-[#EFF6FF] border border-[#BFDBFE] p-4 text-xs text-[#1E40AF]">
               {isFr
-                ? 'Le lien est permanent et réutilisable. Chaque compte reçoit au maximum une attribution de 5 000 000 FCFA. Ce crédit reste interne à CERTI-PAY et ne peut être retiré ni converti en argent réel.'
-                : 'This permanent reusable link grants at most one 5,000,000 FCFA credit per account. The credit stays inside CERTI-PAY and cannot be withdrawn or converted into real money.'}
+                ? 'Le lien transfère exactement le montant et la devise sélectionnés ci-dessus. Vérifiez ces informations avant de partager le lien.'
+                : 'The link transfers exactly the amount and currency selected above. Verify these details before sharing the link.'}
             </div>
 
             {/* Action button */}
