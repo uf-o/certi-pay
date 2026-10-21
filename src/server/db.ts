@@ -307,6 +307,17 @@ class MasterDatabase {
         this.companies.clear();
         neonCompanies.forEach(company => this.companies.set(company.id, company));
         console.log(`[MasterDb] Hydrated ${neonCompanies.length} companies from central Neon storage.`);
+        return;
+      }
+
+      // One-time bootstrap: if Neon has no catalog yet, seed it from the existing
+      // local recovery cache instead of losing previously generated companies.
+      if (process.env.DATABASE_URL) {
+        const localCompanies = PersistedStorageManager.loadCompaniesFromDisk();
+        if (localCompanies !== null) {
+          const saved = await PersistedStorageManager.saveCompaniesToNeon(localCompanies);
+          if (saved) console.log(`[MasterDb] Bootstrapped ${localCompanies.length} cached companies into Neon.`);
+        }
       }
     } catch (err) {
       console.error('[MasterDb] Could not hydrate company catalog from Neon:', err);
