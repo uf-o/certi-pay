@@ -395,7 +395,7 @@ export const GoogleAuthModal: React.FC = () => {
 
               <button
                 id="tab-btn-auth-email"
-                onClick={() => setActiveTab('email')}
+                onClick={() => { setActiveTab('email'); setAuthMode('login'); }}
                 className={`flex-1 py-2.5 px-2 text-center font-black uppercase tracking-wider transition-colors cursor-pointer border-b-2 whitespace-nowrap ${
                   activeTab === 'email'
                     ? 'bg-white text-[#2563EB] border-[#2563EB]'
@@ -460,12 +460,19 @@ export const GoogleAuthModal: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setAuthMode('signup')}
-                      className={`flex-1 py-1.5 text-center font-black uppercase text-[10px] transition-colors cursor-pointer ${
-                        authMode === 'signup' ? 'bg-white text-[#2563EB] shadow-xs' : 'text-[#64748B]'
-                      }`}
+                      onClick={() => {
+                        // Email/password registration is retired by the server (HTTP 410).
+                        // Route new users into the supported PIN-based registration flow instead.
+                        setAuthMode('signup');
+                        setActiveTab('pin');
+                        setChallengeQuestion(null);
+                        setPinInput('');
+                        setPinConfirmInput('');
+                        setSecretAnswerInput('');
+                      }}
+                      className="flex-1 py-1.5 text-center font-black uppercase text-[10px] transition-colors cursor-pointer text-[#64748B]"
                     >
-                      {isFr ? 'Créer un compte' : 'Create account'}
+                      {isFr ? 'Créer un compte sécurisé' : 'Create secure account'}
                     </button>
                   </div>
 
