@@ -34,7 +34,6 @@ export const GoogleAuthModal: React.FC = () => {
     loginWithPin,
     loginWithEmailPassword,
     loginWithGoogle,
-    activateJcnseke,
     switchUser,
     createCustomUser,
     logout,
@@ -54,7 +53,7 @@ export const GoogleAuthModal: React.FC = () => {
   const isFr = language === 'fr';
 
   // Default tab: if user already logged in, show 'profile', otherwise 'email'
-  const [activeTab, setActiveTab] = useState<'profile' | 'email' | 'restore' | 'pin' | 'switch'>(
+  const [activeTab, setActiveTab] = useState<'profile' | 'email' | 'pin' | 'switch'>(
     currentUser ? 'profile' : 'email'
   );
 
@@ -237,17 +236,6 @@ export const GoogleAuthModal: React.FC = () => {
     }
   };
 
-  const handleQuickRestoreJcnseke = async () => {
-    setIsSubmitting(true);
-    try {
-      const ok = await activateJcnseke();
-      if (ok) {
-        setShowGoogleAuthModal(false);
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   const handleGoogleLoginSSO = async () => {
     setIsSubmitting(true);
@@ -417,17 +405,6 @@ export const GoogleAuthModal: React.FC = () => {
                 {isFr ? 'Identifiants' : 'Credentials'}
               </button>
 
-              <button
-                id="tab-btn-auth-restore"
-                onClick={() => setActiveTab('restore')}
-                className={`flex-1 py-2.5 px-2 text-center font-black uppercase tracking-wider transition-colors cursor-pointer border-b-2 whitespace-nowrap ${
-                  activeTab === 'restore'
-                    ? 'bg-white text-purple-700 border-purple-600'
-                    : 'text-purple-600 hover:text-purple-800 border-transparent'
-                }`}
-              >
-                ⚡ {isFr ? 'Restauration' : 'Restore'}
-              </button>
 
               <button
                 id="tab-btn-auth-pin"
@@ -452,25 +429,6 @@ export const GoogleAuthModal: React.FC = () => {
               )}
             </div>
 
-            {/* Quick Master Account Restoration Banner */}
-            {!currentUser && (
-              <div className="bg-gradient-to-r from-purple-50 via-blue-50 to-purple-50 border-b border-purple-200 p-2.5 sm:p-3 flex items-center justify-between gap-2 text-xs">
-                <div className="flex items-center space-x-2 min-w-0">
-                  <Sparkles className="w-4 h-4 text-purple-600 shrink-0" />
-                  <span className="text-[11px] font-bold text-purple-900 truncate">
-                    {isFr ? "Compte Maître : Jean-Christophe Nseke (@jcnseke)" : "Master Account: Jean-Christophe Nseke"}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleQuickRestoreJcnseke}
-                  disabled={isSubmitting}
-                  className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white font-mono text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer shrink-0 shadow-xs"
-                >
-                  {isSubmitting ? (isFr ? '...' : '...') : (isFr ? '⚡ Restaurer' : '⚡ Restore')}
-                </button>
-              </div>
-            )}
 
             {/* Modal Scrollable Body */}
             <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs text-[#0F172A]">
@@ -603,78 +561,7 @@ export const GoogleAuthModal: React.FC = () => {
                       <span>{isFr ? 'Se connecter avec Google' : 'Sign in with Google'}</span>
                     </button>
 
-                    <div className="p-3 bg-purple-50 border border-purple-200 text-purple-900 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <span className="text-[11px] font-bold block">
-                          {isFr ? 'Problème avec vos identifiants ?' : 'Trouble with your credentials?'}
-                        </span>
-                        <span className="text-[10px] text-purple-700 block">
-                          {isFr ? 'Restaurez immédiatement le compte Jean-Christophe Nseke.' : 'Instantly restore the Jean-Christophe Nseke account.'}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleQuickRestoreJcnseke}
-                        disabled={isSubmitting}
-                        className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-mono text-[10px] font-bold uppercase transition-colors cursor-pointer shrink-0 shadow-xs"
-                      >
-                        {isFr ? '⚡ Restaurer' : '⚡ Restore'}
-                      </button>
-                    </div>
                   </div>
-                </div>
-              )}
-
-              {/* TAB RESTORE: RESTAURATION COMPLÈTE DE COMPTE */}
-              {activeTab === 'restore' && (
-                <div className="space-y-4 animate-in fade-in duration-150">
-                  <div className="p-4 bg-gradient-to-br from-purple-50 to-blue-50 border-2 border-purple-300 text-purple-950 space-y-2">
-                    <div className="flex items-center space-x-2">
-                      <Sparkles className="w-5 h-5 text-purple-600 shrink-0" />
-                      <h4 className="font-display font-black text-sm uppercase tracking-tight">
-                        {isFr ? 'Restauration Sécurisée du Compte' : 'Secure Account Restoration'}
-                      </h4>
-                    </div>
-                    <p className="text-xs text-purple-900 leading-relaxed">
-                      {isFr
-                        ? 'Cette action réinitialise instantanément la session et rattache le compte maître de Jean-Christophe Nseke (nsekewangjeanchristophe@gmail.com / @jcnseke) avec tous ses droits superadministrateurs, son coffre monétique, ses soldes perpétuels infinis et l’ensemble des modules débloqués.'
-                        : 'This action instantly restores the master account of Jean-Christophe Nseke (@jcnseke) with superadmin rights and infinite portfolio balance.'}
-                    </p>
-                  </div>
-
-                  <div className="p-4 border border-[#CBD5E1] bg-[#F8FAFC] space-y-3">
-                    <div className="flex items-center justify-between text-[11px] border-b border-[#E2E8F0] pb-2">
-                      <span className="text-[#64748B] font-bold uppercase">{isFr ? 'Titulaire' : 'Account Holder'}</span>
-                      <span className="font-black text-[#0F172A]">Jean-Christophe Nseke</span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] border-b border-[#E2E8F0] pb-2">
-                      <span className="text-[#64748B] font-bold uppercase">Email</span>
-                      <span className="font-mono text-[#2563EB] font-bold">nsekewangjeanchristophe@gmail.com</span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] border-b border-[#E2E8F0] pb-2">
-                      <span className="text-[#64748B] font-bold uppercase">{isFr ? 'Statut du Compte' : 'Status'}</span>
-                      <span className="font-bold text-emerald-600 uppercase">Superadmin • Solde Infini (∞)</span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[#64748B] font-bold uppercase">Code</span>
-                      <span className="font-mono font-bold text-[#0F172A]">CR-7777 / CR-9901</span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleQuickRestoreJcnseke}
-                    disabled={isSubmitting}
-                    className="w-full py-3.5 bg-gradient-to-r from-purple-600 via-blue-600 to-purple-600 hover:from-purple-700 hover:to-blue-700 text-white font-mono font-black uppercase text-xs tracking-wider transition-all cursor-pointer flex items-center justify-center space-x-2 shadow-md disabled:opacity-50"
-                  >
-                    <Sparkles className="w-4 h-4 text-amber-300" />
-                    <span>
-                      {isSubmitting
-                        ? (isFr ? 'Restauration en cours...' : 'Restoring account...')
-                        : (isFr ? '⚡ Restaurer mon Compte Immédiatement' : '⚡ Restore My Account Now')}
-                    </span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
                 </div>
               )}
 
