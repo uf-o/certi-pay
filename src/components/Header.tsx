@@ -56,7 +56,7 @@ export const Header: React.FC = () => {
   // Total portfolio converted
   const portfolio = getTotalPortfolioInCurrency ? getTotalPortfolioInCurrency(displayCurrency) : { formatted: '$4,850.00' };
 
-  // 10 P2P MONÉTIQUE & FINANCIAL SUB-CATEGORIES
+  // 7 P2P MONÉTIQUE & FINANCIAL SUB-CATEGORIES
   const p2pTabs = [
     {
       id: 'transfer',
@@ -128,36 +128,7 @@ export const Header: React.FC = () => {
       icon: Users,
       badge: 'CONTACTS'
     },
-    {
-      id: 'merchants',
-      num: 8,
-      code: 'P-10',
-      label: isFr ? 'Marchands W3C' : 'Merchants W3C',
-      fullLabel: isFr ? '8. Sites Marchands & Traçabilité W3C' : '8. Merchant Sites & W3C Telemetry',
-      desc: isFr ? 'Kit d’intégration e-commerce, clés marchandes et traçabilité en temps réel des sites installés' : 'E-commerce SDK kit, merchant API keys & real-time telemetry of installed stores',
-      icon: Store,
-      badge: 'W3C TRACKER'
-    },
-    {
-      id: 'aid',
-      num: 9,
-      code: 'P-11',
-      label: isFr ? 'Aide' : 'Philanthropic Aid',
-      fullLabel: isFr ? '9. Aide Philanthropique & Dons' : '9. Philanthropic Aid & Grants',
-      desc: isFr ? 'Fonds philanthropique universel : recevez directement des dons sur votre compte dans la devise de votre choix' : 'Universal philanthropic fund: receive grants and donations directly into your account in your chosen currency',
-      icon: Heart,
-      badge: 'PHILANTHROPIE'
-    },
-    {
-      id: 'ilp',
-      num: 10,
-      code: 'P-12',
-      label: isFr ? 'Pont ILP / OTC' : 'ILP & OTC Bridge',
-      fullLabel: isFr ? '10. Pont Interledger & Rafiki (Open Payments OTC)' : '10. Interledger & Rafiki OTC Bridge',
-      desc: isFr ? 'Virements & swaps sortants automatisés vers MTN MoMo, Orange Money, Wafacash via l’API Open Payments' : 'Automated outgoing payouts & swaps to MTN MoMo, Orange Money, Wafacash via Open Payments API',
-      icon: Globe,
-      badge: 'RAFIKI ILP'
-    }
+
   ];
 
   const currentTabObj = p2pTabs.find(t => t.id === payTab) || p2pTabs[0];
@@ -424,7 +395,7 @@ export const Header: React.FC = () => {
           </div>
         </div>
 
-        {/* UNROLLED VERTICAL ACCORDION PANEL OF ALL 9 P2P SUB-CATEGORIES + PROFILE ACCESS */}
+        {/* UNROLLED VERTICAL ACCORDION PANEL OF ALL 7 P2P SUB-CATEGORIES + PROFILE ACCESS */}
         {isStepsExpanded && (
           <div
             id="retractable-steps-vertical-panel"
@@ -438,7 +409,7 @@ export const Header: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="font-mono font-black text-xs sm:text-sm uppercase tracking-wider text-[#0F172A]">
-                      {isFr ? "Menu des Services & Accès au Compte (1 → 10)" : "Services Menu & Account Access (1 → 10)"}
+                      {isFr ? "Menu des Services & Accès au Compte (1 → 7)" : "Services Menu & Account Access (1 → 7)"}
                     </h3>
                     <p className="text-[10px] sm:text-[11px] font-mono text-[#64748B]">
                       {isFr ? "Sélectionnez un service monétique ou gérez votre profil et connexion." : "Select a monetic service or manage your profile and account login."}
@@ -516,7 +487,7 @@ export const Header: React.FC = () => {
                 </div>
               </div>
 
-              {/* LIST OF 10 P2P SUB-CATEGORIES */}
+              {/* LIST OF 7 P2P SUB-CATEGORIES */}
               <div className="flex flex-col space-y-2">
                 {p2pTabs.map(tab => {
                   const isCurrent = payTab === tab.id;
