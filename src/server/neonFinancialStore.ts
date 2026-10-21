@@ -2,6 +2,56 @@ import { Pool } from 'pg';
 import type { Transaction } from '../types.js';
 
 let pool: Pool | null = null;
+let schemaReady: Promise<void> | null = null;
+
+async function ensureSchema(db: Pool): Promise<void> {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS public.certified_financial_state (
+          singleton_id integer PRIMARY KEY CHECK (singleton_id = 1),
+          schema_version integer NOT NULL DEFAULT 1,
+          revision bigint NOT NULL DEFAULT 1,
+          state jsonb NOT NULL DEFAULT '{}'::jsonb,
+          updated_at timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS public.certified_sync_events (
+          id bigserial PRIMARY KEY,
+          revision bigint NOT NULL,
+          event_type text NOT NULL,
+          entity_type text NOT NULL,
+          entity_id text NOT NULL,
+          payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+          created_at timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS public.certified_financial_ledger (
+          tx_id text PRIMARY KEY,
+          payload jsonb NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS public.certified_monetic_claims (
+          token text NOT NULL,
+          user_id text NOT NULL,
+          amount_xaf bigint NOT NULL CHECK (amount_xaf > 0),
+          claimed_at timestamptz NOT NULL DEFAULT now(),
+          PRIMARY KEY (token, user_id)
+        )
+      `);
+      await db.query('CREATE INDEX IF NOT EXISTS certified_sync_events_revision_idx ON public.certified_sync_events (revision, id)');
+      await db.query('CREATE INDEX IF NOT EXISTS certified_financial_ledger_created_at_idx ON public.certified_financial_ledger (created_at DESC)');
+    })().catch(error => {
+      schemaReady = null;
+      throw error;
+    });
+  }
+  await schemaReady;
+}
 
 function getPool(): Pool | null {
   const connectionString = process.env.DATABASE_URL;
@@ -25,6 +75,7 @@ export class NeonFinancialStore {
   static async saveState(state: Record<string, any[]>): Promise<boolean> {
     const db = getPool();
     if (!db) return false;
+    await ensureSchema(db);
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -61,6 +112,7 @@ export class NeonFinancialStore {
     const db = getPool();
     if (!db) return null;
     try {
+      await ensureSchema(db);
       const result = await db.query(
         'SELECT state FROM public.certified_financial_state WHERE singleton_id = 1'
       );
@@ -79,6 +131,7 @@ export class NeonFinancialStore {
   static async grantMoneticCredit(token: string, userId: string, amountXaf: number): Promise<{ credited: boolean; balanceXaf: number } | null> {
     const db = getPool();
     if (!db) return null;
+    await ensureSchema(db);
     const client = await db.connect();
     try {
       await client.query('BEGIN');
@@ -120,6 +173,7 @@ export class NeonFinancialStore {
     const db = getPool();
     if (!db) return false;
     try {
+      await ensureSchema(db);
       const result = await db.query(
         `INSERT INTO public.certified_financial_ledger (tx_id, payload, created_at)
          VALUES ($1, $2::jsonb, COALESCE($3::timestamptz, now()))
@@ -138,6 +192,7 @@ export class NeonFinancialStore {
     const db = getPool();
     if (!db) return [];
     try {
+      await ensureSchema(db);
       const result = await db.query(
         'SELECT payload FROM public.certified_financial_ledger ORDER BY created_at DESC'
       );
@@ -155,6 +210,7 @@ export class NeonFinancialStore {
   }> {
     const db = getPool();
     if (!db) throw new Error('Central database is not configured');
+    await ensureSchema(db);
     const status = await db.query(
       'SELECT revision FROM public.certified_financial_state WHERE singleton_id = 1'
     );
