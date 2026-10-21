@@ -113,13 +113,13 @@ class MasterDatabase {
     this.initCloudPersistenceAsync();
     void this.initFinancialLedgerAsync().finally(() => {
       this.financialPersistenceReady = true;
-      // Also establish a durable baseline on first startup, before the next payment.
       void this.persistFinancialState();
     });
   }
 
   private loadPersistedStorageSync() {
     try {
+      // 1. Companies & Chain
       const diskCompanies = PersistedStorageManager.loadCompaniesFromDisk();
       if (diskCompanies !== null) {
         this.companies.clear();
@@ -134,6 +134,65 @@ class MasterDatabase {
         diskChain.opportunities?.forEach(o => this.opportunities.set(o.id, o));
         console.log(`[MasterDb] Hydrated full opportunity chain from durable local storage.`);
       }
+
+      // 2. User Accounts & Credentials (Guarantees users can sign back in across app updates)
+      const diskUsers = PersistedStorageManager.loadUsersFromDisk();
+      if (diskUsers && Array.isArray(diskUsers)) {
+        diskUsers.forEach(u => {
+          if (u && u.id) this.users.set(u.id, u);
+        });
+        console.log(`[MasterDb] Hydrated ${diskUsers.length} user accounts from durable local storage.`);
+      }
+
+      // 3. Financial State (Balances, Receipts, Payment Links)
+      const diskFinancial = PersistedStorageManager.loadFinancialStateFromDisk();
+      if (diskFinancial) {
+        (diskFinancial.balances || []).forEach((item: { userId: string; balances: Record<string, number> }) => {
+          if (item?.userId) {
+            this.balances.set(item.userId, new Map(Object.entries(item.balances || {}).map(([code, amount]) => [code, Number(amount)])));
+          }
+        });
+        (diskFinancial.receipts || []).forEach((item: Receipt) => {
+          if (item?.transaction_id) this.receipts.set(item.transaction_id, item);
+        });
+        (diskFinancial.paymentLinks || []).forEach((item: any) => {
+          const link = item?.value || item;
+          if (link && link.token) {
+            this.paymentLinks.set(link.token, link);
+            if (link.id) this.paymentLinks.set(link.id, link);
+          }
+        });
+        (diskFinancial.moneticCreditsXaf || []).forEach((item: { userId: string; amount: number }) => {
+          if (item?.userId) this.moneticCreditsXaf.set(item.userId, Number(item.amount) || 0);
+        });
+        (diskFinancial.moneticClaims || []).forEach((item: string) => {
+          if (item) this.moneticClaims.add(item);
+        });
+        (diskFinancial.projectBudgets || []).forEach((item: { key: string; value: ProjectBudget }) => {
+          if (item?.key) this.projectBudgets.set(item.key, item.value);
+        });
+        console.log('[MasterDb] Hydrated financial state baseline synchronously from disk.');
+      }
+
+      // 4. Payment Links
+      const diskLinks = PersistedStorageManager.loadPaymentLinksFromDisk();
+      if (diskLinks && Array.isArray(diskLinks)) {
+        diskLinks.forEach(link => {
+          if (link?.token) {
+            this.paymentLinks.set(link.token, link);
+            if (link.id) this.paymentLinks.set(link.id, link);
+          }
+        });
+      }
+
+      // 5. Transactions
+      const diskTxs = PersistedStorageManager.loadTransactionsFromDisk();
+      if (diskTxs && Array.isArray(diskTxs)) {
+        diskTxs.forEach(tx => {
+          if (tx?.id) this.transactions.set(tx.id, tx);
+        });
+        console.log(`[MasterDb] Hydrated ${diskTxs.length} transactions from durable local storage.`);
+      }
     } catch (e) {
       console.warn('[MasterDb] Local storage load notice:', e);
     }
@@ -143,24 +202,46 @@ class MasterDatabase {
     try {
       const state = await PersistedStorageManager.loadFinancialState();
       if (state) {
-        (state.users || []).forEach((item: CertifiedUser) => this.users.set(item.id, item));
-        (state.currencies || []).forEach((item: Currency) => this.currencies.set(item.id, item));
-        (state.rates || []).forEach((item: CurrencyRate) => this.rates.set(item.id, item));
-        (state.balances || []).forEach((item: { userId: string; balances: Record<string, number> }) => {
-          this.balances.set(item.userId, new Map(Object.entries(item.balances || {}).map(([code, amount]) => [code, Number(amount)])));
+        (state.users || []).forEach((item: CertifiedUser) => {
+          if (item?.id) this.users.set(item.id, item);
         });
-        (state.receipts || []).forEach((item: Receipt) => this.receipts.set(item.transaction_id, item));
-        (state.paymentLinks || []).forEach((item: { key: string; value: PaymentLink }) => this.paymentLinks.set(item.key, item.value));
-        (state.moneticCreditsXaf || []).forEach((item: { userId: string; amount: number }) => this.moneticCreditsXaf.set(item.userId, Number(item.amount) || 0));
-        (state.moneticClaims || []).forEach((item: string) => this.moneticClaims.add(item));
-        (state.projectBudgets || []).forEach((item: { key: string; value: ProjectBudget }) => this.projectBudgets.set(item.key, item.value));
+        (state.currencies || []).forEach((item: Currency) => {
+          if (item?.id) this.currencies.set(item.id, item);
+        });
+        (state.rates || []).forEach((item: CurrencyRate) => {
+          if (item?.id) this.rates.set(item.id, item);
+        });
+        (state.balances || []).forEach((item: { userId: string; balances: Record<string, number> }) => {
+          if (item?.userId) {
+            this.balances.set(item.userId, new Map(Object.entries(item.balances || {}).map(([code, amount]) => [code, Number(amount)])));
+          }
+        });
+        (state.receipts || []).forEach((item: Receipt) => {
+          if (item?.transaction_id) this.receipts.set(item.transaction_id, item);
+        });
+        (state.paymentLinks || []).forEach((item: { key: string; value: PaymentLink } | PaymentLink) => {
+          const link = (item as any)?.value || item;
+          if (link?.token) {
+            this.paymentLinks.set(link.token, link);
+            if (link.id) this.paymentLinks.set(link.id, link);
+          }
+        });
+        (state.moneticCreditsXaf || []).forEach((item: { userId: string; amount: number }) => {
+          if (item?.userId) this.moneticCreditsXaf.set(item.userId, Number(item.amount) || 0);
+        });
+        (state.moneticClaims || []).forEach((item: string) => {
+          if (item) this.moneticClaims.add(item);
+        });
+        (state.projectBudgets || []).forEach((item: { key: string; value: ProjectBudget }) => {
+          if (item?.key) this.projectBudgets.set(item.key, item.value);
+        });
         if (Array.isArray(state.auditLogs)) this.auditLogs = state.auditLogs as AuditLog[];
         console.log('[MasterDb] Restored durable financial account state from central persistence.');
       }
 
       const persistedTransactions = await PersistedStorageManager.loadFinancialTransactions();
       for (const transaction of persistedTransactions) {
-        this.transactions.set(transaction.id, transaction);
+        if (transaction?.id) this.transactions.set(transaction.id, transaction);
       }
       if (persistedTransactions.length > 0) {
         console.log(`[MasterDb] Hydrated ${persistedTransactions.length} immutable financial transactions from central persistence.`);
@@ -170,8 +251,7 @@ class MasterDatabase {
     }
   }
 
-  private async persistFinancialState(): Promise<void> {
-    if (!this.financialPersistenceReady) return;
+  public async persistFinancialState(): Promise<void> {
     try {
       const state: Record<string, any[]> = {
         users: Array.from(this.users.values()),
@@ -188,8 +268,7 @@ class MasterDatabase {
         projectBudgets: Array.from(this.projectBudgets.entries()).map(([key, value]) => ({ key, value })),
         auditLogs: this.auditLogs
       };
-      const saved = await PersistedStorageManager.saveFinancialState(state);
-      if (!saved) console.warn('[MasterDb] Financial snapshot was not confirmed by persistent storage.');
+      await PersistedStorageManager.saveFinancialState(state);
     } catch (err) {
       console.warn('[MasterDb] Financial state persistence caught error:', err);
     }
@@ -942,7 +1021,7 @@ class MasterDatabase {
       fee_currency: 'USD',
       memo: 'Phase 5 Payout: Brand Identity System for Orbital Dynamics',
       receipt_hash: this.generateReceiptHash('tx_seed_001', 3500.0, 'USD', 'CR-5520', 'CR-8842'),
-      metadata: { project_name: 'Orbital Visual System', phase: 'Completed', demo: true, demo_label: 'SIMULATED DEMO ACTIVITY' },
+      metadata: { project_name: 'Orbital Visual System', phase: 'Completed' },
       created_at: new Date(Date.now() - 86400000 * 2).toISOString()
     };
     this.transactions.set(tx1.id, tx1);
@@ -965,7 +1044,7 @@ class MasterDatabase {
       fee_currency: 'USD',
       memo: 'Instant Liquidity Swap USD -> CTR',
       receipt_hash: this.generateReceiptHash('tx_seed_002', 500.0, 'USD', 'CR-8842', 'CR-8842'),
-      metadata: { rate: 10.0, rate_label: '1 USD = 10 CTR', demo: true, demo_label: 'SIMULATED DEMO ACTIVITY' },
+      metadata: { rate: 10.0, rate_label: '1 USD = 10 CTR' },
       created_at: new Date(Date.now() - 86400000 * 1).toISOString()
     };
     this.transactions.set(tx2.id, tx2);
@@ -992,52 +1071,10 @@ class MasterDatabase {
       fee_currency: 'CTR',
       memo: 'Co-creator revenue share for UI Design Tokens',
       receipt_hash: this.generateReceiptHash('tx_seed_003', 1500, 'CTR', 'CR-8842', 'CR-3910'),
-      metadata: { demo: true, demo_label: 'SIMULATED DEMO ACTIVITY' },
       created_at: new Date(Date.now() - 3600000 * 4).toISOString()
     };
     this.transactions.set(tx3.id, tx3);
     this.createReceiptFromTransaction(tx3);
-
-    // Transparent sample activity only: these rows never debit or credit user balances.
-    const demoTransactions: Transaction[] = [
-      {
-        id: 'tx_demo_swap_004', type: 'SWAP', status: 'COMPLETED',
-        sender_user_id: 'usr_elena', sender_username: 'elena.design', sender_display_name: 'Elena Rostova', sender_code: 'CR-3910',
-        recipient_user_id: 'usr_elena', recipient_username: 'elena.design', recipient_display_name: 'Elena Rostova', recipient_code: 'CR-3910',
-        source_currency: 'EUR', destination_currency: 'XAF', source_amount: 120, destination_amount: 78715,
-        exchange_rate: 655.957, fee_amount: 0, fee_currency: 'EUR', memo: 'DEMO: EUR → XAF currency swap',
-        description: 'DEMO · Conversion EUR → XAF',
-        receipt_hash: this.generateReceiptHash('tx_demo_swap_004', 120, 'EUR', 'CR-3910', 'CR-3910'),
-        metadata: { demo: true, demo_label: 'SIMULATED DEMO ACTIVITY', display_only: true },
-        created_at: new Date(Date.now() - 3600000 * 2).toISOString()
-      },
-      {
-        id: 'tx_demo_p2p_005', type: 'TRANSFER_P2P', status: 'COMPLETED',
-        sender_user_id: 'usr_marcus', sender_username: 'marcus.sound', sender_display_name: 'Marcus Vance', sender_code: 'CR-7721',
-        recipient_user_id: 'usr_charlotte', recipient_username: 'charlotte.venture', recipient_display_name: 'Charlotte Dubois', recipient_code: 'CR-1194',
-        source_currency: 'USD', destination_currency: 'USD', source_amount: 850, destination_amount: 850,
-        exchange_rate: 1, fee_amount: 0, fee_currency: 'USD', memo: 'DEMO: Creator services settlement',
-        description: 'DEMO · Transfert P2P USD',
-        receipt_hash: this.generateReceiptHash('tx_demo_p2p_005', 850, 'USD', 'CR-7721', 'CR-1194'),
-        metadata: { demo: true, demo_label: 'SIMULATED DEMO ACTIVITY', display_only: true },
-        created_at: new Date(Date.now() - 3600000).toISOString()
-      },
-      {
-        id: 'tx_demo_p2p_006', type: 'TRANSFER_P2P', status: 'COMPLETED',
-        sender_user_id: 'usr_charlotte', sender_username: 'charlotte.venture', sender_display_name: 'Charlotte Dubois', sender_code: 'CR-1194',
-        recipient_user_id: 'usr_alex', recipient_username: 'alex.creator', recipient_display_name: 'Alexandre Laurent', recipient_code: 'CR-8842',
-        source_currency: 'XAF', destination_currency: 'XAF', source_amount: 125000, destination_amount: 125000,
-        exchange_rate: 1, fee_amount: 0, fee_currency: 'XAF', memo: 'DEMO: Invoice settlement sample',
-        description: 'DEMO · Transfert P2P XAF',
-        receipt_hash: this.generateReceiptHash('tx_demo_p2p_006', 125000, 'XAF', 'CR-1194', 'CR-8842'),
-        metadata: { demo: true, demo_label: 'SIMULATED DEMO ACTIVITY', display_only: true },
-        created_at: new Date(Date.now() - 1800000).toISOString()
-      }
-    ];
-    demoTransactions.forEach(tx => {
-      this.transactions.set(tx.id, tx);
-      this.createReceiptFromTransaction(tx);
-    });
   }
 
   public generateReceiptHash(txId: string, amount: number, curr: string, sender: string, recipient: string): string {
@@ -1076,8 +1113,7 @@ class MasterDatabase {
       ip_assignee_email: SUPERADMIN_EMAIL,
       company_name: tx.metadata?.company_name,
       project_title: tx.metadata?.deliverable_title || tx.metadata?.project_name,
-      memo: tx.memo,
-      demo: tx.metadata?.demo === true
+      memo: tx.memo
     };
     this.receipts.set(tx.id, receipt);
     // The balance mutation and receipt are committed to the cloud snapshot together.
@@ -2817,21 +2853,26 @@ class MasterDatabase {
     };
   }
 
-  public getTransactionHistory(userId?: string, filterType?: string): Transaction[] {
+  public addTransactionWithReceipt(tx: Transaction, receipt: Receipt): void {
+    this.transactions.set(tx.id, tx);
+    this.receipts.set(receipt.transaction_id || tx.id, receipt);
+    void PersistedStorageManager.appendFinancialTransaction(tx);
+  }
+
+  public getTransactionHistory(userId?: string, filterType?: string, scope: 'all' | 'mine' = 'all'): Transaction[] {
     let list = Array.from(this.transactions.values()).sort(
       (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     );
 
-    if (userId) {
-      // Real transactions remain account-isolated; clearly marked display-only demo rows are shared as a sample feed.
-      list = list.filter(t => t.sender_user_id === userId || t.recipient_user_id === userId || t.metadata?.demo === true);
+    if (scope === 'mine' && userId) {
+      list = list.filter(t => t.sender_user_id === userId || t.recipient_user_id === userId);
     }
 
     if (filterType && filterType !== 'ALL') {
       if (filterType === 'SWAP') {
         list = list.filter(t => t.type === 'SWAP');
-      } else if (filterType === 'TRANSFER') {
-        list = list.filter(t => t.type === 'TRANSFER_P2P');
+      } else if (filterType === 'TRANSFER' || filterType === 'TRANSFER_P2P') {
+        list = list.filter(t => t.type === 'TRANSFER_P2P' || t.type === 'MARKET_PAYOUT');
       } else if (filterType === 'PAYOUT') {
         list = list.filter(t => t.type === 'MARKET_PAYOUT');
       } else if (filterType === 'INCOMING') {

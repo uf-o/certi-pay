@@ -454,12 +454,6 @@ export const CertifiedPayHub: React.FC = () => {
                               <span className="text-[9px] uppercase bg-[#F1F5F9] text-[#2563EB] font-bold px-1.5 py-0.5 border border-[#E2E8F0]">
                                 {tx.type === 'SWAP' ? 'CONVERSION' : 'P2P DIRECT'}
                               </span>
-                              {tx.metadata?.demo === true && (
-                                <span title={isFr ? 'Activité fictive de démonstration — aucun solde modifié' : 'Simulated demo activity — no balance was changed'}
-                                  className="text-[9px] uppercase bg-amber-50 text-amber-800 font-black px-1.5 py-0.5 border border-amber-200">
-                                  {isFr ? 'SIMULATION' : 'DEMO'}
-                                </span>
-                              )}
                             </div>
                             <div className="flex items-center space-x-2 text-[11px] text-[#64748B] mt-0.5 flex-wrap">
                               <span>{tx.created_at ? new Date(tx.created_at).toLocaleString(isFr ? 'fr-FR' : 'en-US') : 'Recent'}</span>

@@ -456,7 +456,6 @@ export interface Receipt {
   company_name?: string;
   project_title?: string;
   memo?: string;
-  demo?: boolean;
 }
 
 export interface AuditLog {
