@@ -4,7 +4,8 @@ import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypt
 import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
-import { createServer as createViteServer } from 'vite';
+// Vite is loaded only for local development. Importing it at module startup
+// makes Vercel's production function require Rollup's platform-specific binary.
 import { GoogleGenAI, Type } from '@google/genai';
 import {
   masterDb,
@@ -3120,6 +3121,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   const useProductionStatic = (process.env.NODE_ENV === 'production' || isVercelRuntime) && hasBuiltClient;
 
   if (!isVercelRuntime && !useProductionStatic) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
