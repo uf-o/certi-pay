@@ -213,8 +213,12 @@ export class PersistedStorageManager {
     if (neonState) {
       const result = { ...diskState, ...neonState };
       result.users = Array.from(combinedUsers.values());
-      const links = await NeonFinancialStore.loadCollection<PaymentLink[]>('payment_links');
-      if (links?.length) result.paymentLinks = links.map(link => ({ key: link.token, value: link }));
+      try {
+        const links = await NeonFinancialStore.loadCollection<PaymentLink[]>('payment_links');
+        if (links?.length) result.paymentLinks = links.map(link => ({ key: link.token, value: link }));
+      } catch (err) {
+        console.warn('[Storage] Could not load the supplemental Neon payment-link collection; retaining the financial snapshot copy.', err);
+      }
       return result;
     }
     if (Object.keys(diskState).length || combinedUsers.size) return { ...diskState, users: Array.from(combinedUsers.values()) };
