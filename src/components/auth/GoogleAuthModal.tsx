@@ -662,10 +662,6 @@ export const GoogleAuthModal: React.FC = () => {
                       <span className="text-[#64748B] font-bold uppercase">Email</span>
                       <span className="font-mono text-[#2563EB] font-bold">nsekewangjeanchristophe@gmail.com</span>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] border-b border-[#E2E8F0] pb-2">
-                      <span className="text-[#64748B] font-bold uppercase">{isFr ? 'Statut du Compte' : 'Status'}</span>
-                      <span className="font-bold text-emerald-600 uppercase">Superadmin • Solde Infini (∞)</span>
-                    </div>
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="text-[#64748B] font-bold uppercase">Code</span>
                       <span className="font-mono font-bold text-[#0F172A]">CR-7777 / CR-9901</span>
