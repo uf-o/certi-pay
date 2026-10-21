@@ -1724,6 +1724,27 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   const pinPepper = process.env.PIN_PEPPER || process.env.SESSION_SECRET || 'certified-pin-server-secret';
   const pinAttempts = new Map<string, { count: number; resetAt: number }>();
   const pinLookup = (pin: string) => createHash('sha256').update(pinPepper + ':' + pin).digest('hex');
+
+  // Compatibility path for accounts created before the indexed PIN lookup was added.
+  // Some persisted records have a valid salted PIN hash but no pin_lookup field.
+  const findUserByPin = async (pin: string): Promise<any | undefined> => {
+    const users = masterDb.getAllUsers() as any[];
+    const indexed = users.find((item: any) => item.pin_lookup === pinLookup(pin));
+    if (indexed) return indexed;
+
+    const { scrypt, timingSafeEqual } = await import('node:crypto');
+    for (const user of users) {
+      const [salt, storedHash] = String(user?.pin_hash || '').split(':');
+      if (!salt || !storedHash) continue;
+      const computed = await new Promise<Buffer>((resolve, reject) =>
+        scrypt(pin + ':' + pinPepper, salt, 64, (err, key) => err ? reject(err) : resolve(key as Buffer))
+      );
+      const stored = Buffer.from(storedHash, 'hex');
+      if (stored.length === computed.length && timingSafeEqual(stored, computed)) return user;
+    }
+    return undefined;
+  };
+
   const safeUserForClient = (user: any) => {
     const { pin_hash, pin_lookup, secret_answer_hash, ...safeUser } = user;
     return safeUser;
@@ -1750,7 +1771,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       if (!attempt || attempt.resetAt <= now) pinAttempts.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
       else pinAttempts.set(ip, { count: attempt.count + 1, resetAt: attempt.resetAt });
       const lookup = pinLookup(pin);
-      const user: any = masterDb.getAllUsers().find((item: any) => item.pin_lookup === lookup);
+      const user: any = await findUserByPin(pin);
       if (!user?.pin_hash) return res.status(401).json({ success: false, error: 'Code incorrect ou compte introuvable.' });
       const [salt, storedHash] = String(user.pin_hash).split(':');
       const { scrypt, timingSafeEqual } = await import('node:crypto');
@@ -1783,7 +1804,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       else pinAttempts.set(ip, { count: attempt.count + 1, resetAt: attempt.resetAt });
 
       const lookup = pinLookup(pin);
-      let user: any = masterDb.getAllUsers().find((item: any) => item.pin_lookup === lookup);
+      let user: any = await findUserByPin(pin);
 
       if (mode === 'signup') {
         if (user) return res.status(409).json({ success: false, error: 'Ce code est déjà utilisé. Choisissez un autre code secret à 4 chiffres.' });
