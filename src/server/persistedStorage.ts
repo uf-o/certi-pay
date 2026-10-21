@@ -332,7 +332,7 @@ export class PersistedStorageManager {
 
 
   public static async loadCompaniesFromNeon(): Promise<Company[] | null> {
-    if (!process.env.DATABASE_URL) return this.loadCompaniesFromDisk();
+    if (!process.env.DATABASE_URL) return null;
     const catalog = await NeonFinancialStore.loadCollection<{ companies?: Company[]; catalog_reset_version?: string }>('company_catalog');
     if (!catalog || !Array.isArray(catalog.companies)) return null;
     this.saveCompaniesToDisk(catalog.companies);
