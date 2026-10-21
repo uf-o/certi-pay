@@ -865,7 +865,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       // Cloud session writes are opt-in. Firestore free-tier exhaustion must never
       // prevent the application from loading or create a write request on every UI change.
       // Enable explicitly with VITE_ENABLE_FIRESTORE_SESSION_BACKUP=true.
-      if (import.meta.env.VITE_ENABLE_FIRESTORE_SESSION_BACKUP === 'true' && currentUser?.id) {
+      if (false && currentUser?.id) {
         const userDocRef = doc(db, 'certified_user_sessions', currentUser.id);
         setDoc(
           userDocRef,
@@ -1617,7 +1617,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
         // The authenticated app backend is the source of truth for companies.
         // Do not mirror every company creation into the exhausted Firestore free tier.
-        if (import.meta.env.VITE_ENABLE_FIRESTORE_SESSION_BACKUP === 'true') {
+        if (false) {
           try {
             const compDocRef = doc(db, SHARED_COMPANIES_COLLECTION, data.company.id);
             await setDoc(compDocRef, { ...data.company, synced_at: new Date().toISOString() });
@@ -2240,7 +2240,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
         // Payment links are persisted by the application backend. Optional Firestore
         // mirroring is disabled unless explicitly enabled for a separately provisioned DB.
-        if (import.meta.env.VITE_ENABLE_FIRESTORE_SESSION_BACKUP === 'true') {
+        if (false) {
           try {
             await setDoc(doc(db, 'certified_payment_links', data.link.token), {
               ...data.link,
