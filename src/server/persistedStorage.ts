@@ -282,12 +282,13 @@ export class PersistedStorageManager {
       this.savePaymentLinksToDisk(rawLinks);
     }
 
-    // 2. Also save each user directly to Firestore certified_users collection
-    if (Array.isArray(state.users)) {
+    // Keep Firestore account documents only for deployments that use Firestore
+    // as their primary store. With Neon configured, user credentials are written
+    // explicitly on account mutations; rewriting every user on each snapshot
+    // starves signup and wastes database connections.
+    if (!process.env.DATABASE_URL && Array.isArray(state.users)) {
       for (const u of state.users) {
-        if (u && u.id) {
-          void this.saveUserToFirestore(u as CertifiedUser);
-        }
+        if (u && u.id) void this.saveUserToFirestore(u as CertifiedUser);
       }
     }
 
@@ -295,8 +296,11 @@ export class PersistedStorageManager {
       try {
         const ok = await NeonFinancialStore.saveState(state);
         if (ok) return true;
+        console.error('[Storage] Neon snapshot was not saved; Firestore fallback is disabled while DATABASE_URL is configured.');
+        return false;
       } catch (neonErr) {
-        console.warn('[Storage] Neon saveState failed, falling back to Firestore:', neonErr);
+        console.error('[Storage] Neon saveState failed; refusing to split financial state across Neon and Firestore:', neonErr);
+        return false;
       }
     }
     return await this.saveFinancialStateToFirestore(state);
@@ -484,8 +488,11 @@ export class PersistedStorageManager {
       try {
         const ok = await NeonFinancialStore.appendTransaction(transaction);
         if (ok) return true;
+        console.error('[Storage] Neon ledger append was not confirmed; Firestore fallback is disabled while DATABASE_URL is configured.');
+        return false;
       } catch (neonErr) {
-        console.warn('[Storage] Neon appendTransaction failed, falling back to Firestore:', neonErr);
+        console.error('[Storage] Neon appendTransaction failed; refusing to split the ledger across Neon and Firestore:', neonErr);
+        return false;
       }
     }
     return await this.appendFinancialTransactionToFirestore(transaction);
