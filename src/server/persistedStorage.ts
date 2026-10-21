@@ -98,20 +98,11 @@ export class PersistedStorageManager {
     // write quota can be exhausted, and waiting for a Firestore timeout before
     // trying Neon makes new-account registration fail even when Neon is healthy.
     if (process.env.DATABASE_URL) {
-      try {
-        const state = (await NeonFinancialStore.loadState()) || {};
-        const users = Array.isArray(state.users) ? state.users as CertifiedUser[] : [];
-        const index = users.findIndex((item: any) => item?.id === user.id);
-        if (index >= 0) users[index] = updatedUser;
-        else users.push(updatedUser);
-        state.users = users;
-        if (await NeonFinancialStore.saveState(state)) return true;
-        console.error('[Storage] Neon did not confirm account persistence; avoiding a Firestore write that may be quota-blocked.');
-      } catch (err) {
-        console.error('[Storage] Neon account persistence failed:', err);
-      }
-      // Do not silently fall back to a known quota-blocked Firestore project
-      // when the central database is configured. Report failure to the caller.
+      // Persist the credential record in its own small row; do not read/write the
+      // full financial snapshot during signup (it may be large or busy).
+      const saved = await NeonFinancialStore.saveUser(updatedUser as any);
+      if (saved) return true;
+      console.error('[Storage] Neon did not confirm account persistence; Firestore fallback is disabled while DATABASE_URL is configured.');
       return false;
     }
 
@@ -376,6 +367,14 @@ export class PersistedStorageManager {
           if (user?.id) combinedUsers.set(user.id, user);
         }
         try {
+          const dedicatedNeonUsers = await NeonFinancialStore.loadUsers();
+          for (const user of (dedicatedNeonUsers || []) as CertifiedUser[]) {
+            if (user?.id) combinedUsers.set(user.id, user);
+          }
+        } catch (err) {
+          console.warn('[Storage] Neon dedicated-user merge notice:', err);
+        }
+        try {
           const firestoreUsers = await this.loadUsersFromFirestore();
           for (const user of (firestoreUsers || [])) {
             if (user?.id) combinedUsers.set(user.id, user);
@@ -388,6 +387,21 @@ export class PersistedStorageManager {
           ...neonState,
           users: Array.from(combinedUsers.values())
         };
+      }
+    }
+
+    if (process.env.DATABASE_URL) {
+      try {
+        const dedicatedNeonUsers = await NeonFinancialStore.loadUsers();
+        if (dedicatedNeonUsers?.length) {
+          const combinedUsers = new Map<string, CertifiedUser>();
+          for (const user of [...((mergedState.users || []) as CertifiedUser[]), ...(dedicatedNeonUsers as CertifiedUser[])]) {
+            if (user?.id) combinedUsers.set(user.id, user);
+          }
+          mergedState.users = Array.from(combinedUsers.values());
+        }
+      } catch (err) {
+        console.warn('[Storage] Neon dedicated-user load notice:', err);
       }
     }
 
