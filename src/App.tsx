@@ -144,7 +144,15 @@ const AppFooter: React.FC = () => {
               {isFr ? '© CERTIFIED PAY • TOUS DROITS RÉSERVÉS • MONÉTIQUE SANS ESPÈCES' : '© CERTIFIED PAY • ALL RIGHTS RESERVED • CASHLESS MONETICS'}
             </span>
             <span className="text-[#CBD5E1] hidden sm:inline">•</span>
-            {/* The single Justification button opening the comprehensive legal modal */}
+            <button
+              id="btn-footer-legal-notice"
+              onClick={() => setShowLegalModal(true)}
+              className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-white hover:bg-[#EFF6FF] text-[#334155] hover:text-[#2563EB] border border-[#CBD5E1] hover:border-[#2563EB] font-mono font-bold text-[10px] uppercase tracking-wider cursor-pointer transition-all"
+              title={isFr ? "Consulter les mentions légales de CERTIFIED PAY" : "View CERTIFIED PAY legal notice"}
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>{isFr ? "Mentions légales" : "Legal notice"}</span>
+            </button>
             <button
               id="btn-footer-justificatif"
               onClick={() => setShowLegalModal(true)}
