@@ -1200,7 +1200,7 @@ class MasterDatabase {
     this.companies.clear();
     PersistedStorageManager.saveCompaniesToDisk([]);
     try {
-      PersistedStorageManager.saveCompaniesToFirestore([]).catch(() => {});
+      PersistedStorageManager.saveCompaniesToNeon([]).catch(() => {});
     } catch (_) {}
     this.logAudit('CLEAR_ALL_COMPANIES', SUPERADMIN_ID, 'Toutes les entreprises ont été supprimées de la base (0 entreprises enregistrées)');
     console.log('[MasterDb] Base de données d’entreprises vidée (0 enregistrées).');
@@ -1323,12 +1323,12 @@ class MasterDatabase {
     this.companies.set(newId, company);
     this.logAudit('CREATE_CUSTOM_COMPANY', undefined, `Created custom company ${company.name} (${newId})`);
 
-    // Persist to durable disk and Cloud Firestore
+    // Persist to durable disk and Neon
     try {
       const allCompanies = Array.from(this.companies.values());
       PersistedStorageManager.saveCompaniesToDisk(allCompanies);
-      PersistedStorageManager.saveCompaniesToFirestore(allCompanies).catch(err => {
-        console.warn('[MasterDb] Cloud Firestore sync notice:', err?.message);
+      PersistedStorageManager.saveCompaniesToNeon(allCompanies).catch(err => {
+        console.warn('[MasterDb] Neon sync notice:', err?.message);
       });
     } catch (err) {
       console.warn('[MasterDb] Error persisting company:', err);
@@ -3010,20 +3010,20 @@ class MasterDatabase {
     chain.tasks.forEach(t => this.tasks.set(t.id, t));
     chain.opportunities.forEach(o => this.opportunities.set(o.id, o));
 
-    // Durable persistence: Save all 1000 generated companies and full chain to disk and Cloud Firestore
+    // Durable persistence: Save all 1000 generated companies and full chain to disk and Neon
     try {
       const allCompanies = Array.from(this.companies.values());
       PersistedStorageManager.saveCompaniesToDisk(allCompanies);
       PersistedStorageManager.saveChainToDisk(chain);
       console.log(`[MasterDb] Persisted ${allCompanies.length} companies to local disk.`);
 
-      // Sync asynchronously to Cloud Firestore to survive container updates and rebuilds
-      PersistedStorageManager.saveCompaniesToFirestore(allCompanies).then(success => {
+      // Sync asynchronously to Neon to survive container updates and rebuilds
+      PersistedStorageManager.saveCompaniesToNeon(allCompanies).then(success => {
         if (success) {
-          console.log(`[MasterDb] Successfully synchronized ${allCompanies.length} companies to Cloud Firestore.`);
+          console.log(`[MasterDb] Successfully synchronized ${allCompanies.length} companies to Neon.`);
         }
       }).catch(err => {
-        console.warn('[MasterDb] Async Cloud Firestore sync notice:', err?.message);
+        console.warn('[MasterDb] Async Neon sync notice:', err?.message);
       });
     } catch (persistErr) {
       console.error('[MasterDb] Error persisting opportunity chain:', persistErr);
@@ -3036,7 +3036,7 @@ class MasterDatabase {
     this.logAudit(
       'OPPORTUNITY_CHAIN_GENERATED',
       this.activeUserId,
-      `Generated 1000-row Opportunity Chain across 9 tables with 100% integrity validation and >=10 modular tasks per creative craft. Persisted to disk and Cloud Firestore.`
+      `Generated 1000-row Opportunity Chain across 9 tables with 100% integrity validation and >=10 modular tasks per creative craft. Persisted to disk and Neon.`
     );
 
     return {
