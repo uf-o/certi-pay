@@ -1741,6 +1741,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   // PIN challenge never creates a session; the secret answer is required in the next step.
   app.post('/api/auth/pin-challenge', async (req, res) => {
     try {
+      if (!process.env.DATABASE_URL) return res.status(503).json({ success: false, error: 'Le service de comptes est temporairement indisponible : la base Neon n’est pas configurée.' });
       const { pin } = req.body || {};
       if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) return res.status(400).json({ success: false, error: 'Saisissez un code secret composé exactement de 4 chiffres.' });
       const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
@@ -1768,6 +1769,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
 
   app.post('/api/auth/pin-login', async (req, res) => {
     try {
+      if (!process.env.DATABASE_URL) return res.status(503).json({ success: false, error: 'Le service de comptes est temporairement indisponible : la base Neon n’est pas configurée.' });
       const { pin, mode = 'login', display_name, secret_question_id, secret_answer } = req.body || {};
       if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) {
         return res.status(400).json({ success: false, error: 'Saisissez un code secret composé exactement de 4 chiffres.' });
@@ -1817,6 +1819,10 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
         };
+        const accountPersisted = await NeonFinancialStore.saveUser(user);
+        if (!accountPersisted) {
+          return res.status(503).json({ success: false, error: 'Le compte n’a pas pu être enregistré dans Neon. Réessayez dans quelques instants.' });
+        }
         (masterDb as any).users.set(user.id, user);
         (masterDb as any).setInitialUserBalance(user.id, 'USD', 500000);
         (masterDb as any).setInitialUserBalance(user.id, 'CTR', 15000);
