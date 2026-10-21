@@ -32,6 +32,8 @@ import { getAudioDesignGrammar, AUDIO_DESIGN_GRAMMAR_VERSION } from './src/data/
 import { CraftSectorOpportunityEngine } from './src/data/craftSectorOpportunityEngine.js';
 import { SectorIntelligenceWatchEngine } from './src/server/sectorWatchEngine.js';
 import { NeonFinancialStore } from './src/server/neonFinancialStore.js';
+import { PersistedStorageManager } from './src/server/persistedStorage.js';
+import { TransactionSimulationEngine } from './src/server/transactionSimulator.js';
 import {
   OpenPaymentsPayoutService,
   RafikiWebhookHandler,
@@ -48,6 +50,9 @@ const PORT = 3000;
 async function createServerApp() {
   const app = express();
   applySecurityMiddleware(app);
+
+  // Initialize and start live simulated P2P transfers & multi-currency swaps
+  TransactionSimulationEngine.startSimulationTicker(18000);
   const expenseRecords = new Map<string, {
     id: string; token: string; payer_id: string; provider: string; purpose: string;
     category: string; amount: number; currency: string; status: 'pending'|'validated';
@@ -1817,6 +1822,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         (masterDb as any).setInitialUserBalance(user.id, 'EUR', 350000);
         (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 2500000);
         (masterDb as any).setInitialUserBalance(user.id, 'XAF', 2500000);
+        PersistedStorageManager.saveUsersToDisk(masterDb.getAllUsers());
+        void PersistedStorageManager.saveUserToFirestore(user);
         await (masterDb as any).persistFinancialState?.();
       } else {
         if (!user) return res.status(401).json({ success: false, error: 'Code incorrect ou compte introuvable.' });
@@ -1839,6 +1846,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
           user.secret_question_id = selectedQuestion.id;
           user.secret_answer_hash = answerSalt + ':' + answerHash;
           user.updated_at = new Date().toISOString();
+          PersistedStorageManager.saveUsersToDisk(masterDb.getAllUsers());
+          void PersistedStorageManager.saveUserToFirestore(user);
           await (masterDb as any).persistFinancialState?.();
         } else {
           const selectedQuestion = SECRET_QUESTIONS.find(q => q.id === user.secret_question_id);
@@ -2595,13 +2604,33 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     res.json({success:true,message});
   });
 
-  // TRANSACTION LEDGER & RECEIPTS (Isolated to the requester)
+  // TRANSACTION LEDGER & RECEIPTS (Active unified network ledger & user transactions)
   app.get('/api/pay/history', (req, res) => {
     const sessionUserId = getAuthUserId(req);
-    const targetUserId = req.query.user_id as string || sessionUserId;
+    const targetUserId = (req.query.user_id as string) || sessionUserId;
     const filter = req.query.filter as string;
-    const transactions = masterDb.getTransactionHistory(targetUserId, filter);
-    res.json({ transactions });
+    const scope = (req.query.scope as 'all' | 'mine') || 'all';
+    const transactions = masterDb.getTransactionHistory(targetUserId, filter, scope);
+    res.json({ success: true, transactions });
+  });
+
+  // SIMULATE TRANSACTION (P2P Transfers and Currency Swaps on-demand)
+  app.post('/api/pay/simulate-transaction', (req, res) => {
+    try {
+      const type = req.body?.type as 'SWAP' | 'TRANSFER_P2P' | undefined;
+      const result = TransactionSimulationEngine.generateSimulatedTransaction(type);
+      res.json({
+        success: true,
+        message: result.transaction.type === 'SWAP'
+          ? 'Conversion de devises simulée avec succès'
+          : 'Virement P2P simulé avec succès',
+        transaction: result.transaction,
+        receipt: result.receipt
+      });
+    } catch (err: any) {
+      console.error('Error simulating transaction:', err);
+      res.status(500).json({ success: false, error: err.message || 'Simulation failed' });
+    }
   });
 
   app.get('/api/pay/receipts/:id', (req, res) => {

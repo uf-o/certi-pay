@@ -67,21 +67,6 @@
         "action_url": { "type": "string" }
       },
       "required": ["id", "title", "body", "timestamp"]
-    "AppNotification": {
-      "title": "AppNotification",
-      "description": "Account push alerts including 24h daily referral missions",
-      "type": "object",
-      "properties": {
-        "id": { "type": "string" },
-        "user_id": { "type": "string" },
-        "type": { "type": "string" },
-        "title": { "type": "string" },
-        "body": { "type": "string" },
-        "timestamp": { "type": "string" },
-        "read": { "type": "boolean" },
-        "action_url": { "type": "string" }
-      },
-      "required": ["id", "title", "body", "timestamp"]
     },
     "UserAccountSync": {
       "title": "UserAccountSync",
@@ -95,12 +80,83 @@
         "updated_by_device": { "type": "string" }
       },
       "required": ["userId", "updated_at"]
+    },
+    "CertifiedUserEntity": {
+      "title": "CertifiedUserEntity",
+      "description": "Persistent user account credentials and profile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "username": { "type": "string" },
+        "display_name": { "type": "string" },
+        "email": { "type": "string" },
+        "code": { "type": "string" },
+        "avatar_url": { "type": "string" },
+        "pin_hash": { "type": "string" },
+        "pin_lookup": { "type": "string" },
+        "secret_question_id": { "type": "string" },
+        "secret_answer_hash": { "type": "string" },
+        "is_verified": { "type": "boolean" },
+        "status": { "type": "string" },
+        "created_at": { "type": "string" },
+        "updated_at": { "type": "string" }
+      },
+      "required": ["id", "display_name"]
+    },
+    "TransactionEntity": {
+      "title": "TransactionEntity",
+      "description": "Immutable ledger record for P2P transfers and currency swaps",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string" },
+        "status": { "type": "string" },
+        "sender_user_id": { "type": "string" },
+        "recipient_user_id": { "type": "string" },
+        "source_currency": { "type": "string" },
+        "destination_currency": { "type": "string" },
+        "source_amount": { "type": "number" },
+        "destination_amount": { "type": "number" },
+        "memo": { "type": "string" },
+        "receipt_hash": { "type": "string" },
+        "created_at": { "type": "string" }
+      },
+      "required": ["id", "type", "status", "created_at"]
+    },
+    "PaymentLinkEntity": {
+      "title": "PaymentLinkEntity",
+      "description": "Sharable payment claim link with arbitrary user-defined amount and currency",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "token": { "type": "string" },
+        "sender_id": { "type": "string" },
+        "sender_name": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "memo": { "type": "string" },
+        "status": { "type": "string" },
+        "created_at": { "type": "string" }
+      },
+      "required": ["id", "token", "sender_id", "amount", "currency", "status"]
     }
   },
   "firestore": {
+    "/certified_users/{userId}": {
+      "schema": "CertifiedUserEntity",
+      "description": "Persistent user account registry with secured authentication credentials and recovery question"
+    },
     "/certified_user_accounts/{userId}": {
       "schema": "UserAccountSync",
       "description": "User-isolated accounts synchronized in real time across all user devices"
+    },
+    "/certified_financial_ledger/{transactionId}": {
+      "schema": "TransactionEntity",
+      "description": "Append-only immutable financial ledger of P2P transfers and currency swaps"
+    },
+    "/certified_payment_links/{token}": {
+      "schema": "PaymentLinkEntity",
+      "description": "Persistent custom amount payment links"
     },
     "/certified_sync/{docId}": {
       "schema": "SyncState",

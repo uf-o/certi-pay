@@ -16,8 +16,11 @@ import {
   X,
   Twitter,
   Instagram,
-  ShieldCheck
+  ShieldCheck,
+  Scale,
+  FileText
 } from 'lucide-react';
+import { LegalJustificatifModal } from './components/legal/LegalJustificatifModal.js';
 
 const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useApp();
@@ -77,6 +80,7 @@ const MainContent: React.FC = () => {
 
 const AppFooter: React.FC = () => {
   const { language } = useApp() as any;
+  const [showLegalModal, setShowLegalModal] = React.useState(false);
   const isFr = language === 'fr';
 
   return (
@@ -133,16 +137,36 @@ const AppFooter: React.FC = () => {
           </div>
         </div>
 
-        {/* Footer Bottom Bar */}
-        <div id="footer-bottom-bar" className="pt-3 border-t border-[#E2E8F0] flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#64748B] font-mono gap-2 text-center sm:text-left">
-          <span className="text-[10px] text-[#94A3B8] uppercase tracking-wider">
-            {isFr ? '© CERTIFIED PAY • TOUS DROITS RÉSERVÉS • MONÉTIQUE SANS ESPÈCES' : '© CERTIFIED PAY • ALL RIGHTS RESERVED • CASHLESS MONETICS'}
-          </span>
+        {/* Footer Bottom Bar with clean Justification button */}
+        <div id="footer-bottom-bar" className="pt-3 border-t border-[#E2E8F0] flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#64748B] font-mono gap-3 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3">
+            <span className="text-[10px] text-[#94A3B8] uppercase tracking-wider">
+              {isFr ? '© CERTIFIED PAY • TOUS DROITS RÉSERVÉS • MONÉTIQUE SANS ESPÈCES' : '© CERTIFIED PAY • ALL RIGHTS RESERVED • CASHLESS MONETICS'}
+            </span>
+            <span className="text-[#CBD5E1] hidden sm:inline">•</span>
+            {/* The single Justification button opening the comprehensive legal modal */}
+            <button
+              id="btn-footer-justificatif"
+              onClick={() => setShowLegalModal(true)}
+              className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-[#EFF6FF] hover:bg-[#2563EB] text-[#2563EB] hover:text-white border border-[#2563EB]/40 hover:border-[#2563EB] font-mono font-bold text-[10px] uppercase tracking-wider cursor-pointer shadow-2xs transition-all"
+              title={isFr ? "Consulter le justificatif juridique complet" : "View full legal justification"}
+            >
+              <Scale className="w-3.5 h-3.5 shrink-0" />
+              <span>{isFr ? "Justification" : "Justification"}</span>
+            </button>
+          </div>
+
           <span className="text-[10px] text-[#2563EB] font-bold uppercase tracking-wider">
             {isFr ? 'RÈGLEMENT IMMÉDIAT & FINALITÉ P2P' : 'INSTANT SETTLEMENT & P2P FINALITY'}
           </span>
         </div>
       </div>
+
+      <LegalJustificatifModal
+        isOpen={showLegalModal}
+        onClose={() => setShowLegalModal(false)}
+        language={language}
+      />
     </footer>
   );
 };
