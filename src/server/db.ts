@@ -106,15 +106,20 @@ class MasterDatabase {
   private auditLogs: AuditLog[] = [];
   private activeUserId: string = '';
   private financialPersistenceReady = false;
+  private financialLedgerReady: Promise<void> = Promise.resolve();
 
   constructor() {
     this.seedDatabase();
     this.loadPersistedStorageSync();
     this.initCloudPersistenceAsync();
-    void this.initFinancialLedgerAsync().finally(() => {
+    this.financialLedgerReady = this.initFinancialLedgerAsync().finally(() => {
       this.financialPersistenceReady = true;
       void this.persistFinancialState();
     });
+  }
+
+  public async awaitFinancialLedgerReady(): Promise<void> {
+    await this.financialLedgerReady;
   }
 
   private loadPersistedStorageSync() {
@@ -251,7 +256,7 @@ class MasterDatabase {
     }
   }
 
-  public async persistFinancialState(): Promise<void> {
+  public async persistFinancialState(): Promise<boolean> {
     try {
       const state: Record<string, any[]> = {
         users: Array.from(this.users.values()),
@@ -268,9 +273,10 @@ class MasterDatabase {
         projectBudgets: Array.from(this.projectBudgets.entries()).map(([key, value]) => ({ key, value })),
         auditLogs: this.auditLogs
       };
-      await PersistedStorageManager.saveFinancialState(state);
+      return await PersistedStorageManager.saveFinancialState(state);
     } catch (err) {
       console.warn('[MasterDb] Financial state persistence caught error:', err);
+      return false;
     }
   }
 
