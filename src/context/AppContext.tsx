@@ -1182,7 +1182,23 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           id_token: firebaseIdToken
         })
       });
-      const data = await res.json();
+      const responseText = await res.text();
+      let data: any;
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        const contentType = res.headers.get('content-type') || '';
+        console.error('[PIN auth] API returned a non-JSON response:', {
+          status: res.status,
+          contentType,
+          preview: responseText.slice(0, 180)
+        });
+        throw new Error(
+          res.status === 404
+            ? "Le service d'inscription est introuvable (404). La route API doit être redéployée."
+            : "Le serveur a renvoyé une page HTML au lieu d'une réponse API. Vérifiez le déploiement de la route /api/auth/pin-login."
+        );
+      }
       if (data.success && data.user) {
         // Save isolated session locally
         setActiveUserId(data.user.id);
