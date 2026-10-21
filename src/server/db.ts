@@ -206,7 +206,7 @@ class MasterDatabase {
   private async initFinancialLedgerAsync() {
     try {
       // Load durable credentials before the heavier financial snapshot. PIN auth
-      // can then find accounts even if ledger hydration is slow or Firestore is throttled.
+      // can then find accounts even if ledger hydration is slow or Neon is throttled.
       let dedicatedNeonUsers: CertifiedUser[] = [];
       if (process.env.DATABASE_URL) {
         const loadedUsers = await NeonFinancialStore.loadUsers();
@@ -1426,12 +1426,12 @@ class MasterDatabase {
     this.companies.set(newId, company);
     this.logAudit('CREATE_CUSTOM_COMPANY', undefined, `Created custom company ${company.name} (${newId})`);
 
-    // Persist to durable disk and Cloud Firestore
+    // Persist to local recovery cache and Neon
     try {
       const allCompanies = Array.from(this.companies.values());
       PersistedStorageManager.saveCompaniesToDisk(allCompanies);
       PersistedStorageManager.saveCompaniesToNeon(allCompanies).catch(err => {
-        console.warn('[MasterDb] Cloud Firestore sync notice:', err?.message);
+        console.warn('[MasterDb] Neon synchronization notice:', err?.message);
       });
     } catch (err) {
       console.warn('[MasterDb] Error persisting company:', err);
@@ -3119,20 +3119,20 @@ class MasterDatabase {
     chain.tasks.forEach(t => this.tasks.set(t.id, t));
     chain.opportunities.forEach(o => this.opportunities.set(o.id, o));
 
-    // Durable persistence: Save all 1000 generated companies and full chain to disk and Cloud Firestore
+    // Durable persistence: Save all 1000 generated companies and full chain to disk and Neon
     try {
       const allCompanies = Array.from(this.companies.values());
       PersistedStorageManager.saveCompaniesToDisk(allCompanies);
       PersistedStorageManager.saveChainToDisk(chain);
       console.log(`[MasterDb] Persisted ${allCompanies.length} companies to local disk.`);
 
-      // Sync asynchronously to Cloud Firestore to survive container updates and rebuilds
+      // Sync asynchronously to Neon to survive container updates and rebuilds
       PersistedStorageManager.saveCompaniesToNeon(allCompanies).then(success => {
         if (success) {
-          console.log(`[MasterDb] Successfully synchronized ${allCompanies.length} companies to Cloud Firestore.`);
+          console.log(`[MasterDb] Successfully synchronized ${allCompanies.length} companies to Neon.`);
         }
       }).catch(err => {
-        console.warn('[MasterDb] Async Cloud Firestore sync notice:', err?.message);
+        console.warn('[MasterDb] Async Neon sync notice:', err?.message);
       });
     } catch (persistErr) {
       console.error('[MasterDb] Error persisting opportunity chain:', persistErr);
@@ -3145,7 +3145,7 @@ class MasterDatabase {
     this.logAudit(
       'OPPORTUNITY_CHAIN_GENERATED',
       this.activeUserId,
-      `Generated 1000-row Opportunity Chain across 9 tables with 100% integrity validation and >=10 modular tasks per creative craft. Persisted to disk and Cloud Firestore.`
+      `Generated 1000-row Opportunity Chain across 9 tables with 100% integrity validation and >=10 modular tasks per creative craft. Persisted to local recovery cache and Neon.`
     );
 
     return {
@@ -3169,12 +3169,12 @@ class MasterDatabase {
   public getStorageInfo(): {
     totalCompanies: number;
     diskPersisted: boolean;
-    firestoreSynced: boolean;
+    neonSynced: boolean;
   } {
     return {
       totalCompanies: this.companies.size,
       diskPersisted: true,
-      firestoreSynced: true
+      neonSynced: Boolean(process.env.DATABASE_URL)
     };
   }
 
