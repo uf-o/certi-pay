@@ -22,6 +22,52 @@ function getPool(): Pool | null {
 }
 
 export class NeonFinancialStore {
+  // Accounts are stored independently from the frequently updated financial snapshot.
+  // This prevents signup from contending with simulator/ledger snapshot writes.
+  private static async ensureUsersTable(db: Pool): Promise<void> {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS public.certified_user_accounts (
+        user_id text PRIMARY KEY,
+        user_data jsonb NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
+  }
+
+  static async saveUser(user: Record<string, any>): Promise<boolean> {
+    const db = getPool();
+    if (!db) return false;
+    try {
+      await this.ensureUsersTable(db);
+      await db.query(
+        `INSERT INTO public.certified_user_accounts (user_id, user_data, updated_at)
+         VALUES ($1, $2::jsonb, now())
+         ON CONFLICT (user_id) DO UPDATE
+           SET user_data = EXCLUDED.user_data, updated_at = now()`,
+        [String(user.id), JSON.stringify(user)]
+      );
+      return true;
+    } catch (error) {
+      console.error('[NeonFinancialStore] Failed to save user account:', error);
+      return false;
+    }
+  }
+
+  static async loadUsers(): Promise<Record<string, any>[] | null> {
+    const db = getPool();
+    if (!db) return null;
+    try {
+      await this.ensureUsersTable(db);
+      const result = await db.query(
+        'SELECT user_data FROM public.certified_user_accounts ORDER BY updated_at ASC'
+      );
+      return result.rows.map(row => row.user_data as Record<string, any>);
+    } catch (error) {
+      console.error('[NeonFinancialStore] Failed to load user accounts:', error);
+      return null;
+    }
+  }
+
   static async saveState(state: Record<string, any[]>): Promise<boolean> {
     const db = getPool();
     if (!db) return false;
