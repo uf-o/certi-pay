@@ -865,7 +865,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       // Cloud session writes are opt-in. Firestore free-tier exhaustion must never
       // prevent the application from loading or create a write request on every UI change.
       // Enable explicitly with VITE_ENABLE_FIRESTORE_SESSION_BACKUP=true.
-      if (false && currentUser?.id) {
+      if (import.meta.env.VITE_ENABLE_FIRESTORE_SESSION_BACKUP === 'true' && currentUser?.id) {
         const userDocRef = doc(db, 'certified_user_sessions', currentUser.id);
         setDoc(
           userDocRef,
@@ -1182,23 +1182,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           id_token: firebaseIdToken
         })
       });
-      const responseText = await res.text();
-      let data: any;
-      try {
-        data = JSON.parse(responseText);
-      } catch {
-        const contentType = res.headers.get('content-type') || '';
-        console.error('[PIN auth] API returned a non-JSON response:', {
-          status: res.status,
-          contentType,
-          preview: responseText.slice(0, 180)
-        });
-        throw new Error(
-          res.status === 404
-            ? "Le service d'inscription est introuvable (404). La route API doit être redéployée."
-            : "Le serveur a renvoyé une page HTML au lieu d'une réponse API. Vérifiez le déploiement de la route /api/auth/pin-login."
-        );
-      }
+      const data = await res.json();
       if (data.success && data.user) {
         // Save isolated session locally
         setActiveUserId(data.user.id);
@@ -1261,9 +1245,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const res = await fetch('/api/auth/pin-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin, mode, display_name: displayName, secret_question_id: secretQuestionId, secret_answer: secretAnswer }),
-        // Fail visibly instead of leaving the registration button spinning forever if the API stalls.
-        signal: AbortSignal.timeout(15000)
+        body: JSON.stringify({ pin, mode, display_name: displayName, secret_question_id: secretQuestionId, secret_answer: secretAnswer })
       });
       const responseText = await res.text();
       let data: any;
@@ -1649,7 +1631,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
         // The authenticated app backend is the source of truth for companies.
         // Do not mirror every company creation into the exhausted Firestore free tier.
-        if (false) {
+        if (import.meta.env.VITE_ENABLE_FIRESTORE_SESSION_BACKUP === 'true') {
           try {
             const compDocRef = doc(db, SHARED_COMPANIES_COLLECTION, data.company.id);
             await setDoc(compDocRef, { ...data.company, synced_at: new Date().toISOString() });
@@ -2272,7 +2254,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
         // Payment links are persisted by the application backend. Optional Firestore
         // mirroring is disabled unless explicitly enabled for a separately provisioned DB.
-        if (false) {
+        if (import.meta.env.VITE_ENABLE_FIRESTORE_SESSION_BACKUP === 'true') {
           try {
             await setDoc(doc(db, 'certified_payment_links', data.link.token), {
               ...data.link,

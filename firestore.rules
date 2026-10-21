@@ -6,11 +6,6 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    // User accounts and credentials for persistent login across updates
-    match /certified_users/{userId} {
-      allow read, write: if true;
-    }
-
     match /certified_user_accounts/{userId} {
       allow read, write: if true;
     }
@@ -39,20 +34,17 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
-    match /certified_payment_links/{token} {
-      allow read, write: if true;
-    }
-
     match /certified_financial_ledger/{transactionId} {
       // Ledger records are append-only: they can be created and read, never updated or deleted.
       allow read: if true;
-      allow create: if true;
+      allow create: if request.resource.data.immutable == true;
       allow update, delete: if false;
     }
 
     match /{document=**} {
       allow read: if true;
       allow create: if true;
+      // Any document marked immutable can never be modified or deleted.
       allow update, delete: if resource.data.immutable != true;
     }
   }

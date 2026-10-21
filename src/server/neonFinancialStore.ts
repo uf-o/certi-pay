@@ -2,9 +2,6 @@ import { Pool } from 'pg';
 import type { Transaction } from '../types.js';
 
 let pool: Pool | null = null;
-let userPool: Pool | null = null;
-let usersTableReady: Promise<void> | null = null;
-let collectionsTableReady: Promise<void> | null = null;
 
 function getPool(): Pool | null {
   const connectionString = process.env.DATABASE_URL;
@@ -17,85 +14,14 @@ function getPool(): Pool | null {
       connectionString,
       max: 5,
       idleTimeoutMillis: 10000,
-      connectionTimeoutMillis: 5000,
-      ssl: { rejectUnauthorized: true },
-      application_name: 'certi-pay-financial'
+      connectionTimeoutMillis: 10000,
+      ssl: { rejectUnauthorized: true }
     });
   }
   return pool;
 }
 
-// Reserve separate connections for account credentials so a burst of ledger/snapshot
-// writes cannot starve signup and login-related persistence.
-function getUserPool(): Pool | null {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) return null;
-  if (!userPool) {
-    userPool = new Pool({
-      connectionString,
-      max: 2,
-      idleTimeoutMillis: 10000,
-      connectionTimeoutMillis: 5000,
-      ssl: { rejectUnauthorized: true },
-      application_name: 'certi-pay-accounts'
-    });
-  }
-  return userPool;
-}
-
 export class NeonFinancialStore {
-  // Accounts are stored independently from the frequently updated financial snapshot.
-  // This prevents signup from contending with simulator/ledger snapshot writes.
-  private static async ensureUsersTable(db: Pool): Promise<void> {
-    if (!usersTableReady) {
-      usersTableReady = db.query(`
-        CREATE TABLE IF NOT EXISTS public.certified_user_accounts (
-          user_id text PRIMARY KEY,
-          user_data jsonb NOT NULL,
-          updated_at timestamptz NOT NULL DEFAULT now()
-        )
-      `).then(() => undefined).catch((error) => {
-        usersTableReady = null;
-        throw error;
-      });
-    }
-    await usersTableReady;
-  }
-
-  static async saveUser(user: Record<string, any>): Promise<boolean> {
-    const db = getUserPool();
-    if (!db) return false;
-    try {
-      await this.ensureUsersTable(db);
-      await db.query(
-        `INSERT INTO public.certified_user_accounts (user_id, user_data, updated_at)
-         VALUES ($1, $2::jsonb, now())
-         ON CONFLICT (user_id) DO UPDATE
-           SET user_data = EXCLUDED.user_data, updated_at = now()`,
-        [String(user.id), JSON.stringify(user)]
-      );
-      return true;
-    } catch (error) {
-      console.error('[NeonFinancialStore] Failed to save user account:', error);
-      return false;
-    }
-  }
-
-  static async loadUsers(): Promise<Record<string, any>[] | null> {
-    const db = getUserPool();
-    if (!db) return null;
-    try {
-      await this.ensureUsersTable(db);
-      const result = await db.query(
-        'SELECT user_data FROM public.certified_user_accounts ORDER BY updated_at ASC'
-      );
-      return result.rows.map(row => row.user_data as Record<string, any>);
-    } catch (error) {
-      console.error('[NeonFinancialStore] Failed to load user accounts:', error);
-      return null;
-    }
-  }
-
   static async saveState(state: Record<string, any[]>): Promise<boolean> {
     const db = getPool();
     if (!db) return false;
@@ -145,57 +71,6 @@ export class NeonFinancialStore {
     } catch (error) {
       console.error('[NeonFinancialStore] Failed to load financial state:', error);
       return null;
-    }
-  }
-
-  private static async ensureCollectionsTable(db: Pool): Promise<void> {
-    if (!collectionsTableReady) {
-      collectionsTableReady = db.query(`
-        CREATE TABLE IF NOT EXISTS public.certified_app_collections (
-          collection_key text PRIMARY KEY,
-          payload jsonb NOT NULL,
-          updated_at timestamptz NOT NULL DEFAULT now()
-        )
-      `).then(() => undefined).catch((error) => {
-        collectionsTableReady = null;
-        throw error;
-      });
-    }
-    await collectionsTableReady;
-  }
-
-  static async saveCollection(key: string, payload: unknown): Promise<boolean> {
-    const db = getPool();
-    if (!db) return false;
-    try {
-      await this.ensureCollectionsTable(db);
-      await db.query(
-        `INSERT INTO public.certified_app_collections (collection_key, payload, updated_at)
-         VALUES ($1, $2::jsonb, now())
-         ON CONFLICT (collection_key) DO UPDATE
-           SET payload = EXCLUDED.payload, updated_at = now()`,
-        [key, JSON.stringify(payload)]
-      );
-      return true;
-    } catch (error) {
-      console.error(`[NeonFinancialStore] Failed to save collection ${key}:`, error);
-      return false;
-    }
-  }
-
-  static async loadCollection<T = unknown>(key: string): Promise<T | null> {
-    const db = getPool();
-    if (!db) return null;
-    try {
-      await this.ensureCollectionsTable(db);
-      const result = await db.query(
-        'SELECT payload FROM public.certified_app_collections WHERE collection_key = $1',
-        [key]
-      );
-      return result.rows.length ? result.rows[0].payload as T : null;
-    } catch (error) {
-      console.error(`[NeonFinancialStore] Failed to load collection ${key}:`, error);
-      throw error;
     }
   }
 

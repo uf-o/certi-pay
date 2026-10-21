@@ -2,12 +2,12 @@ import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 import { PersistedStorageManager } from './persistedStorage.js';
 
-export const MASTER_ACCESS_PASSWORD = 'aye';
+export const MASTER_ACCESS_PASSWORD = 'r3108Y1905@';
 export const MASTER_NOTIFY_EMAIL = 'nsekewangjeanchristophe@gmail.com';
 
 /** Validate the single Certified master application password. */
 export function isMasterAccessPassword(inputPassword: string): boolean {
-  return typeof inputPassword === 'string' && inputPassword.trim() === MASTER_ACCESS_PASSWORD;
+  return typeof inputPassword === 'string' && inputPassword === MASTER_ACCESS_PASSWORD;
 }
 
 export interface SecurityClientTelemetry {

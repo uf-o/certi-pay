@@ -137,23 +137,6 @@ const AppFooter: React.FC = () => {
           </div>
         </div>
 
-        <div id="footer-legal-references" className="border-t border-[#E2E8F0] pt-3 flex flex-col gap-2">
-          <span className="text-[10px] font-black uppercase tracking-wider text-[#334155]">
-            {isFr ? 'Références juridiques' : 'Legal references'}
-          </span>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[#475569]">
-            <a href="https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006448032/" target="_blank" rel="noopener noreferrer" className="hover:text-[#2563EB] hover:underline">Article 2284 du Code civil</a>
-            <a href="https://www.bceao.int/index.php/fr/reglementations/instruction-ndeg008-05-2015-regissant-les-conditions-et-modalites-dexercice-des" target="_blank" rel="noopener noreferrer" className="hover:text-[#2563EB] hover:underline">Instruction BCEAO n°008-05-2015</a>
-            <a href="https://www.bceao.int/index.php/fr/reglementations/instruction-ndeg001-01-2024-du-23-janvier-2024-relative-aux-services-de-paiement" target="_blank" rel="noopener noreferrer" className="hover:text-[#2563EB] hover:underline">Instruction BCEAO n°001-01-2024</a>
-            <a href="https://www.beac.int/wp-content/uploads/2019/07/REGLEMENT-N-04-18-CEMAC-UMAC-COBAC-du-21-d%C3%A9cembre-2018.pdf" target="_blank" rel="noopener noreferrer" className="hover:text-[#2563EB] hover:underline">Règlement n°04/18/CEMAC/UMAC/COBAC</a>
-          </div>
-          <p className="text-[10px] text-[#64748B] leading-relaxed">
-            {isFr
-              ? 'Ces références n’attestent pas, à elles seules, d’un agrément ou d’une autorisation de Certi-Pay. Ouvrez les mentions légales pour consulter leur portée et leurs limites.'
-              : 'These references do not, by themselves, certify that Certi-Pay is licensed or authorized. Open the legal notice to review their scope and limitations.'}
-          </p>
-        </div>
-
         {/* Footer Bottom Bar with clean Justification button */}
         <div id="footer-bottom-bar" className="pt-3 border-t border-[#E2E8F0] flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#64748B] font-mono gap-3 text-center sm:text-left">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3">
@@ -161,15 +144,7 @@ const AppFooter: React.FC = () => {
               {isFr ? '© CERTIFIED PAY • TOUS DROITS RÉSERVÉS • MONÉTIQUE SANS ESPÈCES' : '© CERTIFIED PAY • ALL RIGHTS RESERVED • CASHLESS MONETICS'}
             </span>
             <span className="text-[#CBD5E1] hidden sm:inline">•</span>
-            <button
-              id="btn-footer-legal-notice"
-              onClick={() => setShowLegalModal(true)}
-              className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-white hover:bg-[#EFF6FF] text-[#334155] hover:text-[#2563EB] border border-[#CBD5E1] hover:border-[#2563EB] font-mono font-bold text-[10px] uppercase tracking-wider cursor-pointer transition-all"
-              title={isFr ? "Consulter les mentions légales de CERTIFIED PAY" : "View CERTIFIED PAY legal notice"}
-            >
-              <FileText className="w-3.5 h-3.5 shrink-0" />
-              <span>{isFr ? "Mentions légales" : "Legal notice"}</span>
-            </button>
+            {/* The single Justification button opening the comprehensive legal modal */}
             <button
               id="btn-footer-justificatif"
               onClick={() => setShowLegalModal(true)}
