@@ -227,7 +227,7 @@ export class TransactionSimulationEngine {
         fee_guarantee: '0.00% de Frais • 100% Intégral au Destinataire',
         cryptographic_hash: receiptHash,
         digital_seal: `SEAL-${crypto.randomBytes(8).toString('hex').toUpperCase()}`,
-        notes: `Transfert de fonds direct exécuté entre membres certifiés avec confirmation immédiate.`
+        notes: `SIMULATION / DÉMONSTRATION — transfert P2P fictif ; aucun fonds réel déplacé.`
       };
 
       masterDb.addTransactionWithReceipt(tx, receipt);
