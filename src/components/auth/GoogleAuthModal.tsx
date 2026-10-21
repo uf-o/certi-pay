@@ -55,7 +55,7 @@ export const GoogleAuthModal: React.FC = () => {
 
   // Default tab: if user already logged in, show 'profile', otherwise 'email'
   const [activeTab, setActiveTab] = useState<'profile' | 'email' | 'restore' | 'pin' | 'switch'>(
-    currentUser ? 'profile' : 'email'
+    currentUser ? 'profile' : 'restore'
   );
 
   // Email + Password state
@@ -306,7 +306,7 @@ export const GoogleAuthModal: React.FC = () => {
 
   const handleLogout = async () => {
     await logout();
-    setActiveTab('pin');
+    setActiveTab('restore');
   };
 
   const handleCopyCode = () => {
