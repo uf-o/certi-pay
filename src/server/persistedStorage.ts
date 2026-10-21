@@ -92,33 +92,38 @@ export class PersistedStorageManager {
   // ==========================================
 
   public static async saveUserToFirestore(user: CertifiedUser): Promise<boolean> {
-    const db = getFirestoreInstance();
-    if (db) {
-      try {
-        const sanitized = this.sanitizeForFirestore({
-          ...user,
-          updated_at: new Date().toISOString()
-        });
-        await setDoc(doc(db, 'certified_users', user.id), sanitized, { merge: true });
-        return true;
-      } catch (err) {
-        console.error(`[Storage] Error saving user ${user.id} to Firestore:`, err);
-      }
-    }
+    const updatedUser = { ...user, updated_at: new Date().toISOString() };
 
-    // Use the shared database as a durable fallback when Firestore is unavailable.
+    // Prefer the central Neon database when configured. Firestore's free daily
+    // write quota can be exhausted, and waiting for a Firestore timeout before
+    // trying Neon makes new-account registration fail even when Neon is healthy.
     if (process.env.DATABASE_URL) {
       try {
         const state = (await NeonFinancialStore.loadState()) || {};
         const users = Array.isArray(state.users) ? state.users as CertifiedUser[] : [];
         const index = users.findIndex((item: any) => item?.id === user.id);
-        const updatedUser = { ...user, updated_at: new Date().toISOString() };
         if (index >= 0) users[index] = updatedUser;
         else users.push(updatedUser);
         state.users = users;
         if (await NeonFinancialStore.saveState(state)) return true;
+        console.error('[Storage] Neon did not confirm account persistence; avoiding a Firestore write that may be quota-blocked.');
       } catch (err) {
-        console.error('[Storage] Neon fallback failed while saving account:', err);
+        console.error('[Storage] Neon account persistence failed:', err);
+      }
+      // Do not silently fall back to a known quota-blocked Firestore project
+      // when the central database is configured. Report failure to the caller.
+      return false;
+    }
+
+    // Firestore is the primary durable store only when no central DB is configured.
+    const db = getFirestoreInstance();
+    if (db) {
+      try {
+        const sanitized = this.sanitizeForFirestore(updatedUser);
+        await setDoc(doc(db, 'certified_users', user.id), sanitized, { merge: true });
+        return true;
+      } catch (err) {
+        console.error(`[Storage] Error saving user ${user.id} to Firestore:`, err);
       }
     }
     return false;
