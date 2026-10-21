@@ -56,7 +56,7 @@ export const Header: React.FC = () => {
   // Total portfolio converted
   const portfolio = getTotalPortfolioInCurrency ? getTotalPortfolioInCurrency(displayCurrency) : { formatted: '$4,850.00' };
 
-  // 9 P2P MONÉTIQUE & FINANCIAL SUB-CATEGORIES
+  // 11 P2P MONÉTIQUE & FINANCIAL SUB-CATEGORIES
   const p2pTabs = [
     {
       id: 'transfer',
@@ -139,41 +139,31 @@ export const Header: React.FC = () => {
       badge: 'CONTACTS'
     },
     {
-      id: 'profile',
-      num: 9,
-      code: 'P-09',
-      label: isFr ? 'Coffre Multi-Devises' : 'Multi-Currency Vault',
-      fullLabel: isFr ? '9. Coffre Multi-Devises' : '9. Multi-Currency Vault',
-      desc: isFr ? 'Coffre-fort multidevises sécurisé ($ USD, EUR, GBP, FCFA, Points CTR)' : 'Multi-currency treasury holding USD, EUR, FCFA, GBP & CTR',
-      icon: Wallet,
-      badge: 'COFFRE'
-    },
-    {
       id: 'merchants',
-      num: 10,
+      num: 9,
       code: 'P-10',
       label: isFr ? 'Marchands W3C' : 'Merchants W3C',
-      fullLabel: isFr ? '10. Sites Marchands & Traçabilité W3C' : '10. Merchant Sites & W3C Telemetry',
+      fullLabel: isFr ? '9. Sites Marchands & Traçabilité W3C' : '9. Merchant Sites & W3C Telemetry',
       desc: isFr ? 'Kit d’intégration e-commerce, clés marchandes et traçabilité en temps réel des sites installés' : 'E-commerce SDK kit, merchant API keys & real-time telemetry of installed stores',
       icon: Store,
       badge: 'W3C TRACKER'
     },
     {
       id: 'aid',
-      num: 11,
+      num: 10,
       code: 'P-11',
       label: isFr ? 'Aide' : 'Philanthropic Aid',
-      fullLabel: isFr ? '11. Aide Philanthropique & Dons' : '11. Philanthropic Aid & Grants',
+      fullLabel: isFr ? '10. Aide Philanthropique & Dons' : '10. Philanthropic Aid & Grants',
       desc: isFr ? 'Fonds philanthropique universel : recevez directement des dons sur votre compte dans la devise de votre choix' : 'Universal philanthropic fund: receive grants and donations directly into your account in your chosen currency',
       icon: Heart,
       badge: 'PHILANTHROPIE'
     },
     {
       id: 'ilp',
-      num: 12,
+      num: 11,
       code: 'P-12',
       label: isFr ? 'Pont ILP / OTC' : 'ILP & OTC Bridge',
-      fullLabel: isFr ? '12. Pont Interledger & Rafiki (Open Payments OTC)' : '12. Interledger & Rafiki OTC Bridge',
+      fullLabel: isFr ? '11. Pont Interledger & Rafiki (Open Payments OTC)' : '11. Interledger & Rafiki OTC Bridge',
       desc: isFr ? 'Virements & swaps sortants automatisés vers MTN MoMo, Orange Money, Wafacash via l’API Open Payments' : 'Automated outgoing payouts & swaps to MTN MoMo, Orange Money, Wafacash via Open Payments API',
       icon: Globe,
       badge: 'RAFIKI ILP'
@@ -536,7 +526,7 @@ export const Header: React.FC = () => {
                 </div>
               </div>
 
-              {/* LIST OF 9 P2P SUB-CATEGORIES */}
+              {/* LIST OF 11 P2P SUB-CATEGORIES */}
               <div className="flex flex-col space-y-2">
                 {p2pTabs.map(tab => {
                   const isCurrent = payTab === tab.id;
