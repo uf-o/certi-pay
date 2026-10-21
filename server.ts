@@ -44,6 +44,13 @@ import {
 
 dotenv.config();
 
+// Surface the configured persistence backend without exposing any credentials.
+if (process.env.DATABASE_URL) {
+  console.log('[Storage] Central Neon persistence configured.');
+} else {
+  console.warn('[Storage] DATABASE_URL is missing. Firestore is the fallback store; account signup may be unavailable while its daily write quota is exhausted.');
+}
+
 // Port 3000 is required by the development runtime environment.
 // Container proxy occupies 8080.
 const PORT = 3000;
@@ -52,8 +59,15 @@ async function createServerApp() {
   const app = express();
   applySecurityMiddleware(app);
 
-  // Initialize and start live simulated P2P transfers & multi-currency swaps
-  TransactionSimulationEngine.startSimulationTicker(18000);
+  // Live synthetic transactions are opt-in. Running this ticker by default
+  // generated a continuous stream of fake ledger writes and exhausted Firestore's
+  // daily quota, blocking real account signups and financial persistence.
+  if (process.env.ENABLE_TRANSACTION_SIMULATOR === 'true') {
+    TransactionSimulationEngine.startSimulationTicker(18000);
+    console.log('[Simulator] Live transaction simulation ticker enabled by configuration.');
+  } else {
+    console.log('[Simulator] Automatic synthetic transactions are disabled; on-demand simulation remains available.');
+  }
   const expenseRecords = new Map<string, {
     id: string; token: string; payer_id: string; provider: string; purpose: string;
     category: string; amount: number; currency: string; status: 'pending'|'validated';
