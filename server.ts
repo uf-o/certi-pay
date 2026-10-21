@@ -1883,7 +1883,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         // Vercel's local filesystem is ephemeral, so the disk copy is only a development fallback.
         // Bound cloud persistence so a slow Firestore/Neon request cannot keep signup pending forever.
         const accountPersisted = await Promise.race<boolean>([
-          PersistedStorageManager.saveUserToFirestore(user).catch((persistErr: any) => {
+          PersistedStorageManager.saveUserToNeon(user).catch((persistErr: any) => {
             console.error('[PIN signup] Cloud account persistence failed:', persistErr?.message || persistErr);
             return false;
           }),
@@ -1927,7 +1927,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
           user.secret_answer_hash = answerSalt + ':' + answerHash;
           user.updated_at = new Date().toISOString();
           PersistedStorageManager.saveUsersToDisk(masterDb.getAllUsers());
-          void PersistedStorageManager.saveUserToFirestore(user);
+          void PersistedStorageManager.saveUserToNeon(user);
           // Disk/user state is already persisted synchronously above. Cloud synchronization must not block account creation.
         void Promise.resolve((masterDb as any).persistFinancialState?.()).catch((persistErr: any) => {
           console.warn('[PIN auth] Background financial persistence failed after account mutation:', persistErr?.message || persistErr);
