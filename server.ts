@@ -1,9 +1,9 @@
+import 'dotenv/config';
 import express from 'express';
 import { applySecurityMiddleware } from './src/server/securityMiddleware.js';
 import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import path from 'path';
 import fs from 'fs';
-import dotenv from 'dotenv';
 // Vite is loaded only for local development. Importing it at module startup
 // makes Vercel's production function require Rollup's platform-specific binary.
 import { GoogleGenAI, Type } from '@google/genai';
@@ -42,7 +42,6 @@ import {
   GnapSigner
 } from './src/server/interledger/index.js';
 
-dotenv.config();
 
 // Surface the configured persistence backend without exposing any credentials.
 if (process.env.DATABASE_URL) {
