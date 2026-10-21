@@ -1865,7 +1865,17 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         PersistedStorageManager.saveUsersToDisk(masterDb.getAllUsers());
         // The account credentials must reach durable cloud storage before signup is reported as successful.
         // Vercel's local filesystem is ephemeral, so the disk copy is only a development fallback.
-        const accountPersisted = await PersistedStorageManager.saveUserToFirestore(user);
+        // Bound cloud persistence so a slow Firestore/Neon request cannot keep signup pending forever.
+        const accountPersisted = await Promise.race<boolean>([
+          PersistedStorageManager.saveUserToFirestore(user).catch((persistErr: any) => {
+            console.error('[PIN signup] Cloud account persistence failed:', persistErr?.message || persistErr);
+            return false;
+          }),
+          new Promise<boolean>(resolve => setTimeout(() => {
+            console.error('[PIN signup] Cloud account persistence timed out.');
+            resolve(false);
+          }, 10000))
+        ]);
         if (!accountPersisted) {
           (masterDb as any).users.delete(user.id);
           (masterDb as any).balances.delete(user.id);
