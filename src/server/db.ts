@@ -1303,7 +1303,7 @@ class MasterDatabase {
     this.companies.clear();
     PersistedStorageManager.saveCompaniesToDisk([]);
     try {
-      PersistedStorageManager.saveCompaniesToFirestore([]).catch(() => {});
+      PersistedStorageManager.saveCompaniesToNeon([]).catch(() => {});
     } catch (_) {}
     this.logAudit('CLEAR_ALL_COMPANIES', SUPERADMIN_ID, 'Toutes les entreprises ont été supprimées de la base (0 entreprises enregistrées)');
     console.log('[MasterDb] Base de données d’entreprises vidée (0 enregistrées).');
@@ -1430,7 +1430,7 @@ class MasterDatabase {
     try {
       const allCompanies = Array.from(this.companies.values());
       PersistedStorageManager.saveCompaniesToDisk(allCompanies);
-      PersistedStorageManager.saveCompaniesToFirestore(allCompanies).catch(err => {
+      PersistedStorageManager.saveCompaniesToNeon(allCompanies).catch(err => {
         console.warn('[MasterDb] Cloud Firestore sync notice:', err?.message);
       });
     } catch (err) {
@@ -3127,7 +3127,7 @@ class MasterDatabase {
       console.log(`[MasterDb] Persisted ${allCompanies.length} companies to local disk.`);
 
       // Sync asynchronously to Cloud Firestore to survive container updates and rebuilds
-      PersistedStorageManager.saveCompaniesToFirestore(allCompanies).then(success => {
+      PersistedStorageManager.saveCompaniesToNeon(allCompanies).then(success => {
         if (success) {
           console.log(`[MasterDb] Successfully synchronized ${allCompanies.length} companies to Cloud Firestore.`);
         }
