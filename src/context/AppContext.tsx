@@ -1265,9 +1265,23 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         // Fail visibly instead of leaving the registration button spinning forever if the API stalls.
         signal: AbortSignal.timeout(15000)
       });
-      const data = await res.json();
+      const responseText = await res.text();
+      let data: any;
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        const contentType = res.headers.get('content-type') || '';
+        console.error('[PIN auth] Expected JSON from /api/auth/pin-login but received:', { status: res.status, contentType, preview: responseText.slice(0, 180) });
+        addToast('error', mode === 'signup' ? 'Inscription indisponible' : 'Connexion indisponible', res.status === 404
+          ? 'Le service de connexion est introuvable. Vérifiez le déploiement des routes API.'
+          : 'Le serveur a renvoyé une page HTML au lieu des données de connexion. La route /api/auth/pin-login doit être dirigée vers le serveur API, pas vers la page web.');
+        return false;
+      }
+      if (!res.ok && !data?.error) {
+        addToast('error', mode === 'signup' ? 'Inscription impossible' : 'Connexion impossible', `Erreur serveur (${res.status}).`);
+        return false;
+      }
       if (data.success && data.user) {
-        setActiveUserId(data.user.id);
         activeUserIdRef.current = data.user.id;
         if (data.token) {
           setSessionToken(data.token);
