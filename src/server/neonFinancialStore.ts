@@ -195,7 +195,7 @@ export class NeonFinancialStore {
       return result.rows.length ? result.rows[0].payload as T : null;
     } catch (error) {
       console.error(`[NeonFinancialStore] Failed to load collection ${key}:`, error);
-      return null;
+      throw error;
     }
   }
 
