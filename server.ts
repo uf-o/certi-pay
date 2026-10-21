@@ -1762,6 +1762,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   // PIN challenge never creates a session; the secret answer is required in the next step.
   app.post('/api/auth/pin-challenge', async (req, res) => {
     try {
+      await (masterDb as any).awaitFinancialLedgerReady?.();
       const { pin } = req.body || {};
       if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) return res.status(400).json({ success: false, error: 'Saisissez un code secret composé exactement de 4 chiffres.' });
       const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
@@ -1789,6 +1790,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
 
   app.post('/api/auth/pin-login', async (req, res) => {
     try {
+      await (masterDb as any).awaitFinancialLedgerReady?.();
       const { pin, mode = 'login', display_name, secret_question_id, secret_answer } = req.body || {};
       if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) {
         return res.status(400).json({ success: false, error: 'Saisissez un code secret composé exactement de 4 chiffres.' });
