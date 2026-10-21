@@ -64,7 +64,9 @@ export const ReceiptModal: React.FC = () => {
             </div>
             <span className="self-start sm:self-auto inline-flex items-center px-2 py-0.5 sm:px-2.5 sm:py-1 bg-purple-500/20 text-purple-300 border border-purple-500/40 text-[9px] sm:text-[10px] font-black uppercase shrink-0">
               <CheckCircle2 className="w-3 h-3 mr-1 text-purple-400" />
-              {isFr ? "ACID COMPLÉTÉ" : "ACID COMPLETED"}
+              {selectedReceipt.demo
+                ? (isFr ? "SIMULATION — AUCUN PAIEMENT RÉEL" : "DEMO — NO REAL PAYMENT")
+                : (isFr ? "ACID COMPLÉTÉ" : "ACID COMPLETED")}
             </span>
           </div>
         </div>
