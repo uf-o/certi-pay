@@ -1076,7 +1076,8 @@ class MasterDatabase {
       ip_assignee_email: SUPERADMIN_EMAIL,
       company_name: tx.metadata?.company_name,
       project_title: tx.metadata?.deliverable_title || tx.metadata?.project_name,
-      memo: tx.memo
+      memo: tx.memo,
+      demo: tx.metadata?.demo === true
     };
     this.receipts.set(tx.id, receipt);
     // The balance mutation and receipt are committed to the cloud snapshot together.
