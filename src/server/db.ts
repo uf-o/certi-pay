@@ -942,7 +942,7 @@ class MasterDatabase {
       fee_currency: 'USD',
       memo: 'Phase 5 Payout: Brand Identity System for Orbital Dynamics',
       receipt_hash: this.generateReceiptHash('tx_seed_001', 3500.0, 'USD', 'CR-5520', 'CR-8842'),
-      metadata: { project_name: 'Orbital Visual System', phase: 'Completed' },
+      metadata: { project_name: 'Orbital Visual System', phase: 'Completed', demo: true, demo_label: 'SIMULATED DEMO ACTIVITY' },
       created_at: new Date(Date.now() - 86400000 * 2).toISOString()
     };
     this.transactions.set(tx1.id, tx1);
@@ -965,7 +965,7 @@ class MasterDatabase {
       fee_currency: 'USD',
       memo: 'Instant Liquidity Swap USD -> CTR',
       receipt_hash: this.generateReceiptHash('tx_seed_002', 500.0, 'USD', 'CR-8842', 'CR-8842'),
-      metadata: { rate: 10.0, rate_label: '1 USD = 10 CTR' },
+      metadata: { rate: 10.0, rate_label: '1 USD = 10 CTR', demo: true, demo_label: 'SIMULATED DEMO ACTIVITY' },
       created_at: new Date(Date.now() - 86400000 * 1).toISOString()
     };
     this.transactions.set(tx2.id, tx2);
@@ -992,10 +992,52 @@ class MasterDatabase {
       fee_currency: 'CTR',
       memo: 'Co-creator revenue share for UI Design Tokens',
       receipt_hash: this.generateReceiptHash('tx_seed_003', 1500, 'CTR', 'CR-8842', 'CR-3910'),
+      metadata: { demo: true, demo_label: 'SIMULATED DEMO ACTIVITY' },
       created_at: new Date(Date.now() - 3600000 * 4).toISOString()
     };
     this.transactions.set(tx3.id, tx3);
     this.createReceiptFromTransaction(tx3);
+
+    // Transparent sample activity only: these rows never debit or credit user balances.
+    const demoTransactions: Transaction[] = [
+      {
+        id: 'tx_demo_swap_004', type: 'SWAP', status: 'COMPLETED',
+        sender_user_id: 'usr_elena', sender_username: 'elena.design', sender_display_name: 'Elena Rostova', sender_code: 'CR-3910',
+        recipient_user_id: 'usr_elena', recipient_username: 'elena.design', recipient_display_name: 'Elena Rostova', recipient_code: 'CR-3910',
+        source_currency: 'EUR', destination_currency: 'XAF', source_amount: 120, destination_amount: 78715,
+        exchange_rate: 655.957, fee_amount: 0, fee_currency: 'EUR', memo: 'DEMO: EUR → XAF currency swap',
+        description: 'DEMO · Conversion EUR → XAF',
+        receipt_hash: this.generateReceiptHash('tx_demo_swap_004', 120, 'EUR', 'CR-3910', 'CR-3910'),
+        metadata: { demo: true, demo_label: 'SIMULATED DEMO ACTIVITY', display_only: true },
+        created_at: new Date(Date.now() - 3600000 * 2).toISOString()
+      },
+      {
+        id: 'tx_demo_p2p_005', type: 'TRANSFER_P2P', status: 'COMPLETED',
+        sender_user_id: 'usr_marcus', sender_username: 'marcus.sound', sender_display_name: 'Marcus Vance', sender_code: 'CR-7721',
+        recipient_user_id: 'usr_charlotte', recipient_username: 'charlotte.venture', recipient_display_name: 'Charlotte Dubois', recipient_code: 'CR-1194',
+        source_currency: 'USD', destination_currency: 'USD', source_amount: 850, destination_amount: 850,
+        exchange_rate: 1, fee_amount: 0, fee_currency: 'USD', memo: 'DEMO: Creator services settlement',
+        description: 'DEMO · Transfert P2P USD',
+        receipt_hash: this.generateReceiptHash('tx_demo_p2p_005', 850, 'USD', 'CR-7721', 'CR-1194'),
+        metadata: { demo: true, demo_label: 'SIMULATED DEMO ACTIVITY', display_only: true },
+        created_at: new Date(Date.now() - 3600000).toISOString()
+      },
+      {
+        id: 'tx_demo_p2p_006', type: 'TRANSFER_P2P', status: 'COMPLETED',
+        sender_user_id: 'usr_charlotte', sender_username: 'charlotte.venture', sender_display_name: 'Charlotte Dubois', sender_code: 'CR-1194',
+        recipient_user_id: 'usr_alex', recipient_username: 'alex.creator', recipient_display_name: 'Alexandre Laurent', recipient_code: 'CR-8842',
+        source_currency: 'XAF', destination_currency: 'XAF', source_amount: 125000, destination_amount: 125000,
+        exchange_rate: 1, fee_amount: 0, fee_currency: 'XAF', memo: 'DEMO: Invoice settlement sample',
+        description: 'DEMO · Transfert P2P XAF',
+        receipt_hash: this.generateReceiptHash('tx_demo_p2p_006', 125000, 'XAF', 'CR-1194', 'CR-8842'),
+        metadata: { demo: true, demo_label: 'SIMULATED DEMO ACTIVITY', display_only: true },
+        created_at: new Date(Date.now() - 1800000).toISOString()
+      }
+    ];
+    demoTransactions.forEach(tx => {
+      this.transactions.set(tx.id, tx);
+      this.createReceiptFromTransaction(tx);
+    });
   }
 
   public generateReceiptHash(txId: string, amount: number, curr: string, sender: string, recipient: string): string {
@@ -2780,7 +2822,8 @@ class MasterDatabase {
     );
 
     if (userId) {
-      list = list.filter(t => t.sender_user_id === userId || t.recipient_user_id === userId);
+      // Real transactions remain account-isolated; clearly marked display-only demo rows are shared as a sample feed.
+      list = list.filter(t => t.sender_user_id === userId || t.recipient_user_id === userId || t.metadata?.demo === true);
     }
 
     if (filterType && filterType !== 'ALL') {
