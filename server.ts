@@ -1798,16 +1798,19 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
 
   app.post('/api/auth/pin-login', async (req, res) => {
     try {
-      // Cloud hydration must never leave authentication requests pending indefinitely.
-      // Continue with the current in-memory/disk state if the remote ledger is slow.
-      await Promise.race([
-        Promise.resolve((masterDb as any).awaitFinancialLedgerReady?.()),
-        new Promise<void>(resolve => setTimeout(() => {
-          console.warn('[PIN auth] Financial ledger hydration timed out; continuing with available account state.');
-          resolve();
-        }, 8000))
-      ]);
       const { pin, mode = 'login', display_name, secret_question_id, secret_answer } = req.body || {};
+      // Signup persists credentials independently in Neon, so do not block it on
+      // hydration of the much larger financial ledger or on Firestore throttling.
+      // Login still waits briefly for the available account state to hydrate.
+      if (mode !== 'signup') {
+        await Promise.race([
+          Promise.resolve((masterDb as any).awaitFinancialLedgerReady?.()),
+          new Promise<void>(resolve => setTimeout(() => {
+            console.warn('[PIN auth] Financial ledger hydration timed out; continuing with available account state.');
+            resolve();
+          }, 8000))
+        ]);
+      }
       if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) {
         return res.status(400).json({ success: false, error: 'Saisissez un code secret composé exactement de 4 chiffres.' });
       }
