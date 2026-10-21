@@ -1245,7 +1245,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const res = await fetch('/api/auth/pin-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin, mode, display_name: displayName, secret_question_id: secretQuestionId, secret_answer: secretAnswer })
+        body: JSON.stringify({ pin, mode, display_name: displayName, secret_question_id: secretQuestionId, secret_answer: secretAnswer }),
+        // Fail visibly instead of leaving the registration button spinning forever if the API stalls.
+        signal: AbortSignal.timeout(15000)
       });
       const data = await res.json();
       if (data.success && data.user) {
