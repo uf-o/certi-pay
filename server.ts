@@ -1872,9 +1872,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
             return false;
           }),
           new Promise<boolean>(resolve => setTimeout(() => {
-            console.error('[PIN signup] Cloud account persistence timed out.');
+            console.error('[PIN signup] Central account persistence timed out.');
             resolve(false);
-          }, 10000))
+          }, 15000))
         ]);
         if (!accountPersisted) {
           (masterDb as any).users.delete(user.id);
