@@ -7,7 +7,7 @@ const windows = new Map<string, WindowCounter>();
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 600;
 const AUTH_WINDOW_MS = 15 * 60 * 1000;
-const MAX_AUTH_ATTEMPTS_PER_WINDOW = 12;
+const MAX_AUTH_ATTEMPTS_PER_WINDOW = 120;
 const MAX_TRACKED_KEYS = 20_000;
 
 function clientKey(req: Request): string {
