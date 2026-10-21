@@ -4,6 +4,7 @@ import type { Transaction } from '../types.js';
 let pool: Pool | null = null;
 let userPool: Pool | null = null;
 let usersTableReady: Promise<void> | null = null;
+let collectionsTableReady: Promise<void> | null = null;
 
 function getPool(): Pool | null {
   const connectionString = process.env.DATABASE_URL;
@@ -143,6 +144,57 @@ export class NeonFinancialStore {
       return state;
     } catch (error) {
       console.error('[NeonFinancialStore] Failed to load financial state:', error);
+      return null;
+    }
+  }
+
+  private static async ensureCollectionsTable(db: Pool): Promise<void> {
+    if (!collectionsTableReady) {
+      collectionsTableReady = db.query(`
+        CREATE TABLE IF NOT EXISTS public.certified_app_collections (
+          collection_key text PRIMARY KEY,
+          payload jsonb NOT NULL,
+          updated_at timestamptz NOT NULL DEFAULT now()
+        )
+      `).then(() => undefined).catch((error) => {
+        collectionsTableReady = null;
+        throw error;
+      });
+    }
+    await collectionsTableReady;
+  }
+
+  static async saveCollection(key: string, payload: unknown): Promise<boolean> {
+    const db = getPool();
+    if (!db) return false;
+    try {
+      await this.ensureCollectionsTable(db);
+      await db.query(
+        `INSERT INTO public.certified_app_collections (collection_key, payload, updated_at)
+         VALUES ($1, $2::jsonb, now())
+         ON CONFLICT (collection_key) DO UPDATE
+           SET payload = EXCLUDED.payload, updated_at = now()`,
+        [key, JSON.stringify(payload)]
+      );
+      return true;
+    } catch (error) {
+      console.error(`[NeonFinancialStore] Failed to save collection ${key}:`, error);
+      return false;
+    }
+  }
+
+  static async loadCollection<T = unknown>(key: string): Promise<T | null> {
+    const db = getPool();
+    if (!db) return null;
+    try {
+      await this.ensureCollectionsTable(db);
+      const result = await db.query(
+        'SELECT payload FROM public.certified_app_collections WHERE collection_key = $1',
+        [key]
+      );
+      return result.rows.length ? result.rows[0].payload as T : null;
+    } catch (error) {
+      console.error(`[NeonFinancialStore] Failed to load collection ${key}:`, error);
       return null;
     }
   }
