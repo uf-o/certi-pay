@@ -2,6 +2,8 @@ import { Pool } from 'pg';
 import type { Transaction } from '../types.js';
 
 let pool: Pool | null = null;
+let userPool: Pool | null = null;
+let usersTableReady: Promise<void> | null = null;
 
 function getPool(): Pool | null {
   const connectionString = process.env.DATABASE_URL;
@@ -14,28 +16,53 @@ function getPool(): Pool | null {
       connectionString,
       max: 5,
       idleTimeoutMillis: 10000,
-      connectionTimeoutMillis: 10000,
-      ssl: { rejectUnauthorized: true }
+      connectionTimeoutMillis: 5000,
+      ssl: { rejectUnauthorized: true },
+      application_name: 'certi-pay-financial'
     });
   }
   return pool;
+}
+
+// Reserve separate connections for account credentials so a burst of ledger/snapshot
+// writes cannot starve signup and login-related persistence.
+function getUserPool(): Pool | null {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) return null;
+  if (!userPool) {
+    userPool = new Pool({
+      connectionString,
+      max: 2,
+      idleTimeoutMillis: 10000,
+      connectionTimeoutMillis: 5000,
+      ssl: { rejectUnauthorized: true },
+      application_name: 'certi-pay-accounts'
+    });
+  }
+  return userPool;
 }
 
 export class NeonFinancialStore {
   // Accounts are stored independently from the frequently updated financial snapshot.
   // This prevents signup from contending with simulator/ledger snapshot writes.
   private static async ensureUsersTable(db: Pool): Promise<void> {
-    await db.query(`
-      CREATE TABLE IF NOT EXISTS public.certified_user_accounts (
-        user_id text PRIMARY KEY,
-        user_data jsonb NOT NULL,
-        updated_at timestamptz NOT NULL DEFAULT now()
-      )
-    `);
+    if (!usersTableReady) {
+      usersTableReady = db.query(`
+        CREATE TABLE IF NOT EXISTS public.certified_user_accounts (
+          user_id text PRIMARY KEY,
+          user_data jsonb NOT NULL,
+          updated_at timestamptz NOT NULL DEFAULT now()
+        )
+      `).then(() => undefined).catch((error) => {
+        usersTableReady = null;
+        throw error;
+      });
+    }
+    await usersTableReady;
   }
 
   static async saveUser(user: Record<string, any>): Promise<boolean> {
-    const db = getPool();
+    const db = getUserPool();
     if (!db) return false;
     try {
       await this.ensureUsersTable(db);
@@ -54,7 +81,7 @@ export class NeonFinancialStore {
   }
 
   static async loadUsers(): Promise<Record<string, any>[] | null> {
-    const db = getPool();
+    const db = getUserPool();
     if (!db) return null;
     try {
       await this.ensureUsersTable(db);
