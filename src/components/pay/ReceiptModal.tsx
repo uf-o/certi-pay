@@ -198,6 +198,5 @@ export const ReceiptModal: React.FC = () => {
         </div>
       </div>
     </div>
-    </div>
   );
 };
