@@ -417,8 +417,24 @@ export const CertifiedPayHub: React.FC = () => {
                 ) : (
                   filteredTransactions.map(tx => {
                     const isPositive = tx.recipient_id === currentUser?.id && tx.type !== 'SWAP';
-                    const originalAmount = Number(tx.amount ?? tx.source_amount ?? tx.destination_amount ?? 0);
-                    const originalCurrency = String(tx.currency_code ?? tx.source_currency ?? tx.destination_currency ?? 'USD').toUpperCase();
+                    // Use the actual leg of the transaction, never an infinite-balance sentinel.
+                    // Incoming transfers show the credited destination amount; outgoing transfers show
+                    // the debited source amount. Swaps show the received destination amount.
+                    const isIncomingTransfer = tx.recipient_user_id === currentUser?.id
+                      || tx.recipient_id === currentUser?.id;
+                    const rawAmount = tx.type === 'SWAP'
+                      ? tx.destination_amount
+                      : isIncomingTransfer
+                      ? (tx.destination_amount ?? tx.amount ?? tx.source_amount)
+                      : (tx.source_amount ?? tx.amount ?? tx.destination_amount);
+                    const rawCurrency = tx.type === 'SWAP'
+                      ? (tx.destination_currency ?? tx.currency_code ?? tx.source_currency)
+                      : isIncomingTransfer
+                      ? (tx.destination_currency ?? tx.currency_code ?? tx.source_currency)
+                      : (tx.source_currency ?? tx.currency_code ?? tx.destination_currency);
+                    const parsedAmount = Number(rawAmount);
+                    const originalAmount = Number.isFinite(parsedAmount) ? parsedAmount : 0;
+                    const originalCurrency = String(rawCurrency || 'USD').toUpperCase();
                     const convertedAmount = convertCurrency(originalAmount, originalCurrency, displayCurrency);
                     const displayAmount = formatCurrencyAmount(convertedAmount, displayCurrency);
                     return (

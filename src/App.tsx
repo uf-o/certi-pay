@@ -137,58 +137,50 @@ const AppFooter: React.FC = () => {
           </div>
         </div>
 
-        {/* Legal Justification Banner & Patrimonial Rights Directive */}
-        <div id="footer-legal-statutes-box" className="pt-3 border-t border-[#E2E8F0] text-[11px] font-mono">
-          <div className="p-3 sm:p-3.5 bg-[#F8FAFC] border border-[#CBD5E1] flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
-            <div className="flex items-start space-x-2.5 min-w-0 flex-1">
-              <Scale className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
-              <div className="space-y-1 min-w-0">
-                <div className="text-[10px] sm:text-[11px] text-[#0F172A] leading-relaxed">
-                  <span className="font-bold text-[#2563EB] uppercase mr-1">
-                    {isFr ? "Cadre Légal & Droits Patrimoniaux :" : "Legal Basis & Patrimonial Rights:"}
-                  </span>
-                  <span>
-                    Selon L'Article 2284 du Code civil, L'Instruction N°008-05-2015 de la BCEAO et l'Instruction N°001-01-2024 régissant les services de paiement et les Fintechs et Le Règlement N°04/18/CEMAC/UMAC/COBAC relatif aux services de paiement,
-                  </span>
-                  <span className="italic text-[#334155] mx-1">
-                    "Toutes les monnaies numériques émises par une Fintech sont des droits patrimoniaux, car elles possèdent une valeur économique, sont évaluables en argent, transférables, saisissables par les créanciers et font partie du patrimoine de leur détenteur."
-                  </span>
-                  <span className="font-semibold text-[#0F172A]">
-                    En vertu de ces lois, la monnaie numérique émise par Certi Pay a la valeur d'un droit patrimonial.
-                  </span>
-                </div>
+        <div id="footer-legal-references" className="border-t border-[#E2E8F0] pt-3 flex flex-col gap-2">
+          <span className="text-[10px] font-black uppercase tracking-wider text-[#334155]">
+            {isFr ? 'Références juridiques' : 'Legal references'}
+          </span>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[#475569]">
+            <a href="https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000006448032/" target="_blank" rel="noopener noreferrer" className="hover:text-[#2563EB] hover:underline">Article 2284 du Code civil</a>
+            <a href="https://www.bceao.int/index.php/fr/reglementations/instruction-ndeg008-05-2015-regissant-les-conditions-et-modalites-dexercice-des" target="_blank" rel="noopener noreferrer" className="hover:text-[#2563EB] hover:underline">Instruction BCEAO n°008-05-2015</a>
+            <a href="https://www.bceao.int/index.php/fr/reglementations/instruction-ndeg001-01-2024-du-23-janvier-2024-relative-aux-services-de-paiement" target="_blank" rel="noopener noreferrer" className="hover:text-[#2563EB] hover:underline">Instruction BCEAO n°001-01-2024</a>
+            <a href="https://www.beac.int/wp-content/uploads/2019/07/REGLEMENT-N-04-18-CEMAC-UMAC-COBAC-du-21-d%C3%A9cembre-2018.pdf" target="_blank" rel="noopener noreferrer" className="hover:text-[#2563EB] hover:underline">Règlement n°04/18/CEMAC/UMAC/COBAC</a>
+          </div>
+          <p className="text-[10px] text-[#64748B] leading-relaxed">
+            {isFr
+              ? 'Ces références n’attestent pas, à elles seules, d’un agrément ou d’une autorisation de Certi-Pay. Ouvrez les mentions légales pour consulter leur portée et leurs limites.'
+              : 'These references do not, by themselves, certify that Certi-Pay is licensed or authorized. Open the legal notice to review their scope and limitations.'}
+          </p>
+        </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[9px] sm:text-[10px] text-[#64748B]">
-                  <span className="font-bold text-[#475569] uppercase">Textes applicables :</span>
-                  <span className="px-1.5 py-0.2 bg-white border border-[#CBD5E1] text-[#0F172A] font-medium">Article 2284 du Code civil</span>
-                  <span className="text-[#CBD5E1]">•</span>
-                  <span className="px-1.5 py-0.2 bg-white border border-[#CBD5E1] text-[#0F172A] font-medium">Instruction N°008-05-2015 BCEAO</span>
-                  <span className="text-[#CBD5E1]">•</span>
-                  <span className="px-1.5 py-0.2 bg-white border border-[#CBD5E1] text-[#0F172A] font-medium">Instruction N°001-01-2024</span>
-                  <span className="text-[#CBD5E1]">•</span>
-                  <span className="px-1.5 py-0.2 bg-white border border-[#CBD5E1] text-[#0F172A] font-medium">Règlement N°04/18/CEMAC/UMAC/COBAC</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Justificatif Link Button */}
+        {/* Footer Bottom Bar with clean Justification button */}
+        <div id="footer-bottom-bar" className="pt-3 border-t border-[#E2E8F0] flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#64748B] font-mono gap-3 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3">
+            <span className="text-[10px] text-[#94A3B8] uppercase tracking-wider">
+              {isFr ? '© CERTIFIED PAY • TOUS DROITS RÉSERVÉS • MONÉTIQUE SANS ESPÈCES' : '© CERTIFIED PAY • ALL RIGHTS RESERVED • CASHLESS MONETICS'}
+            </span>
+            <span className="text-[#CBD5E1] hidden sm:inline">•</span>
+            <button
+              id="btn-footer-legal-notice"
+              onClick={() => setShowLegalModal(true)}
+              className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-white hover:bg-[#EFF6FF] text-[#334155] hover:text-[#2563EB] border border-[#CBD5E1] hover:border-[#2563EB] font-mono font-bold text-[10px] uppercase tracking-wider cursor-pointer transition-all"
+              title={isFr ? "Consulter les mentions légales de CERTIFIED PAY" : "View CERTIFIED PAY legal notice"}
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>{isFr ? "Mentions légales" : "Legal notice"}</span>
+            </button>
             <button
               id="btn-footer-justificatif"
               onClick={() => setShowLegalModal(true)}
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-mono font-black text-[10px] sm:text-xs uppercase tracking-wider cursor-pointer shadow-2xs shrink-0 transition-all border border-[#1D4ED8]"
-              title={isFr ? "Ouvrir le justificatif complet" : "Open full legal justification"}
+              className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-[#EFF6FF] hover:bg-[#2563EB] text-[#2563EB] hover:text-white border border-[#2563EB]/40 hover:border-[#2563EB] font-mono font-bold text-[10px] uppercase tracking-wider cursor-pointer shadow-2xs transition-all"
+              title={isFr ? "Consulter le justificatif juridique complet" : "View full legal justification"}
             >
-              <FileText className="w-3.5 h-3.5 text-white shrink-0" />
-              <span>{isFr ? "Justificatif" : "Justification"}</span>
+              <Scale className="w-3.5 h-3.5 shrink-0" />
+              <span>{isFr ? "Justification" : "Justification"}</span>
             </button>
           </div>
-        </div>
 
-        {/* Footer Bottom Bar */}
-        <div id="footer-bottom-bar" className="pt-3 border-t border-[#E2E8F0] flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#64748B] font-mono gap-2 text-center sm:text-left">
-          <span className="text-[10px] text-[#94A3B8] uppercase tracking-wider">
-            {isFr ? '© CERTIFIED PAY • TOUS DROITS RÉSERVÉS • MONÉTIQUE SANS ESPÈCES' : '© CERTIFIED PAY • ALL RIGHTS RESERVED • CASHLESS MONETICS'}
-          </span>
           <span className="text-[10px] text-[#2563EB] font-bold uppercase tracking-wider">
             {isFr ? 'RÈGLEMENT IMMÉDIAT & FINALITÉ P2P' : 'INSTANT SETTLEMENT & P2P FINALITY'}
           </span>

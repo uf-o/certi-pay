@@ -32,6 +32,7 @@ export const GoogleAuthModal: React.FC = () => {
     currentUser,
     allUsers,
     loginWithPin,
+    loginWithGoogle,
     switchUser,
     createCustomUser,
     logout,
@@ -50,7 +51,7 @@ export const GoogleAuthModal: React.FC = () => {
 
   const isFr = language === 'fr';
 
-  // Default tab: if user already logged in, show 'profile', otherwise 'google'
+  // Default tab: if user already logged in, show 'profile', otherwise 'email'
   const [activeTab, setActiveTab] = useState<'profile' | 'pin' | 'switch'>(
     currentUser ? 'profile' : 'pin'
   );
@@ -199,14 +200,37 @@ export const GoogleAuthModal: React.FC = () => {
 
     setIsSubmitting(true);
     const loginMode = authMode === 'signup' ? 'signup' : challengeQuestion?.id === 'setup' ? 'setup_secret' : 'login';
-    const success = await loginWithPin(pinInput, loginMode, displayNameInput.trim() || undefined, authMode === 'signup' || challengeQuestion?.id === 'setup' ? secretQuestionId : challengeQuestion?.id, secretAnswerInput);
-    setIsSubmitting(false);
-    if (success) {
-      setPinInput('');
-      setPinConfirmInput('');
-      setSecretAnswerInput('');
-      setChallengeQuestion(null);
-      setShowGoogleAuthModal(false);
+    try {
+      const success = await loginWithPin(
+        pinInput,
+        loginMode,
+        displayNameInput.trim() || undefined,
+        authMode === 'signup' || challengeQuestion?.id === 'setup' ? secretQuestionId : challengeQuestion?.id,
+        secretAnswerInput
+      );
+      if (success) {
+        setPinInput('');
+        setPinConfirmInput('');
+        setSecretAnswerInput('');
+        setChallengeQuestion(null);
+        setShowGoogleAuthModal(false);
+      }
+    } catch (err: any) {
+      addToast('error', isFr ? 'Erreur serveur' : 'Server error', err?.message || (isFr ? 'La connexion a échoué.' : 'Sign-in failed.'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleGoogleLoginSSO = async () => {
+    setIsSubmitting(true);
+    try {
+      const ok = await loginWithGoogle('nsekewangjeanchristophe@gmail.com', 'Jean-Christophe Nseke');
+      if (ok) {
+        setShowGoogleAuthModal(false);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -339,12 +363,12 @@ export const GoogleAuthModal: React.FC = () => {
         ) : (
           <>
             {/* Top Navigation Tabs */}
-            <div className="flex border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] shrink-0">
+            <div className="flex border-b border-[#E2E8F0] bg-[#F8FAFC] text-[10px] sm:text-[11px] shrink-0 overflow-x-auto">
               {currentUser && (
                 <button
                   id="tab-btn-auth-profile"
                   onClick={() => setActiveTab('profile')}
-                  className={`flex-1 py-2.5 text-center font-black uppercase tracking-wider transition-colors cursor-pointer border-b-2 ${
+                  className={`flex-1 py-2.5 px-2 text-center font-black uppercase tracking-wider transition-colors cursor-pointer border-b-2 whitespace-nowrap ${
                     activeTab === 'profile'
                       ? 'bg-white text-[#2563EB] border-[#2563EB]'
                       : 'text-[#64748B] hover:text-[#0F172A] border-transparent'
@@ -357,16 +381,16 @@ export const GoogleAuthModal: React.FC = () => {
               <button
                 id="tab-btn-auth-pin"
                 onClick={() => setActiveTab('pin')}
-                className={`flex-1 py-2.5 text-center font-black uppercase tracking-wider transition-colors cursor-pointer border-b-2 ${activeTab === 'pin' ? 'bg-white text-[#2563EB] border-[#2563EB]' : 'text-[#64748B] hover:text-[#0F172A] border-transparent'}`}
+                className={`flex-1 py-2.5 px-2 text-center font-black uppercase tracking-wider transition-colors cursor-pointer border-b-2 whitespace-nowrap ${activeTab === 'pin' ? 'bg-white text-[#2563EB] border-[#2563EB]' : 'text-[#64748B] hover:text-[#0F172A] border-transparent'}`}
               >
-                {isFr ? 'Code secret' : 'Private PIN'}
+                {isFr ? 'Code PIN' : 'PIN'}
               </button>
 
               {visibleUsers.length > 0 && (
                 <button
                   id="tab-btn-auth-switch"
                   onClick={() => setActiveTab('switch')}
-                  className={`flex-1 py-2.5 text-center font-black uppercase tracking-wider transition-colors cursor-pointer border-b-2 ${
+                  className={`flex-1 py-2.5 px-2 text-center font-black uppercase tracking-wider transition-colors cursor-pointer border-b-2 whitespace-nowrap ${
                     activeTab === 'switch'
                       ? 'bg-white text-[#2563EB] border-[#2563EB]'
                       : 'text-[#64748B] hover:text-[#0F172A] border-transparent'
@@ -376,6 +400,7 @@ export const GoogleAuthModal: React.FC = () => {
                 </button>
               )}
             </div>
+
 
             {/* Modal Scrollable Body */}
             <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs text-[#0F172A]">
