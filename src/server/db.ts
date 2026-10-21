@@ -299,7 +299,18 @@ class MasterDatabase {
   }
 
   private async initCloudPersistenceAsync() {
-    // Preserve intentional database state (including 0 companies when emptied)
+    // Neon is the shared source of truth for the company catalog. Load it after
+    // synchronous local-cache hydration so another server instance's updates win.
+    try {
+      const neonCompanies = await PersistedStorageManager.loadCompaniesFromNeon();
+      if (neonCompanies !== null) {
+        this.companies.clear();
+        neonCompanies.forEach(company => this.companies.set(company.id, company));
+        console.log(`[MasterDb] Hydrated ${neonCompanies.length} companies from central Neon storage.`);
+      }
+    } catch (err) {
+      console.error('[MasterDb] Could not hydrate company catalog from Neon:', err);
+    }
   }
 
   private seedDatabase() {
