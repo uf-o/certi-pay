@@ -104,8 +104,11 @@ export class TransactionSimulationEngine {
           rate: pair.rate,
           rate_str: `1 ${pair.from} = ${pair.rate} ${pair.to}`,
           guarantee: '0.00% Commission • Taux Officiel Multi-Devises',
+          demo: true,
+          demo_label: 'SIMULATED DEMO ACTIVITY',
+          non_financial_demo: true,
           is_simulated_network_flow: true,
-          execution_layer: 'ACID Atomic Memory Matrix'
+          execution_layer: 'SIMULATED DEMO LEDGER (NO REAL FUNDS)'
         },
         created_at: now.toISOString()
       };
@@ -130,7 +133,7 @@ export class TransactionSimulationEngine {
         fee_guarantee: '0.00% Frais • Taux Spot Garanti',
         cryptographic_hash: receiptHash,
         digital_seal: `SEAL-${crypto.randomBytes(8).toString('hex').toUpperCase()}`,
-        notes: `Conversion de change instantanée exécutée sans friction de liquidité.`
+        notes: `SIMULATION / DÉMONSTRATION — conversion de change fictive ; aucun fonds réel déplacé.`
       };
 
       masterDb.addTransactionWithReceipt(tx, receipt);
@@ -195,8 +198,11 @@ export class TransactionSimulationEngine {
         receipt_hash: receiptHash,
         metadata: {
           guarantee: '0.00% Frais • Virement P2P Immédiat',
+          demo: true,
+          demo_label: 'SIMULATED DEMO ACTIVITY',
+          non_financial_demo: true,
           is_simulated_network_flow: true,
-          settlement_rail: 'Certi-Pay P2P Atomic Ledger'
+          settlement_rail: 'SIMULATED DEMO LEDGER (NO REAL FUNDS)'
         },
         created_at: now.toISOString()
       };
