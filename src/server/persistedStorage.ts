@@ -93,18 +93,35 @@ export class PersistedStorageManager {
 
   public static async saveUserToFirestore(user: CertifiedUser): Promise<boolean> {
     const db = getFirestoreInstance();
-    if (!db) return false;
-    try {
-      const sanitized = this.sanitizeForFirestore({
-        ...user,
-        updated_at: new Date().toISOString()
-      });
-      await setDoc(doc(db, 'certified_users', user.id), sanitized, { merge: true });
-      return true;
-    } catch (err) {
-      console.error(`[Storage] Error saving user ${user.id} to Firestore:`, err);
-      return false;
+    if (db) {
+      try {
+        const sanitized = this.sanitizeForFirestore({
+          ...user,
+          updated_at: new Date().toISOString()
+        });
+        await setDoc(doc(db, 'certified_users', user.id), sanitized, { merge: true });
+        return true;
+      } catch (err) {
+        console.error(`[Storage] Error saving user ${user.id} to Firestore:`, err);
+      }
     }
+
+    // Use the shared database as a durable fallback when Firestore is unavailable.
+    if (process.env.DATABASE_URL) {
+      try {
+        const state = (await NeonFinancialStore.loadState()) || {};
+        const users = Array.isArray(state.users) ? state.users as CertifiedUser[] : [];
+        const index = users.findIndex((item: any) => item?.id === user.id);
+        const updatedUser = { ...user, updated_at: new Date().toISOString() };
+        if (index >= 0) users[index] = updatedUser;
+        else users.push(updatedUser);
+        state.users = users;
+        if (await NeonFinancialStore.saveState(state)) return true;
+      } catch (err) {
+        console.error('[Storage] Neon fallback failed while saving account:', err);
+      }
+    }
+    return false;
   }
 
   public static async loadUsersFromFirestore(): Promise<CertifiedUser[] | null> {
