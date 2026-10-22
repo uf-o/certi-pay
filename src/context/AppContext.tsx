@@ -71,6 +71,8 @@ interface AppContextType {
   setShowDataModal: (show: boolean) => void;
   showGoogleAuthModal: boolean;
   setShowGoogleAuthModal: (show: boolean) => void;
+  showOfficialAgrementModal: boolean;
+  setShowOfficialAgrementModal: (show: boolean) => void;
   showTutorialModal: boolean;
   setShowTutorialModal: (show: boolean) => void;
   showDesignSystemModal: boolean;
@@ -169,8 +171,8 @@ interface AppContextType {
   convertCurrency: (amount: number, fromCurrency: string, toCurrency?: string) => number;
   formatCurrencyAmount: (amount: number, currencyCode?: string) => string;
   getTotalPortfolioInCurrency: (targetCurrency?: string) => { total: number; formatted: string; totalUsd: number };
-  payTab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp';
-  setPayTab: (tab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp') => void;
+  payTab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill';
+  setPayTab: (tab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill') => void;
   showPayHubTour: boolean;
   setShowPayHubTour: (show: boolean) => void;
   balances: UserBalance[];
@@ -180,6 +182,7 @@ interface AppContextType {
   selectedReceipt: Receipt | null;
   setSelectedReceipt: (r: Receipt | null) => void;
   refreshPayData: () => Promise<void>;
+  refillWallet: () => Promise<boolean>;
   executeSwap: (fromCurr: string, toCurr: string, amount: number) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
   executeTransfer: (recipientId: string, curr: string, amount: number, memo?: string) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
   depositMarketPayout: (amount: number, currency: string) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
@@ -259,6 +262,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [showDataModal, setShowDataModal] = useState(false);
   const [showGoogleAuthModal, setShowGoogleAuthModal] = useState(false);
+  const [showOfficialAgrementModal, setShowOfficialAgrementModal] = useState(false);
   const [showTutorialModal, setShowTutorialModal] = useState(false);
   const [showDesignSystemModal, setShowDesignSystemModal] = useState(false);
   const [tutorialStep, setTutorialStep] = useState(1);
@@ -1983,6 +1987,65 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
+  // Refill Wallet (+$1,000 USD & +100 CTR)
+  const refillWallet = async (): Promise<boolean> => {
+    try {
+      const uid = currentUser?.id || activeUserIdRef.current;
+      if (!uid) {
+        setShowGoogleAuthModal(true);
+        addToast(
+          'error',
+          language === 'fr' ? 'Connexion Requise' : 'Sign-In Required',
+          language === 'fr' ? 'Connectez-vous pour recharger votre portefeuille.' : 'Sign in to refill your wallet.'
+        );
+        return false;
+      }
+
+      const res = await authFetch('/api/pay/refill-wallet', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: uid })
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (data.updated_balances) {
+          setBalances(data.updated_balances);
+          try {
+            localStorage.setItem(`certified_user_balances_${uid}`, JSON.stringify(data.updated_balances));
+          } catch (_) {}
+        }
+        if (data.transaction) {
+          setTransactions(prev => [data.transaction, ...prev]);
+        }
+        if (data.receipt) {
+          setSelectedReceipt(data.receipt);
+        }
+        void syncAccountToFirestore(uid, data.updated_balances || [], data.transaction);
+        try {
+          confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
+        } catch (_) {}
+        addToast(
+          'success',
+          language === 'fr' ? 'Portefeuille Rechargé (+1 000 $ & +100 CTR)' : 'Wallet Refilled (+$1,000 & +100 CTR)',
+          language === 'fr'
+            ? 'Votre portefeuille a été crédité instantanément de 1 000,00 $ USD et 100 CTR.'
+            : 'Your wallet has been credited with $1,000.00 USD and 100 CTR.'
+        );
+        return true;
+      } else {
+        addToast(
+          'error',
+          language === 'fr' ? 'Échec de la Recharge' : 'Refill Failed',
+          data.error || (language === 'fr' ? 'Impossible de recharger le portefeuille.' : 'Could not refill wallet.')
+        );
+        return false;
+      }
+    } catch (err: any) {
+      addToast('error', 'Erreur Réseau', err?.message || 'Erreur lors du rechargement');
+      return false;
+    }
+  };
+
   // Market Payout Deposit (Phase 5 -> Pay bridge, Session-Isolated with Automatic 1-Click Retry)
   const depositMarketPayout = async (amount: number, currency: string) => {
     const targetUserId = currentUser?.id || activeUserIdRef.current;
@@ -2607,6 +2670,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setShowDataModal,
         showGoogleAuthModal,
         setShowGoogleAuthModal,
+        showOfficialAgrementModal,
+        setShowOfficialAgrementModal,
         showTutorialModal,
         setShowTutorialModal,
         showDesignSystemModal,
@@ -2696,6 +2761,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         selectedReceipt,
         setSelectedReceipt,
         refreshPayData,
+        refillWallet,
         executeSwap,
         executeTransfer,
         depositMarketPayout,

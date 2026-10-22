@@ -21,6 +21,7 @@ import {
   FileText
 } from 'lucide-react';
 import { LegalJustificatifModal } from './components/legal/LegalJustificatifModal.js';
+import { OfficialAgrementModal } from './components/legal/OfficialAgrementModal.js';
 
 const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useApp();
@@ -215,7 +216,14 @@ class CertifiedErrorBoundary extends React.Component<
 
 const AppContainer: React.FC = () => {
   const [urlValidateExpenseCode, setUrlValidateExpenseCode] = React.useState<string | null>(null);
-  const { currentUser, authInitialized, setShowGoogleAuthModal } = useApp();
+  const {
+    currentUser,
+    authInitialized,
+    setShowGoogleAuthModal,
+    showOfficialAgrementModal,
+    setShowOfficialAgrementModal,
+    language
+  } = useApp() as any;
   // Keep authentication navigation inside the existing React session. A full page reload
   // can lose an authenticated in-memory session when browsers block embedded cookies.
   const [isAuthPage, setIsAuthPage] = React.useState(() =>
@@ -290,6 +298,11 @@ const AppContainer: React.FC = () => {
       <ReceiptModal />
       <PaymentClaimConfirmationModal />
       <GoogleAuthModal />
+      <OfficialAgrementModal
+        isOpen={showOfficialAgrementModal}
+        onClose={() => setShowOfficialAgrementModal(false)}
+        language={language}
+      />
       {urlValidateExpenseCode && (
         <RecipientExpenseValidationModal
           paymentCode={urlValidateExpenseCode}

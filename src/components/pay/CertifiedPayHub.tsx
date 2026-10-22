@@ -9,6 +9,7 @@ import { ReferralRewardsHub } from './ReferralRewardsHub.js';
 import { MerchantTrackingPortal } from './MerchantTrackingPortal.js';
 import { PhilanthropicAidHub } from './PhilanthropicAidHub.js';
 import { InterledgerRafikiBridge } from './InterledgerRafikiBridge.js';
+import { RefillWalletCard } from './RefillWalletCard.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import { sanitizeEmailForDisplay } from '../../utils/sanitizeEmail.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
@@ -177,6 +178,22 @@ export const CertifiedPayHub: React.FC = () => {
                   </select>
                 </div>
               </div>
+
+              {/* Refill My Wallet Quick Button */}
+              <div className="flex items-center w-full lg:w-auto">
+                <button
+                  type="button"
+                  id="btn-vault-refill-wallet"
+                  onClick={() => setPayTab('refill')}
+                  className="w-full lg:w-auto px-4 py-3 bg-gradient-to-r from-emerald-600 via-[#2563EB] to-emerald-600 hover:from-emerald-700 hover:to-blue-700 text-white font-mono font-black text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center space-x-2 cursor-pointer border border-emerald-400/50"
+                  title={isFr ? "Recharger mon portefeuille (+$1,000 USD & +100 CTR)" : "Refill my wallet (+$1,000 USD & +100 CTR)"}
+                >
+                  <Coins className="w-4 h-4 text-amber-300" />
+                  <span>{isFr ? "Recharger mon portefeuille" : "Refill my wallet"}</span>
+                  <span className="px-2 py-0.5 bg-black/30 text-emerald-200 text-[10px] font-black rounded-xs">+$1,000 • +100 CTR</span>
+                </button>
+              </div>
+
               {/* Guaranteed Fee Badge */}
               <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 w-full lg:w-auto">
                 <OfficialCertificationBadge size="md" />
@@ -247,6 +264,12 @@ export const CertifiedPayHub: React.FC = () => {
 
         {/* Tab Views with Error Boundary */}
         <ErrorBoundary fallbackTitle={isFr ? "Erreur dans cette vue" : "Error in this view"}>
+          {payTab === 'refill' && (
+            <div className="py-2">
+              <RefillWalletCard />
+            </div>
+          )}
+
           {payTab === 'swap' && (
             <div className="py-2">
               <SwapCard />

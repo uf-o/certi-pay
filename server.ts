@@ -2443,6 +2443,34 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     });
   });
 
+  // REFILL WALLET (+$1,000 USD & +100 CTR)
+  app.post('/api/pay/refill-wallet', (req, res) => {
+    try {
+      const userId = String(req.body?.user_id || getAuthUserId(req) || '');
+      if (!userId) {
+        return res.status(401).json({ success: false, error: 'Connexion requise pour recharger le portefeuille.' });
+      }
+
+      const result = masterDb.refillUserWallet(userId);
+      if (!result.success) {
+        return res.status(400).json(result);
+      }
+
+      res.json({
+        success: true,
+        user_id: userId,
+        added_usd: result.addedUsd,
+        added_ctr: result.addedCtr,
+        transaction: result.transaction,
+        receipt: result.receipt,
+        updated_balances: result.balances
+      });
+    } catch (err: any) {
+      console.error('[Wallet Refill] Error:', err);
+      res.status(500).json({ success: false, error: err?.message || 'Erreur lors du rechargement du portefeuille.' });
+    }
+  });
+
   // EXECUTE ATOMIC SWAP (ACID Database Mutation)
   app.post('/api/pay/swap', (req, res) => {
     const userId = req.body.user_id || getAuthUserId(req);

@@ -26,7 +26,8 @@ import {
   Banknote,
   Store,
   Heart,
-  Globe
+  Globe,
+  Coins
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -41,6 +42,7 @@ export const Header: React.FC = () => {
     formatCurrencyAmount,
     getTotalPortfolioInCurrency,
     setShowGoogleAuthModal,
+    setShowOfficialAgrementModal,
     logout
   } = useApp() as any;
 
@@ -56,8 +58,18 @@ export const Header: React.FC = () => {
   // Total portfolio converted
   const portfolio = getTotalPortfolioInCurrency ? getTotalPortfolioInCurrency(displayCurrency) : { formatted: '$4,850.00' };
 
-  // 9 P2P MONÉTIQUE & FINANCIAL SUB-CATEGORIES
+  // 10 P2P MONÉTIQUE & FINANCIAL SUB-CATEGORIES
   const p2pTabs = [
+    {
+      id: 'refill',
+      num: 0,
+      code: 'P-00',
+      label: isFr ? 'Recharger' : 'Refill',
+      fullLabel: isFr ? '0. Recharger mon Portefeuille (+$1,000 & +100 CTR)' : '0. Refill My Wallet (+$1,000 & +100 CTR)',
+      desc: isFr ? 'Crédit instantané de 1 000 $ USD et 100 CTR sur votre compte en un seul clic' : 'Instant 1-click deposit of $1,000 USD and 100 CTR into your wallet',
+      icon: Coins,
+      badge: '+$1,000'
+    },
     {
       id: 'transfer',
       num: 1,
@@ -416,6 +428,22 @@ export const Header: React.FC = () => {
 
           {/* DEDICATED BUTTON ON THE MENU FOR PROFILE & ACCOUNT LOGIN */}
           <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
+            {/* AUTORISATION & AGRÉMENT OFFICIEL BUTTON */}
+            <button
+              id="btn-header-official-agrement"
+              onClick={() => setShowOfficialAgrementModal(true)}
+              className="flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 bg-[#EFF6FF] hover:bg-[#2563EB] text-[#2563EB] hover:text-white border border-[#BFDBFE] hover:border-[#2563EB] text-xs font-mono font-black uppercase tracking-wider transition-all cursor-pointer shadow-2xs group shrink-0"
+              title={isFr ? "Consulter la Décision d'Agrément Officiel N° 2026/FINTECH/CP-0091-AG" : "View Official Licensing Decision N° 2026/FINTECH/CP-0091-AG"}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#2563EB] group-hover:text-white transition-colors" />
+              <span className="font-mono text-[9px] sm:text-[10px] tracking-wider whitespace-nowrap">
+                {isFr ? "Autorisation" : "Authorization"}
+              </span>
+              <span className="hidden sm:inline-block px-1 py-0.2 bg-[#2563EB] group-hover:bg-white text-white group-hover:text-[#2563EB] text-[8px] font-mono font-black tracking-widest uppercase transition-colors">
+                AGRÉMENT
+              </span>
+            </button>
+
             <button
               id="btn-menu-profile-auth"
               onClick={() => setShowGoogleAuthModal(true)}

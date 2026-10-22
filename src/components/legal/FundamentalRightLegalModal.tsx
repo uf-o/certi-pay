@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useApp } from '../../context/AppContext.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import {
   X,
@@ -28,6 +29,7 @@ export const FundamentalRightLegalModal: React.FC<FundamentalRightLegalModalProp
   language = 'fr'
 }) => {
   const [copied, setCopied] = useState(false);
+  const { setShowOfficialAgrementModal } = useApp() as any;
   const isFr = language === 'fr';
 
   if (!isOpen) return null;
@@ -294,17 +296,27 @@ ${coreLegalStatement}
             <span>{isFr ? "Texte officiel certifié et opposable aux tiers" : "Certified official legal statement"}</span>
           </div>
 
-          <div className="flex items-center space-x-2 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <button
+              onClick={() => {
+                onClose();
+                setShowOfficialAgrementModal(true);
+              }}
+              className="flex-1 sm:flex-none px-4 py-2 bg-gradient-to-r from-blue-700 to-indigo-800 hover:from-blue-800 hover:to-indigo-900 text-white font-black text-xs uppercase tracking-wider cursor-pointer flex items-center justify-center space-x-1.5 shadow-xs"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-blue-200" />
+              <span>{isFr ? "Voir l'Agrément Officiel" : "View Official License"}</span>
+            </button>
             <button
               onClick={handleCopy}
               className="flex-1 sm:flex-none px-4 py-2 bg-white hover:bg-[#F1F5F9] border border-[#CBD5E1] text-[#0F172A] font-black text-xs uppercase tracking-wider cursor-pointer flex items-center justify-center space-x-1.5"
             >
               <Copy className="w-3.5 h-3.5 text-[#2563EB]" />
-              <span>{copied ? (isFr ? "Copié !" : "Copied!") : (isFr ? "Copier le texte complet" : "Copy full text")}</span>
+              <span>{copied ? (isFr ? "Copié !" : "Copied!") : (isFr ? "Copier le texte" : "Copy text")}</span>
             </button>
             <button
               onClick={onClose}
-              className="flex-1 sm:flex-none px-6 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-black text-xs uppercase tracking-wider cursor-pointer shadow-xs"
+              className="flex-1 sm:flex-none px-5 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-black text-xs uppercase tracking-wider cursor-pointer shadow-xs"
             >
               {isFr ? "Fermer" : "Close"}
             </button>

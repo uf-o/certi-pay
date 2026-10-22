@@ -1820,6 +1820,79 @@ class MasterDatabase {
     return { success: true, transaction: tx, receipt };
   }
 
+  // REFILL USER WALLET (+1,000 USD and +100 CTR)
+  public refillUserWallet(userId: string): { success: boolean; user?: CertifiedUser; balances?: UserBalance[]; addedUsd?: number; addedCtr?: number; transaction?: Transaction; receipt?: Receipt; error?: string } {
+    const user = this.users.get(userId);
+    if (!user) {
+      return { success: false, error: 'Utilisateur introuvable.' };
+    }
+
+    const addedUsd = 1000;
+    const addedCtr = 100;
+
+    const isSuperadmin = isInfiniteUser(userId);
+    const userMap = this.balances.get(userId) || new Map<string, number>();
+
+    if (!isSuperadmin) {
+      const currentUsdMinor = userMap.get('USD') || 0;
+      const currentCtrMinor = userMap.get('CTR') || 0;
+
+      // USD has 2 decimals => 1000 USD = 100000 minor units
+      // CTR has 0 decimals => 100 CTR = 100 minor units
+      userMap.set('USD', currentUsdMinor + (addedUsd * 100));
+      userMap.set('CTR', currentCtrMinor + addedCtr);
+      this.balances.set(userId, userMap);
+    }
+
+    const txId = `tx_refill_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const tx: Transaction = {
+      id: txId,
+      type: 'REFILL' as any,
+      status: 'COMPLETED',
+      sender_user_id: 'sys_treasury',
+      sender_username: 'treasury.certified',
+      sender_display_name: 'Trésorerie Centrale Certi-Pay',
+      sender_code: 'CR-0001',
+      recipient_user_id: userId,
+      recipient_username: user.username,
+      recipient_display_name: user.display_name,
+      recipient_code: user.code,
+      recipient_email: user.email,
+      source_currency: 'USD',
+      destination_currency: 'USD',
+      source_amount: addedUsd,
+      destination_amount: addedUsd,
+      exchange_rate: 1.0,
+      fee_amount: 0.0,
+      fee_currency: 'USD',
+      memo: `Recharge Portefeuille Instantanée (+1,000.00 USD & +100 CTR)`,
+      receipt_hash: this.generateReceiptHash(txId, addedUsd, 'USD', 'CR-0001', user.code),
+      metadata: {
+        added_usd: addedUsd,
+        added_ctr: addedCtr,
+        protocol: 'CERTI-PAY_REFILL_VAULT'
+      },
+      created_at: new Date().toISOString()
+    };
+
+    this.transactions.set(txId, tx);
+    void PersistedStorageManager.appendFinancialTransaction(tx);
+    const receipt = this.createReceiptFromTransaction(tx);
+    void this.persistFinancialState();
+
+    this.logAudit('WALLET_REFILL', userId, `Refilled wallet with $${addedUsd} USD and ${addedCtr} CTR (Tx: ${txId})`);
+
+    return {
+      success: true,
+      user,
+      balances: this.getUserBalances(userId),
+      addedUsd,
+      addedCtr,
+      transaction: tx,
+      receipt
+    };
+  }
+
   // ATOMIC ACID P2P TRANSFER EXECUTION
   public createP2PTransfer(params: {
     senderId: string;
