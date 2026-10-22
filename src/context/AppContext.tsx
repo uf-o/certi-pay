@@ -1264,6 +1264,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         return false;
       }
       if (data.success && data.user) {
+        setActiveUserId(data.user.id);
         activeUserIdRef.current = data.user.id;
         if (data.token) {
           setSessionToken(data.token);
@@ -1280,6 +1281,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         } catch (_) {}
         setCurrentUser(data.user);
         setBalances(data.balances || []);
+        setAllUsers((prev: any[]) => {
+          if (!Array.isArray(prev)) return [data.user];
+          return prev.some((u: any) => u.id === data.user.id)
+            ? prev.map((u: any) => (u.id === data.user.id ? data.user : u))
+            : [...prev, data.user];
+        });
         loadUserWorkspace(data.user.id);
         // The authenticated user and balances are already in the login response.
         // Load non-essential catalogs/history after the app has opened instead of blocking auth.

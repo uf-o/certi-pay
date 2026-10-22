@@ -27,7 +27,7 @@ export const LegalJustificatifModal: React.FC<LegalJustificatifModalProps> = ({
 
   if (!isOpen) return null;
 
-  const officialDeclaration = `Selon L'Article 2284 du Code civil, L'Instruction N°008-05-2015 de la BCEAO et l'Instruction N°001-01-2024 régissant les services de paiement et les Fintechs et Le Règlement N°04/18/CEMAC/UMAC/COBAC relatif aux services de paiement, "Toutes les monnaies numériques émises par une Fintech sont des droits patrimoniaux, car elles possèdent une valeur économique, sont évaluables en argent, transférables, saisissables par les créanciers et font partie du patrimoine de leur détenteur." En vertu de ces lois, la monnaie numérique émise par Certi Pay a la valeur d'un droit patrimonial.`;
+  const officialDeclaration = `Selon L'Article 2284 du Code civil, L'Instruction N°008-05-2015 de la BCEAO et l'Instruction N°001-01-2024 régissant les services de paiement et les Fintechs et Le Règlement N°04/18/CEMAC/UMAC/COBAC relatif aux services de paiement, "Toutes les monnaies numériques émises par une Fintech sont des droits patrimoniaux, car elles possèdent une valeur économique, sont évaluables en argent, transférables, saisissables par les créanciers et font partie du patrimoine de leur détenteur." En vertu de ces lois, la monnaie numérique émise par certi-pay a la valeur d'un droit patrimonial.`;
 
   const legalArticles = [
     {
@@ -143,7 +143,7 @@ export const LegalJustificatifModal: React.FC<LegalJustificatifModalProps> = ({
             </div>
 
             <blockquote className="text-[11px] sm:text-xs font-serif italic text-[#0F172A] leading-relaxed border-l-4 border-[#2563EB] pl-3 py-1 my-2 bg-white/70">
-              « Selon L'Article 2284 du Code civil, L'Instruction N°008-05-2015 de la BCEAO et l'Instruction N°001-01-2024 régissant les services de paiement et les Fintechs et Le Règlement N°04/18/CEMAC/UMAC/COBAC relatif aux services de paiement, <strong className="font-sans font-bold text-[#1E40AF]">"Toutes les monnaies numériques émises par une Fintech sont des droits patrimoniaux, car elles possèdent une valeur économique, sont évaluables en argent, transférables, saisissables par les créanciers et font partie du patrimoine de leur détenteur."</strong> En vertu de ces lois, la monnaie numérique émise par Certi Pay a la valeur d'un droit patrimonial. »
+              « Selon L'Article 2284 du Code civil, L'Instruction N°008-05-2015 de la BCEAO et l'Instruction N°001-01-2024 régissant les services de paiement et les Fintechs et Le Règlement N°04/18/CEMAC/UMAC/COBAC relatif aux services de paiement, <strong className="font-sans font-bold text-[#1E40AF]">"Toutes les monnaies numériques émises par une Fintech sont des droits patrimoniaux, car elles possèdent une valeur économique, sont évaluables en argent, transférables, saisissables par les créanciers et font partie du patrimoine de leur détenteur."</strong> En vertu de ces lois, la monnaie numérique émise par certi-pay a la valeur d'un droit patrimonial. »
             </blockquote>
 
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[9px] sm:text-[10px] font-mono">
