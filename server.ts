@@ -1,4 +1,5 @@
 import express from 'express';
+import { Pool } from 'pg';
 import { applySecurityMiddleware } from './src/server/securityMiddleware.js';
 import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import path from 'path';
@@ -151,6 +152,118 @@ async function createServerApp() {
 
   app.use(express.json({ limit: '25mb' }));
   app.use(express.urlencoded({ extended: true, limit: '15mb' }));
+
+  // Certi-Pay private-loop virtual cards. These are internal identifiers, not Visa/Mastercard PANs.
+  // A licensed issuer must provision real network BINs and perform payment authorization.
+  const virtualCardsPool = process.env.DATABASE_URL
+    ? new Pool({ connectionString: process.env.DATABASE_URL, max: 3, connectionTimeoutMillis: 8000, ssl: { rejectUnauthorized: true } })
+    : null;
+  const ensureVirtualCardsTable = async () => {
+    if (!virtualCardsPool) throw new Error('DATABASE_URL is required for persistent virtual cards');
+    await virtualCardsPool.query(`
+      CREATE TABLE IF NOT EXISTS public.certi_pay_virtual_cards (
+        id text PRIMARY KEY,
+        user_id text NOT NULL,
+        card_type text NOT NULL CHECK (card_type IN ('reloadable','gift','single_use')),
+        card_number_hash text NOT NULL UNIQUE,
+        last4 char(4) NOT NULL,
+        expiry_month integer NOT NULL,
+        expiry_year integer NOT NULL,
+        security_code_hash text NOT NULL,
+        pin_hash text NOT NULL,
+        currency_code text NOT NULL DEFAULT 'XAF',
+        gift_amount numeric(18,2),
+        status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','frozen','consumed','expired','cancelled')),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        expires_at timestamptz NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS certi_pay_virtual_cards_user_idx
+        ON public.certi_pay_virtual_cards(user_id, created_at DESC);
+    `);
+  };
+  const cardSecretHash = (value: string) =>
+    createHmac('sha256', SESSION_SIGNING_SECRET || process.env.DATABASE_URL || 'local-dev-card-secret').update(value).digest('hex');
+  const createPrivateLoopNumber = () => {
+    // Prefix 9 is used only as a private-loop namespace here; this does not claim a registered IIN.
+    const body = '9' + Array.from(randomBytes(14)).map(n => String(n % 10)).join('');
+    const digits = body.split('').map(Number);
+    let sum = 0;
+    for (let i = digits.length - 1, pos = 0; i >= 0; i--, pos++) {
+      let n = digits[i];
+      if (pos % 2 === 0) { n *= 2; if (n > 9) n -= 9; }
+      sum += n;
+    }
+    return body + String((10 - (sum % 10)) % 10);
+  };
+
+  app.get('/api/virtual-cards', async (req, res) => {
+    const userId = getSessionUserId(req);
+    if (!userId) return res.status(401).json({ error: 'Authentication required' });
+    try {
+      await ensureVirtualCardsTable();
+      const result = await virtualCardsPool!.query(
+        `SELECT id, card_type, last4, expiry_month, expiry_year, currency_code, gift_amount, status, created_at, expires_at
+         FROM public.certi_pay_virtual_cards WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
+        [userId]
+      );
+      return res.json({ cards: result.rows });
+    } catch (error) {
+      console.error('[Virtual Cards] List failed:', error);
+      return res.status(503).json({ error: 'Virtual cards require a configured persistent database' });
+    }
+  });
+
+  app.post('/api/virtual-cards/generate', async (req, res) => {
+    const userId = getSessionUserId(req);
+    if (!userId) return res.status(401).json({ error: 'Authentication required' });
+    const cardType = String(req.body?.cardType || '');
+    if (!['reloadable', 'gift', 'single_use'].includes(cardType)) {
+      return res.status(400).json({ error: 'Unsupported card type' });
+    }
+    const currencyCode = String(req.body?.currencyCode || 'XAF').toUpperCase();
+    if (!['XAF', 'XOF', 'EUR', 'USD', 'GBP'].includes(currencyCode)) {
+      return res.status(400).json({ error: 'Unsupported currency' });
+    }
+    const giftAmount = req.body?.giftAmount == null || req.body?.giftAmount === '' ? null : Number(req.body.giftAmount);
+    if (cardType === 'gift' && (!Number.isFinite(giftAmount) || giftAmount <= 0 || giftAmount > 100000000)) {
+      return res.status(400).json({ error: 'Gift cards require a positive fixed amount' });
+    }
+    if (cardType !== 'gift' && giftAmount !== null) {
+      return res.status(400).json({ error: 'Only gift cards can have a fixed amount' });
+    }
+    try {
+      await ensureVirtualCardsTable();
+      const now = new Date();
+      const expiresAt = new Date(now);
+      if (cardType === 'single_use') expiresAt.setHours(expiresAt.getHours() + 24);
+      else if (cardType === 'gift') expiresAt.setMonth(expiresAt.getMonth() + 3);
+      else expiresAt.setFullYear(expiresAt.getFullYear() + 2);
+      const expiryMonth = expiresAt.getMonth() + 1;
+      const expiryYear = expiresAt.getFullYear();
+      const pan = createPrivateLoopNumber();
+      const cvv = String(randomBytes(2).readUInt16BE(0) % 1000).padStart(3, '0');
+      const pin = String(randomBytes(4).readUInt32BE(0) % 10000).padStart(4, '0');
+      const id = 'cpc_' + randomBytes(12).toString('hex');
+      await virtualCardsPool!.query(
+        `INSERT INTO public.certi_pay_virtual_cards
+         (id, user_id, card_type, card_number_hash, last4, expiry_month, expiry_year, security_code_hash, pin_hash, currency_code, gift_amount, expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [id, userId, cardType, cardSecretHash(pan), pan.slice(-4), expiryMonth, expiryYear,
+         cardSecretHash(id + ':' + cvv), cardSecretHash(id + ':' + pin), currencyCode, giftAmount, expiresAt.toISOString()]
+      );
+      return res.status(201).json({
+        card: { id, cardType, cardNumber: pan, expiryMonth: String(expiryMonth).padStart(2, '0'),
+          expiryYear: String(expiryYear).slice(-2), cvv, pin, currencyCode, giftAmount,
+          status: 'active', expiresAt: expiresAt.toISOString(),
+          network: 'CERTI-PAY PRIVATE LOOP',
+          notice: 'Internal-only card identifier. Not a Visa/Mastercard PAN and not accepted on external card networks.' }
+      });
+    } catch (error) {
+      console.error('[Virtual Cards] Generation failed:', error);
+      return res.status(503).json({ error: 'Card generation unavailable. Configure DATABASE_URL and retry.' });
+    }
+  });
+
 
   // W3C Web Payments Protocol & Payment Method Manifest Endpoint
   app.get('/payment-manifest.json', (req, res) => {
