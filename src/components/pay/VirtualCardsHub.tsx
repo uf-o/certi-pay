@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CreditCard, ShieldCheck, Copy, RefreshCw, AlertTriangle, Sparkles } from 'lucide-react';
+import { CreditCard, ShieldCheck, Copy, RefreshCw, AlertTriangle, Sparkles, Lock, Unlock, Ban } from 'lucide-react';
 
 type CardType = 'reloadable' | 'gift' | 'single_use';
 type CardSummary = {
@@ -30,6 +30,7 @@ export const VirtualCardsHub: React.FC<{ language?: string }> = ({ language = 'f
   const [issued, setIssued] = useState<IssuedCard | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [updatingCardId, setUpdatingCardId] = useState<string | null>(null);
 
   const loadCards = useCallback(async () => {
     try {
@@ -43,6 +44,25 @@ export const VirtualCardsHub: React.FC<{ language?: string }> = ({ language = 'f
   }, [fr]);
 
   useEffect(() => { void loadCards(); }, [loadCards]);
+
+  const updateCardStatus = async (card: CardSummary, status: 'active' | 'frozen' | 'cancelled') => {
+    setUpdatingCardId(card.id);
+    setError('');
+    try {
+      const response = await fetch('/api/virtual-cards/' + encodeURIComponent(card.id) + '/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not update card');
+      await loadCards();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (fr ? 'Impossible de modifier la carte.' : 'Could not update card.'));
+    } finally {
+      setUpdatingCardId(null);
+    }
+  };
 
   const generate = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -128,7 +148,7 @@ export const VirtualCardsHub: React.FC<{ language?: string }> = ({ language = 'f
 
       <section className="border border-[#E2E8F0] bg-white p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] pb-3"><h3 className="text-sm font-black uppercase">{fr ? 'Mes cartes enregistrées' : 'My saved cards'}</h3><button type="button" onClick={() => void loadCards()} className="flex items-center gap-1.5 border border-[#CBD5E1] px-2.5 py-2 text-[10px] font-bold uppercase"><RefreshCw className="h-3 w-3" />{fr ? 'Actualiser' : 'Refresh'}</button></div>
-        {cards.length === 0 ? <p className="py-6 text-center text-xs text-[#64748B]">{fr ? 'Aucune carte créée pour le moment.' : 'No cards created yet.'}</p> : <div className="mt-2 divide-y divide-[#E2E8F0]">{cards.map(card => <div key={card.id} className="flex flex-col justify-between gap-2 py-3 sm:flex-row sm:items-center"><div><div className="text-xs font-black uppercase">{labelFor(card.card_type, fr)} ···· {card.last4}</div><div className="mt-1 text-[10px] text-[#64748B]">{card.currency_code}{card.gift_amount ? ' · ' + card.gift_amount : ''} · {fr ? 'Expire' : 'Expires'} {String(card.expiry_month).padStart(2, '0')}/{card.expiry_year}</div></div><span className={'w-fit border px-2 py-1 text-[9px] font-black uppercase ' + (card.status === 'active' ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#64748B]')}>{card.status}</span></div>)}</div>}
+        {cards.length === 0 ? <p className="py-6 text-center text-xs text-[#64748B]">{fr ? 'Aucune carte créée pour le moment.' : 'No cards created yet.'}</p> : <div className="mt-2 divide-y divide-[#E2E8F0]">{cards.map(card => <div key={card.id} className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center"><div className="min-w-0"><div className="text-xs font-black uppercase">{labelFor(card.card_type, fr)} ···· {card.last4}</div><div className="mt-1 text-[10px] text-[#64748B]">{card.currency_code}{card.gift_amount ? ' · ' + card.gift_amount : ''} · {fr ? 'Expire' : 'Expires'} {String(card.expiry_month).padStart(2, '0')}/{card.expiry_year}</div><div className="mt-2 flex flex-wrap items-center gap-2"><span className={'w-fit border px-2 py-1 text-[9px] font-black uppercase ' + (card.status === 'active' ? 'border-blue-200 bg-blue-50 text-blue-700' : card.status === 'frozen' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-[#CBD5E1] bg-[#F8FAFC] text-[#64748B]')}>{card.status}</span>{card.status !== 'cancelled' && card.status !== 'consumed' && card.status !== 'expired' && <><button type="button" disabled={updatingCardId === card.id} onClick={() => void updateCardStatus(card, card.status === 'active' ? 'frozen' : 'active')} className="flex items-center gap-1 border border-[#CBD5E1] px-2 py-1.5 text-[9px] font-bold uppercase disabled:opacity-50">{card.status === 'active' ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}{card.status === 'active' ? (fr ? 'Geler' : 'Freeze') : (fr ? 'Réactiver' : 'Reactivate')}</button><button type="button" disabled={updatingCardId === card.id} onClick={() => { if (window.confirm(fr ? 'Annuler définitivement cette carte ?' : 'Permanently cancel this card?')) void updateCardStatus(card, 'cancelled'); }} className="flex items-center gap-1 border border-red-200 px-2 py-1.5 text-[9px] font-bold uppercase text-red-700 disabled:opacity-50"><Ban className="h-3 w-3" />{fr ? 'Annuler' : 'Cancel'}</button></>}</div></div></div>)}</div>}
       </section>
     </div>
   );
