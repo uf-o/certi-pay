@@ -96,12 +96,12 @@ export const VirtualCardsHub: React.FC<{ language?: string }> = ({ language = 'f
                 <option value="XAF">XAF — Franc CFA BEAC</option><option value="XOF">XOF — Franc CFA BCEAO</option><option value="EUR">EUR — Euro</option><option value="USD">USD — US Dollar</option><option value="GBP">GBP — Pound sterling</option>
               </select>
             </label>
-            {#if giftAmount}
+            {cardType === 'gift' && (
             <label className="block text-[10px] font-black uppercase tracking-wider text-[#475569]">
               {fr ? 'Montant de la carte cadeau' : 'Gift card amount'}
               <input type="number" min="1" max="100000000" step="1" value={giftAmount} onChange={e => setGiftAmount(e.target.value)} disabled={cardType !== 'gift'} className="mt-1.5 w-full border border-[#CBD5E1] bg-white px-3 py-3 text-xs text-[#0F172A] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8] outline-none focus:border-[#2563EB]" />
             </label>
-            {/if}
+            )}
           </div>
           <button type="submit" disabled={busy} className="flex w-full items-center justify-center gap-2 border border-[#2563EB] bg-[#2563EB] px-4 py-3 text-xs font-black uppercase tracking-wider text-white hover:bg-[#1D4ED8] disabled:cursor-wait disabled:opacity-60">
             {busy ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}{busy ? (fr ? 'Génération…' : 'Generating…') : (fr ? 'Générer ma carte' : 'Generate my card')}
