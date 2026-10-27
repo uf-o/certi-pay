@@ -10,6 +10,7 @@ import { MerchantTrackingPortal } from './MerchantTrackingPortal.js';
 import { PhilanthropicAidHub } from './PhilanthropicAidHub.js';
 import { InterledgerRafikiBridge } from './InterledgerRafikiBridge.js';
 import { RefillWalletCard } from './RefillWalletCard.js';
+import { VirtualCardsHub } from './VirtualCardsHub.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import { sanitizeEmailForDisplay } from '../../utils/sanitizeEmail.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
@@ -269,6 +270,8 @@ export const CertifiedPayHub: React.FC = () => {
               <RefillWalletCard />
             </div>
           )}
+
+          {payTab === 'cards' && <VirtualCardsHub language={language} />}
 
           {payTab === 'swap' && (
             <div className="py-2">
