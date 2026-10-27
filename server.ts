@@ -1,7 +1,7 @@
 import express from 'express';
 import { Pool } from 'pg';
 import { applySecurityMiddleware } from './src/server/securityMiddleware.js';
-import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
@@ -185,7 +185,7 @@ async function createServerApp() {
     createHmac('sha256', SESSION_SIGNING_SECRET || process.env.DATABASE_URL || 'local-dev-card-secret').update(value).digest('hex');
   const createPrivateLoopNumber = () => {
     // Prefix 9 is used only as a private-loop namespace here; this does not claim a registered IIN.
-    const body = '9' + Array.from(randomBytes(14)).map(n => String(n % 10)).join('');
+    const body = '9' + Array.from({ length: 14 }, () => String(randomInt(0, 10))).join('');
     const digits = body.split('').map(Number);
     let sum = 0;
     for (let i = digits.length - 1, pos = 0; i >= 0; i--, pos++) {
@@ -241,8 +241,8 @@ async function createServerApp() {
       const expiryMonth = expiresAt.getMonth() + 1;
       const expiryYear = expiresAt.getFullYear();
       const pan = createPrivateLoopNumber();
-      const cvv = String(randomBytes(2).readUInt16BE(0) % 1000).padStart(3, '0');
-      const pin = String(randomBytes(4).readUInt32BE(0) % 10000).padStart(4, '0');
+      const cvv = String(randomInt(0, 1000)).padStart(3, '0');
+      const pin = String(randomInt(0, 10000)).padStart(4, '0');
       const id = 'cpc_' + randomBytes(12).toString('hex');
       await virtualCardsPool!.query(
         `INSERT INTO public.certi_pay_virtual_cards
@@ -261,6 +261,44 @@ async function createServerApp() {
     } catch (error) {
       console.error('[Virtual Cards] Generation failed:', error);
       return res.status(503).json({ error: 'Card generation unavailable. Configure DATABASE_URL and retry.' });
+    }
+  });
+
+
+  // Card lifecycle controls for the authenticated owner. Cancelled cards cannot be reactivated.
+  app.post('/api/virtual-cards/:id/status', async (req, res) => {
+    const userId = getSessionUserId(req);
+    if (!userId) return res.status(401).json({ error: 'Authentication required' });
+    const requestedStatus = String(req.body?.status || '');
+    if (!['active', 'frozen', 'cancelled'].includes(requestedStatus)) {
+      return res.status(400).json({ error: 'Unsupported card status' });
+    }
+    try {
+      await ensureVirtualCardsTable();
+      const current = await virtualCardsPool!.query(
+        'SELECT id, status, expires_at FROM public.certi_pay_virtual_cards WHERE id = $1 AND user_id = $2 LIMIT 1',
+        [req.params.id, userId]
+      );
+      if (!current.rowCount) return res.status(404).json({ error: 'Card not found' });
+      const card = current.rows[0];
+      if (['cancelled', 'consumed', 'expired'].includes(card.status)) {
+        return res.status(409).json({ error: 'This card is permanently inactive' });
+      }
+      if (new Date(card.expires_at).getTime() <= Date.now()) {
+        await virtualCardsPool!.query(
+          "UPDATE public.certi_pay_virtual_cards SET status = 'expired' WHERE id = $1 AND user_id = $2",
+          [req.params.id, userId]
+        );
+        return res.status(409).json({ error: 'This card has expired' });
+      }
+      await virtualCardsPool!.query(
+        'UPDATE public.certi_pay_virtual_cards SET status = $1 WHERE id = $2 AND user_id = $3',
+        [requestedStatus, req.params.id, userId]
+      );
+      return res.json({ id: req.params.id, status: requestedStatus });
+    } catch (error) {
+      console.error('[Virtual Cards] Status update failed:', error);
+      return res.status(503).json({ error: 'Could not update card status' });
     }
   });
 
