@@ -195,6 +195,17 @@ export const CertifiedPayHub: React.FC = () => {
                 </button>
               </div>
 
+              <div className="flex items-center w-full lg:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setPayTab('cards')}
+                  className="w-full lg:w-auto px-4 py-3 bg-white hover:bg-[#EFF6FF] text-[#2563EB] font-mono font-black text-xs uppercase tracking-wider border border-[#2563EB]/50 flex items-center justify-center gap-2"
+                >
+                  <CreditCard className="w-4 h-4" />
+                  <span>{isFr ? "Cartes virtuelles" : "Virtual cards"}</span>
+                </button>
+              </div>
+
               {/* Guaranteed Fee Badge */}
               <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 w-full lg:w-auto">
                 <OfficialCertificationBadge size="md" />
