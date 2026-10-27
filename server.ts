@@ -183,11 +183,19 @@ async function createServerApp() {
   };
   const cardSecretHash = (value: string) =>
     createHmac('sha256', SESSION_SIGNING_SECRET || process.env.DATABASE_URL || 'local-dev-card-secret').update(value).digest('hex');
-  const createPrivateLoopNumber = () => {
-    // Prefix 9 is used only as a private-loop namespace here; this does not claim a registered IIN.
-    const body = '9' + Array.from({ length: 14 }, () => String(randomInt(0, 10))).join('');
+  const createPrivateLoopNumber = (cardType: 'reloadable' | 'gift' | 'single_use') => {
+    // Internal product prefixes only: 91=rechargeable, 92=gift, 93=single-use.
+    // These are NOT registered ISO IIN/BINs and must never be presented as external-network cards.
+    const productPrefix: Record<typeof cardType, string> = {
+      reloadable: '91',
+      gift: '92',
+      single_use: '93'
+    };
+    // 2-digit private product prefix + 13 cryptographically random account digits = 15 PAN body digits.
+    const body = productPrefix[cardType] + Array.from({ length: 13 }, () => String(randomInt(0, 10))).join('');
     const digits = body.split('').map(Number);
     let sum = 0;
+    // For a 15-digit body, double the rightmost body digit before deriving the final check digit.
     for (let i = digits.length - 1, pos = 0; i >= 0; i--, pos++) {
       let n = digits[i];
       if (pos % 2 === 0) { n *= 2; if (n > 9) n -= 9; }
@@ -240,7 +248,7 @@ async function createServerApp() {
       else expiresAt.setFullYear(expiresAt.getFullYear() + 2);
       const expiryMonth = expiresAt.getMonth() + 1;
       const expiryYear = expiresAt.getFullYear();
-      const pan = createPrivateLoopNumber();
+      const pan = createPrivateLoopNumber(cardType as 'reloadable' | 'gift' | 'single_use');
       const cvv = String(randomInt(0, 1000)).padStart(3, '0');
       const pin = String(randomInt(0, 10000)).padStart(4, '0');
       const id = 'cpc_' + randomBytes(12).toString('hex');
