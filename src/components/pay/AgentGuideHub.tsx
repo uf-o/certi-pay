@@ -1,9 +1,9 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext.js';
 import {
-  BookOpen, Wallet, ArrowLeftRight, ArrowDownToLine, ArrowUpFromLine,
+  BookOpen, Wallet, ArrowDownToLine, ArrowUpFromLine,
   Send, QrCode, Link2, RefreshCw, Receipt, Users, Gift, ShieldCheck,
-  AlertTriangle, CheckCircle2, MapPin, Banknote, IdCard
+  AlertTriangle, MapPin, Banknote, IdCard
 } from 'lucide-react';
 
 const Section: React.FC<{icon:React.ElementType;title:string;children:React.ReactNode}> = ({icon:Icon,title,children}) => (
