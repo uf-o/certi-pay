@@ -119,7 +119,7 @@ export const AgentGuideHub: React.FC = () => {
         </Section>
         <Section icon={Banknote} title={fr?'2. Rémunération annoncée':'2. Stated remuneration'}>
           <p className="text-lg font-black text-[#0F172A]">300 000 FCFA / {fr?'mois':'month'}</p>
-          <p>{fr?'Salaire mensuel crédité In-App, selon les modalités du programme agent.':'Monthly salary credited in-app, subject to the agent programme terms.'}</p>
+          <p>{fr?'Salaire mensuel de 300 000 FCFA crédité In-App. Après connexion, l’agent utilise le bouton « Recevoir 300 000 FCFA » affiché en haut du tableau de bord. Un nouveau crédit ne peut être réclamé que 30 jours après le précédent.':'Monthly salary credited in-app, subject to the agent programme terms.'}</p>
         </Section>
         <Section icon={Wallet} title={fr?'3. Caution de fonctionnement':'3. Operating deposit'}>
           <p className="text-lg font-black text-[#0F172A]">50 000 FCFA</p>
