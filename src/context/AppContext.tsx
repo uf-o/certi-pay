@@ -48,6 +48,22 @@ import {
 } from '../utils/referralEngine.js';
 import { ensureProjectTeamFromBrief } from '../services/projectTeamsService.js';
 
+async function readAgentSalaryApiResponse(response: Response): Promise<any> {
+  const raw = await response.text();
+  if (!raw.trim()) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    const isHtml = /^\\s*</.test(raw);
+    if (isHtml) {
+      throw new Error(
+        `Le serveur a renvoyé une page HTML au lieu du JSON attendu (HTTP ${response.status}). Vérifiez la route API et la configuration DATABASE_URL côté serveur.`
+      );
+    }
+    throw new Error(`Réponse API invalide (HTTP ${response.status}).`);
+  }
+}
+
 interface Toast {
   id: string;
   type: 'success' | 'error' | 'info';
@@ -2061,7 +2077,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
     try {
       const response = await authFetch('/api/pay/agent-salary/status');
-      const data = await response.json();
+      const data = await readAgentSalaryApiResponse(response);
       if (response.ok && data.success) {
         setAgentSalaryStatusError(null);
         setAgentSalaryStatus({
@@ -2096,7 +2112,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({})
       });
-      const data = await response.json();
+      const data = await readAgentSalaryApiResponse(response);
       if (data.nextEligibleAt || data.lastClaimedAt) {
         setAgentSalaryStatus({
           eligible: Boolean(data.eligible),
