@@ -1499,6 +1499,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setCurrentUser(null);
     setBalances([]);
     setTransactions([]);
+    setAgentSalaryStatus(null);
     setUserDossiers([]);
     setSelectedUserDossier(null);
 
