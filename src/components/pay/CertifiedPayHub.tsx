@@ -1,16 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext.js';
 import { SwapCard } from './SwapCard.js';
+import { PayoutEscrowHub } from './PayoutEscrowHub.js';
 import { PaymentLinkCard } from './PaymentLinkCard.js';
 import { TransferCard } from './TransferCard.js';
-import { ExpensePaymentCard } from './ExpensePaymentCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
 import { ReferralRewardsHub } from './ReferralRewardsHub.js';
-import { MerchantTrackingPortal } from './MerchantTrackingPortal.js';
-import { PhilanthropicAidHub } from './PhilanthropicAidHub.js';
-import { InterledgerRafikiBridge } from './InterledgerRafikiBridge.js';
 import { RefillWalletCard } from './RefillWalletCard.js';
-import { VirtualCardsHub } from './VirtualCardsHub.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import { sanitizeEmailForDisplay } from '../../utils/sanitizeEmail.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
@@ -23,7 +19,6 @@ import {
   History,
   User,
   ShieldCheck,
-  CreditCard,
   Smartphone,
   Copy,
   CheckCircle2,
@@ -68,8 +63,8 @@ export const CertifiedPayHub: React.FC = () => {
 
   // Fallback to 'swap' if payTab was previously saved as one of the retired tabs
   useEffect(() => {
-    if (['swan', 'offramp', 'guarantee', 'swan_guide'].includes(payTab as string)) {
-      setPayTab('swap');
+    if (['swan', 'offramp', 'guarantee', 'swan_guide', 'budget', 'merchants', 'aid', 'ilp', 'cards'].includes(payTab as string)) {
+      setPayTab(['budget', 'merchants', 'aid', 'ilp', 'cards'].includes(payTab as string) ? 'payout' : 'swap');
     }
   }, [payTab, setPayTab]);
 
@@ -195,17 +190,6 @@ export const CertifiedPayHub: React.FC = () => {
                 </button>
               </div>
 
-              <div className="flex items-center w-full lg:w-auto">
-                <button
-                  type="button"
-                  onClick={() => setPayTab('cards')}
-                  className="w-full lg:w-auto px-4 py-3 bg-white hover:bg-[#EFF6FF] text-[#2563EB] font-mono font-black text-xs uppercase tracking-wider border border-[#2563EB]/50 flex items-center justify-center gap-2"
-                >
-                  <CreditCard className="w-4 h-4" />
-                  <span>{isFr ? "Cartes virtuelles" : "Virtual cards"}</span>
-                </button>
-              </div>
-
               {/* Guaranteed Fee Badge */}
               <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 w-full lg:w-auto">
                 <OfficialCertificationBadge size="md" />
@@ -245,33 +229,6 @@ export const CertifiedPayHub: React.FC = () => {
               </div>
             </div>
           )}
-
-          {/* Cashless Electronic Money Division Quick Banner */}
-          <div className="mt-4 p-3 sm:p-3.5 bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#0F172A] text-white border border-[#334155] flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-start sm:items-center space-x-3 min-w-0">
-              <div className="w-8 h-8 bg-[#2563EB]/25 border border-[#2563EB] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
-                <Banknote className="w-4 h-4 text-[#38BDF8]" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center space-x-2 text-[10px] text-[#38BDF8] font-mono font-bold uppercase tracking-wider">
-                  <OfficialCertificationBadge size="xs" />
-                  <span className="truncate">{isFr ? "INFRASTRUCTURE MONÉTIQUE SANS ESPÈCES" : "CASHLESS ELECTRONIC MONEY DIVISION"}</span>
-                </div>
-                <div className="text-xs font-bold text-slate-100 leading-snug">
-                  {isFr
-                    ? "Plateforme monétique & philanthropique officielle Certi-Pay : effectuez vos virements P2P, conversions instantanées, intégrations marchandes W3C et recevez des dons solidaires sans frais."
-                    : "Official Certi-Pay monetic & philanthropic platform: fee-free P2P transfers, instant forex conversions, W3C merchant checkouts & solidary donation grants."}
-                </div>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setPayTab('ilp')}
-              className="px-3.5 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-mono font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shrink-0 border border-[#38BDF8]/40 shadow-xs transition-all w-full md:w-auto"
-            >
-              <span>{isFr ? "Pont Interledger / Rafiki (OTC) →" : "Interledger / Rafiki Bridge (OTC) →"}</span>
-            </button>
-          </div>
         </div>
 
         {/* Tab Views with Error Boundary */}
@@ -282,7 +239,7 @@ export const CertifiedPayHub: React.FC = () => {
             </div>
           )}
 
-          {payTab === 'cards' && <VirtualCardsHub language={language} />}
+          {payTab === 'payout' && <PayoutEscrowHub language={language} currentUserId={currentUser?.id || ''} />}
 
           {payTab === 'swap' && (
             <div className="py-2">
@@ -294,10 +251,6 @@ export const CertifiedPayHub: React.FC = () => {
             <div className="py-2">
               <PaymentLinkCard />
             </div>
-          )}
-
-          {payTab === 'budget' && (
-            <ExpensePaymentCard />
           )}
 
           {payTab === 'network' && (
@@ -585,23 +538,6 @@ export const CertifiedPayHub: React.FC = () => {
             </div>
           )}
 
-          {payTab === 'merchants' && (
-            <div className="py-2">
-              <MerchantTrackingPortal />
-            </div>
-          )}
-
-          {payTab === 'aid' && (
-            <div className="py-2">
-              <PhilanthropicAidHub />
-            </div>
-          )}
-
-          {payTab === 'ilp' && (
-            <div className="py-2">
-              <InterledgerRafikiBridge />
-            </div>
-          )}
         </ErrorBoundary>
       </div>
     </ErrorBoundary>

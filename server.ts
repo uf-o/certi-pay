@@ -36,6 +36,7 @@ import { getAudioDesignGrammar, AUDIO_DESIGN_GRAMMAR_VERSION } from './src/data/
 import { CraftSectorOpportunityEngine } from './src/data/craftSectorOpportunityEngine.js';
 import { SectorIntelligenceWatchEngine } from './src/server/sectorWatchEngine.js';
 import { NeonFinancialStore } from './src/server/neonFinancialStore.js';
+import { NeonEscrowStore } from './src/server/neonEscrowStore.js';
 import {
   OpenPaymentsPayoutService,
   RafikiWebhookHandler,
@@ -1769,7 +1770,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     ];
     // Public exceptions are read-only link previews and public rate/metadata endpoints.
     if (req.method === 'GET' && (/^\/api\/pay\/payment-link\/[^/]+$/.test(req.path) || /^\/api\/pay\/payment-link\/[^/]+\/preview\.svg$/.test(req.path))) return next();
-    if (!privatePaths.has(req.path) && !privatePathPatterns.some(pattern => pattern.test(req.path))) return next();
+    if (!req.path.startsWith('/api/pay/escrow') && !privatePaths.has(req.path) && !privatePathPatterns.some(pattern => pattern.test(req.path))) return next();
     const userId = getSessionUserId(req);
     if (!userId) return res.status(401).json({ success: false, error: 'Session expirée ou invalide. Veuillez vous reconnecter.' });
     const claimedHeader = req.headers['x-certified-user-id'];
@@ -1787,8 +1788,71 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   // CERTIFIED-PAY API ROUTES (SESSION-ISOLATED)
   // ==========================================
 
+
+  // ==========================================
+  // MOBILE MONEY P2P ESCROW — NEON AUTHORITATIVE LEDGER
+  // ==========================================
+  const escrowActor = (req: express.Request) => getAuthUserId(req);
+  const escrowExpiryTimer = setInterval(() => { void NeonEscrowStore.expireOrders().catch(error => console.error('[Escrow] expiry worker failed:', error)); }, 30_000);
+  escrowExpiryTimer.unref?.();
+  app.get('/api/pay/escrow/orders', async (req, res) => {
+    try { const userId = escrowActor(req); if (!userId) return res.status(401).json({ error: 'Connexion requise.' }); const orders=await NeonEscrowStore.listOrders(userId); await masterDb.refreshFinancialBalancesFromNeon(); return res.json({ orders }); }
+    catch (error: any) { console.error('[Escrow] list failed:', error); return res.status(503).json({ error: error.message || 'Séquestre indisponible.' }); }
+  });
+  app.post('/api/pay/escrow/orders', async (req, res) => {
+    try {
+      const userId = escrowActor(req); if (!userId) return res.status(401).json({ error: 'Connexion requise.' });
+      if (isInfiniteUser(userId)) return res.status(400).json({ error: 'Les comptes à solde illimité ne peuvent pas créer un ordre de séquestre.' });
+      const currency = String(req.body?.currency || '').toUpperCase();
+      const amount = Number(req.body?.amount);
+      const mobileAmountXaf = Math.floor(Number(req.body?.mobile_amount_xaf));
+      const provider = String(req.body?.provider || '').toUpperCase();
+      const phone = String(req.body?.mobile_money_phone || '').trim();
+      const accountName = String(req.body?.mobile_money_name || '').trim().slice(0, 100);
+      const duration = Math.min(120, Math.max(10, Math.floor(Number(req.body?.duration_minutes) || 30)));
+      const curr = masterDb.getCurrencies().find((item: any) => item.code === currency);
+      if (!curr || !Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(mobileAmountXaf) || mobileAmountXaf <= 0 || !['MTN_MOMO','ORANGE_MONEY'].includes(provider) || !/^\+?[0-9 ]{8,18}$/.test(phone) || !accountName) return res.status(400).json({ error: 'Vérifiez la devise, les montants et les coordonnées Mobile Money.' });
+      const amountMinor = Math.round(amount * Math.pow(10, curr.decimals));
+      if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) return res.status(400).json({ error: 'Montant Certi Pay invalide.' });
+      const user = masterDb.getUser(userId); if (!user) return res.status(401).json({ error: 'Compte introuvable.' });
+      const order = await NeonEscrowStore.createOrder({ sellerId:userId, sellerName:user.display_name, sellerCode:user.code, currency, amountMinor, amount, mobileAmountXaf, provider, phone, accountName, durationMinutes:duration });
+      await masterDb.refreshFinancialBalancesFromNeon();
+      return res.status(201).json({ success:true, order });
+    } catch (error: any) { console.error('[Escrow] create failed:', error); return res.status(400).json({ error: error.message || 'Création de l’ordre impossible.' }); }
+  });
+  app.get('/api/pay/escrow/orders/:id', async (req, res) => {
+    try { const userId=escrowActor(req); if(!userId) return res.status(401).json({error:'Connexion requise.'}); const order=await NeonEscrowStore.getOrder(req.params.id,userId); return order?res.json({order}):res.status(404).json({error:'Ordre introuvable.'}); }
+    catch(error:any){ return res.status(400).json({error:error.message||'Lecture impossible.'}); }
+  });
+  app.post('/api/pay/escrow/orders/:id/join', async (req,res) => {
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const user=masterDb.getUser(userId); if(!user)return res.status(401).json({error:'Compte introuvable.'}); const order=await NeonEscrowStore.joinOrder(req.params.id,userId,user.display_name,user.code); return res.json({success:true,order}); }
+    catch(error:any){return res.status(400).json({error:error.message||'Impossible de rejoindre cet ordre.'});}
+  });
+  app.post('/api/pay/escrow/orders/:id/proofs', async (req,res) => {
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const {file_name,mime_type,data_base64,transaction_reference,note}=req.body||{}; if(typeof data_base64!=='string'||data_base64.length>7_000_000)return res.status(413).json({error:'Preuve trop volumineuse (maximum 5 Mo).'}); const proof=await NeonEscrowStore.addProof({orderId:req.params.id,userId,fileName:String(file_name||'preuve').slice(0,180),mimeType:String(mime_type||'application/octet-stream'),dataBase64:data_base64,transactionReference:String(transaction_reference||'').slice(0,120),note:String(note||'').slice(0,500)}); return res.status(201).json({success:true,proof});}
+    catch(error:any){return res.status(400).json({error:error.message||'Enregistrement de la preuve impossible.'});}
+  });
+  app.post('/api/pay/escrow/orders/:id/confirm', async (req,res) => {
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const result=await NeonEscrowStore.confirmSide(req.params.id,userId); await masterDb.refreshFinancialBalancesFromNeon(); return res.json({success:true,...result});}
+    catch(error:any){return res.status(400).json({error:error.message||'Confirmation impossible.'});}
+  });
+  app.post('/api/pay/escrow/orders/:id/dispute', async (req,res) => {
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); return res.json({success:true,order:await NeonEscrowStore.dispute(req.params.id,userId,String(req.body?.reason||'Litige signalé').slice(0,500))});}
+    catch(error:any){return res.status(400).json({error:error.message||'Ouverture du litige impossible.'});}
+  });
+  app.post('/api/pay/escrow/orders/:id/cancel', async (req,res) => {
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const order=await NeonEscrowStore.cancelOpenOrder(req.params.id,userId); await masterDb.refreshFinancialBalancesFromNeon(); return res.json({success:true,order});}
+    catch(error:any){return res.status(400).json({error:error.message||'Annulation impossible.'});}
+  });
+  app.post('/api/pay/escrow/orders/:id/resolve', async (req,res) => {
+    try { const userId=escrowActor(req); if(!userId || !isInfiniteUser(userId))return res.status(403).json({error:'Réservé à la supervision.'}); const decision=req.body?.decision; if(!['release','refund'].includes(decision))return res.status(400).json({error:'Décision invalide.'}); const result=await NeonEscrowStore.resolveDispute(req.params.id,userId,decision); await masterDb.refreshFinancialBalancesFromNeon(); return res.json({success:true,...result});}
+    catch(error:any){return res.status(400).json({error:error.message||'Résolution impossible.'});}
+  });
+
+
   // Active Authenticated User Profile & Balances (Per-Client Session)
-  app.get('/api/pay/me', (req, res) => {
+  app.get('/api/pay/me', async (req, res) => {
+    try { await masterDb.refreshFinancialBalancesFromNeon(); } catch (error) { console.warn('[FinancialSync] Balance refresh skipped:', error); }
     const sessionUserId = getAuthUserId(req);
     if (!sessionUserId) {
       return res.json({
@@ -2488,9 +2552,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   // GENERATE COMPLETE 1000-ROW OPPORTUNITY CHAIN (Guarantees all 91 creative skills get >=10 brand new modular tasks)
-  app.post('/api/market/generate-opportunity-chain', (req, res) => {
+  app.post('/api/market/generate-opportunity-chain', async (req, res) => {
     try {
-      const result = masterDb.generateOpportunityChain();
+      const result = await masterDb.generateOpportunityChain();
       res.json({
         success: true,
         message: 'Opportunity Chain generated with 1000 coherent rows per table, >=10 modular tasks per creative craft, and 100% referential integrity. Persisted in Cloud Firestore and local storage.',
@@ -2533,9 +2597,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   // DOWNLOAD CATALOG_VALIDATION_REPORT.xlsx DIRECTLY
-  app.get('/api/market/export-chain-excel', (req, res) => {
+  app.get('/api/market/export-chain-excel', async (req, res) => {
     try {
-      const result = masterDb.generateOpportunityChain();
+      const result = await masterDb.generateOpportunityChain();
       const excelBuffer = Buffer.from(result.excelBase64, 'base64');
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

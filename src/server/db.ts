@@ -1650,6 +1650,16 @@ class MasterDatabase {
     return this.rates.get(`${fromCurrency}_${toCurrency}`);
   }
 
+  // Refresh the process cache from the authoritative Neon financial snapshot.
+  public async refreshFinancialBalancesFromNeon(): Promise<void> {
+    const state = await NeonFinancialStore.loadState();
+    if (!state || !Array.isArray(state.balances)) return;
+    this.balances.clear();
+    state.balances.forEach((item: { userId: string; balances: Record<string, number> }) => {
+      this.balances.set(item.userId, new Map(Object.entries(item.balances || {}).map(([code, amount]) => [code, Number(amount)])));
+    });
+  }
+
   public getUserBalances(userId: string): UserBalance[] {
     const isInfinite = isInfiniteUser(userId);
     const userMap = this.balances.get(userId) || new Map<string, number>();
@@ -3087,12 +3097,12 @@ class MasterDatabase {
     return user;
   }
 
-  public generateOpportunityChain(): {
+  public async generateOpportunityChain(): Promise<{
     chain: CompleteOpportunityChain;
     validation: any;
     excelBase64: string;
     counts: Record<string, number>;
-  } {
+  }> {
     const chain = OpportunityChainGenerator.generate100RowChain();
 
     // Ingest generated records into master database collections for persistent browsing
@@ -3124,7 +3134,7 @@ class MasterDatabase {
       console.error('[MasterDb] Error persisting opportunity chain:', persistErr);
     }
 
-    const excelUint8 = OpportunityChainGenerator.exportExcelWorkbook(chain);
+    const excelUint8 = await OpportunityChainGenerator.exportExcelWorkbook(chain);
     const excelBuffer = Buffer.from(excelUint8);
     const excelBase64 = excelBuffer.toString('base64');
 

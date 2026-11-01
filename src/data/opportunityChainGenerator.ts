@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs-hardened';
 import { SECTORS_DATA } from './sectorsData.js';
 import { COUNTRIES_DATA } from './countriesData.js';
 import { CREATIVE_SKILLS_DATA, SKILL_CATEGORIES_DATA } from './creativeSkillsData.js';
@@ -425,8 +425,15 @@ export class OpportunityChainGenerator {
    * Generates a multi-sheet Excel Workbook binary (ArrayBuffer / Blob)
    * containing all structured entity sheets and the validation report.
    */
-  public static exportExcelWorkbook(chain: CompleteOpportunityChain): Uint8Array {
-    const wb = XLSX.utils.book_new();
+  public static async exportExcelWorkbook(chain: CompleteOpportunityChain): Promise<Uint8Array> {
+    const wb = new ExcelJS.Workbook();
+    const addJsonWorksheet = (name: string, rows: Record<string, any>[]) => {
+      const worksheet = wb.addWorksheet(name);
+      const headers = Object.keys(rows[0] ?? {});
+      worksheet.columns = headers.map(key => ({ header: key, key }));
+      if (rows.length) worksheet.addRows(rows);
+      return worksheet;
+    };
 
     // 1. SECTORS Sheet
     const sectorsData = chain.sectors.map(s => ({
@@ -438,8 +445,7 @@ export class OpportunityChainGenerator {
       description: s.description,
       status: s.status
     }));
-    const wsSectors = XLSX.utils.json_to_sheet(sectorsData);
-    XLSX.utils.book_append_sheet(wb, wsSectors, 'SECTORS');
+    addJsonWorksheet('SECTORS', sectorsData);
 
     // 2. COUNTRIES Sheet
     const countriesData = chain.countries.map(c => ({
@@ -452,8 +458,7 @@ export class OpportunityChainGenerator {
       currency_symbol: c.currency_symbol,
       status: c.status
     }));
-    const wsCountries = XLSX.utils.json_to_sheet(countriesData);
-    XLSX.utils.book_append_sheet(wb, wsCountries, 'COUNTRIES');
+    addJsonWorksheet('COUNTRIES', countriesData);
 
     // 3. CREATIVE_SKILLS Sheet
     const skillsData = chain.skills.map(sk => ({
@@ -466,8 +471,7 @@ export class OpportunityChainGenerator {
       output_types: sk.output_types.join(', '),
       status: sk.status
     }));
-    const wsSkills = XLSX.utils.json_to_sheet(skillsData);
-    XLSX.utils.book_append_sheet(wb, wsSkills, 'CREATIVE_SKILLS');
+    addJsonWorksheet('CREATIVE_SKILLS', skillsData);
 
     // 4. COMPANIES Sheet
     const companiesData = chain.companies.map(c => ({
@@ -483,8 +487,7 @@ export class OpportunityChainGenerator {
       mission_id: c.mission_id,
       description: c.description
     }));
-    const wsCompanies = XLSX.utils.json_to_sheet(companiesData);
-    XLSX.utils.book_append_sheet(wb, wsCompanies, 'COMPANIES');
+    addJsonWorksheet('COMPANIES', companiesData);
 
     // 5. PROBLEMS Sheet
     const problemsData = chain.problems.map(p => ({
@@ -496,8 +499,7 @@ export class OpportunityChainGenerator {
       root_cause: p.root_cause,
       description: p.description
     }));
-    const wsProblems = XLSX.utils.json_to_sheet(problemsData);
-    XLSX.utils.book_append_sheet(wb, wsProblems, 'PROBLEMS');
+    addJsonWorksheet('PROBLEMS', problemsData);
 
     // 6. MISSIONS Sheet
     const missionsData = chain.missions.map(m => ({
@@ -508,8 +510,7 @@ export class OpportunityChainGenerator {
       expected_impact: m.expected_impact,
       description: m.description
     }));
-    const wsMissions = XLSX.utils.json_to_sheet(missionsData);
-    XLSX.utils.book_append_sheet(wb, wsMissions, 'MISSIONS');
+    addJsonWorksheet('MISSIONS', missionsData);
 
     // 7. CREATIVE_TASKS Sheet
     const tasksData = chain.tasks.map(t => ({
@@ -521,8 +522,7 @@ export class OpportunityChainGenerator {
       complexity: t.complexity,
       estimated_scope: t.estimated_scope
     }));
-    const wsTasks = XLSX.utils.json_to_sheet(tasksData);
-    XLSX.utils.book_append_sheet(wb, wsTasks, 'CREATIVE_TASKS');
+    addJsonWorksheet('CREATIVE_TASKS', tasksData);
 
     // 8. SERVICES Sheet
     const servicesData = chain.services.map(s => ({
@@ -535,8 +535,7 @@ export class OpportunityChainGenerator {
       target_sector: s.target_sector,
       hourly_rate_ctr: s.hourly_rate_ctr
     }));
-    const wsServices = XLSX.utils.json_to_sheet(servicesData);
-    XLSX.utils.book_append_sheet(wb, wsServices, 'SERVICES');
+    addJsonWorksheet('SERVICES', servicesData);
 
     // 9. OPPORTUNITIES Sheet
     const oppsData = chain.opportunities.map(o => ({
@@ -556,8 +555,7 @@ export class OpportunityChainGenerator {
       how_it_solves_problem: o.how_it_solves_problem,
       how_it_supports_mission: o.how_it_supports_mission
     }));
-    const wsOpps = XLSX.utils.json_to_sheet(oppsData);
-    XLSX.utils.book_append_sheet(wb, wsOpps, 'OPPORTUNITIES');
+    addJsonWorksheet('OPPORTUNITIES', oppsData);
 
     // 10. VALIDATION REPORT Sheet
     const reportData = chain.validationReport.tables.map(t => ({
@@ -568,9 +566,8 @@ export class OpportunityChainGenerator {
       Duplicate_IDs: t.duplicate_ids,
       Validation_Status: t.status
     }));
-    const wsReport = XLSX.utils.json_to_sheet(reportData);
-    XLSX.utils.book_append_sheet(wb, wsReport, 'VALIDATION_REPORT');
+    addJsonWorksheet('VALIDATION_REPORT', reportData);
 
-    return XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as Uint8Array;
+    return new Uint8Array(await wb.xlsx.writeBuffer());
   }
 }
