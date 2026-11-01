@@ -238,7 +238,7 @@ export const CertifiedPayHub: React.FC = () => {
             </div>
           )}
 
-          {payTab === 'payout' && <PayoutEscrowHub language={language} />}
+          {payTab === 'payout' && <PayoutEscrowHub language={language} currentUserId={currentUser?.id || ''} />}
 
           {payTab === 'swap' && (
             <div className="py-2">

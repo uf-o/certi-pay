@@ -1793,6 +1793,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   // MOBILE MONEY P2P ESCROW — NEON AUTHORITATIVE LEDGER
   // ==========================================
   const escrowActor = (req: express.Request) => getAuthUserId(req);
+  const escrowExpiryTimer = setInterval(() => { void NeonEscrowStore.expireOrders().catch(error => console.error('[Escrow] expiry worker failed:', error)); }, 30_000);
+  escrowExpiryTimer.unref?.();
   app.get('/api/pay/escrow/orders', async (req, res) => {
     try { const userId = escrowActor(req); if (!userId) return res.status(401).json({ error: 'Connexion requise.' }); return res.json({ orders: await NeonEscrowStore.listOrders(userId) }); }
     catch (error: any) { console.error('[Escrow] list failed:', error); return res.status(503).json({ error: error.message || 'Séquestre indisponible.' }); }

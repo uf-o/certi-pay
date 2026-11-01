@@ -3,8 +3,8 @@ import { randomUUID, createHash } from 'node:crypto';
 
 type OrderStatus='OPEN'|'MATCHED'|'DISPUTED'|'COMPLETED'|'CANCELLED';
 type Decision='release'|'refund';
-const pool = process.env.DATABASE_URL ? new Pool({connectionString:process.env.DATABASE_URL,max:4,idleTimeoutMillis:10000,connectionTimeoutMillis:10000,ssl:{rejectUnauthorized:true}}) : null;
-const requirePool=()=>{if(!pool)throw new Error('DATABASE_URL Neon est obligatoire pour le séquestre.');return pool;};
+let pool: Pool | null = null;
+const requirePool=()=>{if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL Neon est obligatoire pour le séquestre.');if(!pool)pool=new Pool({connectionString:process.env.DATABASE_URL,max:4,idleTimeoutMillis:10000,connectionTimeoutMillis:10000,ssl:{rejectUnauthorized:true}});return pool;};
 const ensureSchema=async(db:Pool|PoolClient)=>{
  await db.query(`CREATE TABLE IF NOT EXISTS public.certified_escrow_orders(
  id text PRIMARY KEY,seller_id text NOT NULL,seller_name text NOT NULL,seller_code text NOT NULL,buyer_id text,buyer_name text,buyer_code text,
@@ -62,7 +62,7 @@ export class NeonEscrowStore{
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  }
  static async listOrders(userId:string){await this.expireOrders();const r=await requirePool().query(`SELECT * FROM public.certified_escrow_orders WHERE status='OPEN' OR seller_id=$1 OR buyer_id=$1 ORDER BY created_at DESC LIMIT 100`,[userId]);return r.rows.map((o:any)=>publicOrder(o));}
- static async getOrder(id:string,userId:string){await this.expireOrders();const db=requirePool();const r=await db.query('SELECT * FROM public.certified_escrow_orders WHERE id=$1',[id]);const o=r.rows[0];if(!o||![o.seller_id,o.buyer_id].includes(userId))return null;const proofs=await db.query('SELECT id,uploaded_by,file_name,mime_type,sha256,transaction_reference,note,created_at,encode(content,\'base64\') AS data_base64 FROM public.certified_escrow_proofs WHERE order_id=$1 ORDER BY created_at',[id]);return {...publicOrder(o,o.buyer_id===userId),proofs:proofs.rows};}
+ static async getOrder(id:string,userId:string){await this.expireOrders();const db=requirePool();const r=await db.query('SELECT * FROM public.certified_escrow_orders WHERE id=$1',[id]);const o=r.rows[0];if(!o)return null;const participant=[o.seller_id,o.buyer_id].includes(userId);if(!participant&&o.status!=='OPEN')return null;const proofs=participant?await db.query('SELECT id,uploaded_by,file_name,mime_type,sha256,transaction_reference,note,created_at,encode(content,\'base64\') AS data_base64 FROM public.certified_escrow_proofs WHERE order_id=$1 ORDER BY created_at',[id]):{rows:[]};return {...publicOrder(o,o.buyer_id===userId),proofs:proofs.rows};}
  static async joinOrder(id:string,buyerId:string,buyerName:string,buyerCode:string){await this.expireOrders();const r=await requirePool().query(`UPDATE public.certified_escrow_orders SET buyer_id=$2,buyer_name=$3,buyer_code=$4,status='MATCHED',updated_at=now() WHERE id=$1 AND status='OPEN' AND seller_id<>$2 AND expires_at>now() RETURNING *`,[id,buyerId,buyerName,buyerCode]);if(!r.rows.length)throw new Error('Ordre indisponible, expiré ou déjà accepté.');return publicOrder(r.rows[0],true);}
  static async addProof(p:{orderId:string;userId:string;fileName:string;mimeType:string;dataBase64:string;transactionReference:string;note:string}){
   const db=requirePool();await ensureSchema(db);const clean=p.dataBase64.replace(/^data:[^;]+;base64,/,'');const content=Buffer.from(clean,'base64');if(!content.length||content.length>5*1024*1024)throw new Error('La preuve doit faire moins de 5 Mo.');if(!['image/jpeg','image/png','image/webp','application/pdf'].includes(p.mimeType))throw new Error('Format accepté : JPG, PNG, WEBP ou PDF.');
