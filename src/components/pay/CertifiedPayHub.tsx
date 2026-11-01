@@ -61,8 +61,8 @@ export const CertifiedPayHub: React.FC = () => {
 
   // Fallback to 'swap' if payTab was previously saved as one of the retired tabs
   useEffect(() => {
-    if (['swan', 'offramp', 'guarantee', 'swan_guide', 'budget', 'merchants', 'aid', 'ilp', 'cards'].includes(payTab as string)) {
-      setPayTab(['budget', 'merchants', 'aid', 'ilp', 'cards'].includes(payTab as string) ? 'payout' : 'swap');
+    if (['refill', 'swan', 'offramp', 'guarantee', 'swan_guide', 'budget', 'merchants', 'aid', 'ilp', 'cards'].includes(payTab as string)) {
+      setPayTab(['refill', 'budget', 'merchants', 'aid', 'ilp', 'cards'].includes(payTab as string) ? 'payout' : 'swap');
     }
   }, [payTab, setPayTab]);
 
