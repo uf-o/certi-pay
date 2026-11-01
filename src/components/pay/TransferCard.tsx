@@ -80,7 +80,7 @@ const FALLBACK_USERS: Record<string, CertifiedUser> = {
 
 
 export const TransferCard: React.FC = () => {
-  const { currentUser, balances = [], currencies = [], executeTransfer, addToast, language, displayCurrency } = useApp() as any;
+  const { currentUser, balances = [], currencies = [], executeTransfer, addToast, language, displayCurrency, setPayTab } = useApp();
   const isFr = language === 'fr';
 
   const availableCurrencies = (currencies && currencies.length > 0) ? currencies : DEFAULT_CURRENCIES;
