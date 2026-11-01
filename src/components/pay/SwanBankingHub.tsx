@@ -246,11 +246,11 @@ export const SwanBankingHub: React.FC = () => {
         </div>
 
         <button
-          onClick={() => setPayTab('cards')}
+          onClick={() => setPayTab('transfer')}
           className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs uppercase tracking-wider rounded-lg flex items-center space-x-1.5 shadow-sm transition shrink-0"
         >
           <CreditCard className="w-3.5 h-3.5" />
-          <span>{isFr ? "Gérer & Tester mes Cartes →" : "Manage & Test My Cards →"}</span>
+          <span>{isFr ? "Retour aux transferts →" : "Back to transfers →"}</span>
         </button>
       </div>
 
