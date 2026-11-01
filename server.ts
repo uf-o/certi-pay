@@ -2597,9 +2597,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   // DOWNLOAD CATALOG_VALIDATION_REPORT.xlsx DIRECTLY
-  app.get('/api/market/export-chain-excel', (req, res) => {
+  app.get('/api/market/export-chain-excel', async (req, res) => {
     try {
-      const result = masterDb.generateOpportunityChain();
+      const result = await masterDb.generateOpportunityChain();
       const excelBuffer = Buffer.from(result.excelBase64, 'base64');
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
