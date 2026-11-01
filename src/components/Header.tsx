@@ -24,7 +24,6 @@ import {
   Wallet,
   Users,
   Banknote,
-  Coins
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -57,7 +56,6 @@ export const Header: React.FC = () => {
 
   // Services P2P conservés dans la navigation principale.
   const p2pTabs = [
-    { id:'refill', num:0, code:'P-00', label:isFr?'Recharger':'Refill', fullLabel:isFr?'0. Recharger mon portefeuille':'0. Refill my wallet', desc:isFr?'Créditer votre portefeuille':'Add funds to your wallet', icon:Coins, badge:'RECHARGE' },
     { id:'transfer', num:1, code:'P-01', label:isFr?'Virement P2P':'P2P Transfer', fullLabel:isFr?'1. Virement P2P':'1. P2P Transfer', desc:isFr?'Transfert entre comptes Certi Pay':'Transfers between Certi Pay accounts', icon:Send, badge:'P2P' },
     { id:'swap', num:2, code:'P-02', label:isFr?'Conversion':'Conversion', fullLabel:isFr?'2. Conversion':'2. Currency exchange', desc:isFr?'Conversion multidevises':'Multi-currency conversion', icon:Zap, badge:'FX' },
     { id:'payment_link', num:3, code:'P-03', label:isFr?'Lien de paiement':'Payment link', fullLabel:isFr?'3. Lien de paiement':'3. Payment link', desc:isFr?'Créer et réclamer un lien de paiement':'Create and claim payment links', icon:Link2, badge:'LIEN' },
