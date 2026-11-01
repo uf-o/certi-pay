@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext.js';
 import { SwapCard } from './SwapCard.js';
 import { AgentGuideHub } from './AgentGuideHub.js';
+import { AgentSalaryCard } from './AgentSalaryCard.js';
 import { PaymentLinkCard } from './PaymentLinkCard.js';
 import { TransferCard } from './TransferCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
@@ -215,6 +216,8 @@ export const CertifiedPayHub: React.FC = () => {
             </div>
           )}
         </div>
+
+        {currentUser && <AgentSalaryCard />}
 
         {/* Tab Views with Error Boundary */}
         <ErrorBoundary fallbackTitle={isFr ? "Erreur dans cette vue" : "Error in this view"}>
