@@ -1502,6 +1502,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setBalances([]);
     setTransactions([]);
     setAgentSalaryStatus(null);
+    setAgentSalaryStatusError(null);
     setUserDossiers([]);
     setSelectedUserDossier(null);
 
