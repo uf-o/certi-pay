@@ -2552,9 +2552,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   // GENERATE COMPLETE 1000-ROW OPPORTUNITY CHAIN (Guarantees all 91 creative skills get >=10 brand new modular tasks)
-  app.post('/api/market/generate-opportunity-chain', (req, res) => {
+  app.post('/api/market/generate-opportunity-chain', async (req, res) => {
     try {
-      const result = masterDb.generateOpportunityChain();
+      const result = await masterDb.generateOpportunityChain();
       res.json({
         success: true,
         message: 'Opportunity Chain generated with 1000 coherent rows per table, >=10 modular tasks per creative craft, and 100% referential integrity. Persisted in Cloud Firestore and local storage.',
