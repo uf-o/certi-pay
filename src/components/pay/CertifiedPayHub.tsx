@@ -32,7 +32,6 @@ import {
   Instagram,
   HelpCircle,
   Sparkles,
-  BookOpen,
   Users
 } from 'lucide-react';
 import { Transaction } from '../../types.js';
@@ -174,21 +173,6 @@ export const CertifiedPayHub: React.FC = () => {
                     ))}
                   </select>
                 </div>
-              </div>
-
-              {/* Escrow Payout Quick Button */}
-              <div className="flex items-center w-full lg:w-auto">
-                <button
-                  type="button"
-                  id="btn-vault-payout"
-                  onClick={() => setPayTab('payout')}
-                  className="w-full lg:w-auto px-4 py-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-mono font-black text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center space-x-2 cursor-pointer border border-[#1D4ED8]"
-                  title={isFr ? "Accéder aux échanges P2P protégés par séquestre" : "Open escrow-protected P2P exchanges"}
-                >
-                  <Banknote className="w-4 h-4 text-white" />
-                  <span>Payout</span>
-                  <span className="px-2 py-0.5 bg-white/15 text-white text-[10px] font-black rounded-xs">ESCROW</span>
-                </button>
               </div>
 
               {/* Guaranteed Fee Badge */}
