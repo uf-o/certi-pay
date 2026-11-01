@@ -60,11 +60,10 @@ export const Header: React.FC = () => {
     { id:'swap', num:2, code:'P-02', label:isFr?'Conversion':'Conversion', fullLabel:isFr?'2. Conversion':'2. Currency exchange', desc:isFr?'Conversion multidevises':'Multi-currency conversion', icon:Zap, badge:'FX' },
     { id:'payment_link', num:3, code:'P-03', label:isFr?'Lien de paiement':'Payment link', fullLabel:isFr?'3. Lien de paiement':'3. Payment link', desc:isFr?'Créer et réclamer un lien de paiement':'Create and claim payment links', icon:Link2, badge:'LIEN' },
     { id:'receive', num:4, code:'P-04', label:isFr?'Recevoir & ID':'Receive & ID', fullLabel:isFr?'4. Recevoir & QR ID':'4. Receive & QR ID', desc:isFr?'Votre identifiant et QR de réception':'Your receiving ID and QR code', icon:QrCode, badge:'QR' },
-    { id:'payout', num:5, code:'P-05', label:isFr?'Payout / Retraits':'Payout / Withdrawals', fullLabel:isFr?'5. Payout / Retraits Mobile Money':'5. Mobile Money Payout / Withdrawals', desc:isFr?'Échange P2P MoMo / Orange Money protégé par séquestre':'Escrow-protected P2P exchange using MTN MoMo or Orange Money', icon:Banknote, badge:'ESCROW' },
-    { id:'history', num:6, code:'P-06', label:isFr?'Grand livre':'Ledger', fullLabel:isFr?'6. Grand livre & reçus':'6. Ledger & receipts', desc:isFr?'Historique et reçus des transactions':'Transaction history and receipts', icon:FileText, badge:'AUDIT' },
-    { id:'referral', num:7, code:'P-07', label:isFr?'Parrainage':'Referral', fullLabel:isFr?'7. Parrainage':'7. Referral', desc:isFr?'Missions et récompenses':'Missions and rewards', icon:Gift, badge:'BONUS' },
-    { id:'network', num:8, code:'P-08', label:isFr?'Réseau Pro':'Pro Network', fullLabel:isFr?'8. Réseau professionnel':'8. Professional network', desc:isFr?'Contacts Certi Pay':'Certi Pay contacts', icon:Users, badge:'CONTACTS' },
-    { id:'profile', num:9, code:'P-09', label:isFr?'Coffre':'Vault', fullLabel:isFr?'9. Coffre multidevises':'9. Multi-currency vault', desc:isFr?'Soldes et paramètres du compte':'Account balances and settings', icon:Wallet, badge:'COFFRE' }
+    { id:'history', num:5, code:'P-05', label:isFr?'Grand livre':'Ledger', fullLabel:isFr?'5. Grand livre & reçus':'5. Ledger & receipts', desc:isFr?'Historique et reçus des transactions':'Transaction history and receipts', icon:FileText, badge:'AUDIT' },
+    { id:'referral', num:6, code:'P-06', label:isFr?'Parrainage':'Referral', fullLabel:isFr?'6. Parrainage':'6. Referral', desc:isFr?'Missions et récompenses':'Missions and rewards', icon:Gift, badge:'BONUS' },
+    { id:'network', num:7, code:'P-07', label:isFr?'Réseau Pro':'Pro Network', fullLabel:isFr?'7. Réseau professionnel':'7. Professional network', desc:isFr?'Contacts Certi Pay':'Certi Pay contacts', icon:Users, badge:'CONTACTS' },
+    { id:'profile', num:8, code:'P-08', label:isFr?'Coffre':'Vault', fullLabel:isFr?'8. Coffre multidevises':'8. Multi-currency vault', desc:isFr?'Soldes et paramètres du compte':'Account balances and settings', icon:Wallet, badge:'COFFRE' }
   ];
 
   const currentTabObj = p2pTabs.find(t => t.id === payTab) || p2pTabs[0];
