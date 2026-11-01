@@ -3097,12 +3097,12 @@ class MasterDatabase {
     return user;
   }
 
-  public generateOpportunityChain(): {
+  public async generateOpportunityChain(): Promise<{
     chain: CompleteOpportunityChain;
     validation: any;
     excelBase64: string;
     counts: Record<string, number>;
-  } {
+  }> {
     const chain = OpportunityChainGenerator.generate100RowChain();
 
     // Ingest generated records into master database collections for persistent browsing
@@ -3134,7 +3134,7 @@ class MasterDatabase {
       console.error('[MasterDb] Error persisting opportunity chain:', persistErr);
     }
 
-    const excelUint8 = OpportunityChainGenerator.exportExcelWorkbook(chain);
+    const excelUint8 = await OpportunityChainGenerator.exportExcelWorkbook(chain);
     const excelBuffer = Buffer.from(excelUint8);
     const excelBase64 = excelBuffer.toString('base64');
 
