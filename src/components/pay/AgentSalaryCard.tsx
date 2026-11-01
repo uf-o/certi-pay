@@ -82,7 +82,9 @@ export const AgentSalaryCard: React.FC = () => {
           ? (isFr ? 'Crédit en cours…' : 'Crediting…')
           : canClaim
             ? (isFr ? 'Recevoir 300 000 FCFA' : 'Claim 300,000 FCFA')
-            : (isFr ? 'Disponible dans 30 jours' : 'Available in 30 days')}
+            : agentSalaryStatus === null
+              ? (isFr ? 'Vérification…' : 'Checking…')
+              : (isFr ? 'Disponible dans 30 jours' : 'Available in 30 days')}
       </button>
     </section>
   );
