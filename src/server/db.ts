@@ -1597,6 +1597,13 @@ class MasterDatabase {
     return Array.from(this.users.values()).find(u => (u.email || '').toLowerCase().trim() === clean);
   }
 
+  public registerAgentSalaryTransaction(transaction: Transaction): Receipt {
+    this.transactions.set(transaction.id, transaction);
+    const receipt = this.createReceiptFromTransaction(transaction);
+    this.logAudit('AGENT_MONTHLY_SALARY_CREDITED', transaction.recipient_user_id, `Monthly agent salary credited: 300000 FCFA (Tx: ${transaction.id})`);
+    return receipt;
+  }
+
   public getAllUsers(): CertifiedUser[] {
     return Array.from(this.users.values());
   }
