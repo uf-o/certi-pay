@@ -171,8 +171,8 @@ interface AppContextType {
   convertCurrency: (amount: number, fromCurrency: string, toCurrency?: string) => number;
   formatCurrencyAmount: (amount: number, currencyCode?: string) => string;
   getTotalPortfolioInCurrency: (targetCurrency?: string) => { total: number; formatted: string; totalUsd: number };
-  payTab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill' | 'payout';
-  setPayTab: (tab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill' | 'payout') => void;
+  payTab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill' | 'agent_guide';
+  setPayTab: (tab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill' | 'agent_guide') => void;
   showPayHubTour: boolean;
   setShowPayHubTour: (show: boolean) => void;
   balances: UserBalance[];
@@ -524,7 +524,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return formatCurrencyAmount(converted, target);
   }, [displayCurrency, convertAmountFromUsd, formatCurrencyAmount]);
 
-  const [payTab, setPayTab] = useState<'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'payout'>('swap');
+  const [payTab, setPayTab] = useState<'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'agent_guide'>('swap');
   const [moneticCreditXaf, setMoneticCreditXaf] = useState<number>(0);
   const [balances, setBalances] = useState<UserBalance[]>(() => {
     try {
@@ -1146,7 +1146,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     persistUserWorkspace({ marketView: view });
   };
 
-  const setPayTabAndPersist = (tab: 'swap' | 'payment_link' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'guarantee' | 'swan' | 'offramp' | 'payout') => {
+  const setPayTabAndPersist = (tab: 'swap' | 'payment_link' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'guarantee' | 'swan' | 'offramp' | 'agent_guide') => {
     setPayTab(tab);
     persistUserWorkspace({ payTab: tab });
   };
