@@ -1796,7 +1796,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   const escrowExpiryTimer = setInterval(() => { void NeonEscrowStore.expireOrders().catch(error => console.error('[Escrow] expiry worker failed:', error)); }, 30_000);
   escrowExpiryTimer.unref?.();
   app.get('/api/pay/escrow/orders', async (req, res) => {
-    try { const userId = escrowActor(req); if (!userId) return res.status(401).json({ error: 'Connexion requise.' }); return res.json({ orders: await NeonEscrowStore.listOrders(userId) }); }
+    try { const userId = escrowActor(req); if (!userId) return res.status(401).json({ error: 'Connexion requise.' }); const orders=await NeonEscrowStore.listOrders(userId); await masterDb.refreshFinancialBalancesFromNeon(); return res.json({ orders }); }
     catch (error: any) { console.error('[Escrow] list failed:', error); return res.status(503).json({ error: error.message || 'Séquestre indisponible.' }); }
   });
   app.post('/api/pay/escrow/orders', async (req, res) => {
