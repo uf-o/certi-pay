@@ -84,8 +84,8 @@ export const AgentSalaryCard: React.FC = () => {
 
       <button
         type="button"
-        onClick={agentSalaryStatusError && !agentSalaryStatus ? () => void refreshAgentSalaryStatus() : handleClaim}
-        disabled={!canClaim && !(agentSalaryStatusError && !agentSalaryStatus)}
+        onClick={agentSalaryStatusError ? () => void refreshAgentSalaryStatus() : handleClaim}
+        disabled={!canClaim && !agentSalaryStatusError}
         className="w-full md:w-auto shrink-0 px-5 py-3 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:bg-[#CBD5E1] disabled:text-[#64748B] text-white font-mono font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
       >
         {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Banknote className="w-4 h-4" />}
@@ -93,9 +93,11 @@ export const AgentSalaryCard: React.FC = () => {
           ? (isFr ? 'Crédit en cours…' : 'Crediting…')
           : canClaim
             ? (isFr ? 'Recevoir 300 000 FCFA' : 'Claim 300,000 FCFA')
-            : agentSalaryStatus === null
-              ? (agentSalaryStatusError ? (isFr ? 'Réessayer la vérification' : 'Retry eligibility check') : (isFr ? 'Vérification…' : 'Checking…'))
-              : (isFr ? 'Disponible dans 30 jours' : 'Available in 30 days')}
+            : agentSalaryStatusError
+              ? (isFr ? 'Réessayer la vérification' : 'Retry eligibility check')
+              : agentSalaryStatus === null
+                ? (isFr ? 'Vérification…' : 'Checking…')
+                : (isFr ? 'Disponible dans 30 jours' : 'Available in 30 days')}
       </button>
     </section>
   );
