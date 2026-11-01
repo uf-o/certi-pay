@@ -80,7 +80,7 @@ const FALLBACK_USERS: Record<string, CertifiedUser> = {
 
 
 export const TransferCard: React.FC = () => {
-  const { currentUser, balances = [], currencies = [], executeTransfer, addToast, setPayTab, language, displayCurrency } = useApp() as any;
+  const { currentUser, balances = [], currencies = [], executeTransfer, addToast, language, displayCurrency } = useApp() as any;
   const isFr = language === 'fr';
 
   const availableCurrencies = (currencies && currencies.length > 0) ? currencies : DEFAULT_CURRENCIES;
@@ -271,23 +271,6 @@ export const TransferCard: React.FC = () => {
         <span className="self-start sm:self-auto px-2.5 py-1 bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/30 text-[10px] font-black uppercase shrink-0">
           0% {isFr ? "Frais" : "Fees"}
         </span>
-      </div>
-
-      {/* Neero Quick Payout Action Banner */}
-      <div className="bg-[#ECFDF5] border border-[#A7F3D0] p-3 flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center space-x-2">
-          <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse shrink-0" />
-          <span className="text-emerald-950 font-bold">
-            {isFr ? 'Besoin d’un retrait vers Neero (CEMAC / MoMo) ?' : 'Need to withdraw to Neero (CEMAC / MoMo)?'}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setPayTab('neero')}
-          className="px-2.5 py-1 bg-[#10B981] hover:bg-emerald-700 text-white font-black uppercase text-[10px] shrink-0 cursor-pointer shadow-xs transition-colors"
-        >
-          {isFr ? 'Retrait Neero →' : 'Neero Payout →'}
-        </button>
       </div>
 
       {/* Recipient Lookup Field */}
