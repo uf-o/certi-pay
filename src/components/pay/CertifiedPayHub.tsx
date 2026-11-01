@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext.js';
 import { SwapCard } from './SwapCard.js';
-import { PayoutEscrowHub } from './PayoutEscrowHub.js';
+import { AgentGuideHub } from './AgentGuideHub.js';
 import { PaymentLinkCard } from './PaymentLinkCard.js';
 import { TransferCard } from './TransferCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
@@ -32,7 +32,7 @@ import {
   Instagram,
   HelpCircle,
   Sparkles,
-  Banknote,
+  BookOpen,
   Users
 } from 'lucide-react';
 import { Transaction } from '../../types.js';
@@ -59,10 +59,13 @@ export const CertifiedPayHub: React.FC = () => {
 
   const isFr = language === 'fr';
 
-  // Fallback to 'swap' if payTab was previously saved as one of the retired tabs
+  // Redirect previously saved retired tabs, including the removed payout/escrow entry.
   useEffect(() => {
-    if (['refill', 'swan', 'offramp', 'guarantee', 'swan_guide', 'budget', 'merchants', 'aid', 'ilp', 'cards'].includes(payTab as string)) {
-      setPayTab(['refill', 'budget', 'merchants', 'aid', 'ilp', 'cards'].includes(payTab as string) ? 'payout' : 'swap');
+    const legacyTab = payTab as string;
+    if (['payout', 'refill', 'budget', 'merchants', 'aid', 'ilp', 'cards'].includes(legacyTab)) {
+      setPayTab('transfer');
+    } else if (['swan', 'offramp', 'guarantee', 'swan_guide'].includes(legacyTab)) {
+      setPayTab('swap');
     }
   }, [payTab, setPayTab]);
 
@@ -231,8 +234,6 @@ export const CertifiedPayHub: React.FC = () => {
 
         {/* Tab Views with Error Boundary */}
         <ErrorBoundary fallbackTitle={isFr ? "Erreur dans cette vue" : "Error in this view"}>
-          {payTab === 'payout' && <PayoutEscrowHub language={language} currentUserId={currentUser?.id || ''} />}
-
           {payTab === 'swap' && (
             <div className="py-2">
               <SwapCard />
@@ -260,6 +261,8 @@ export const CertifiedPayHub: React.FC = () => {
               <TransferCard />
             </div>
           )}
+
+          {payTab === 'agent_guide' && <AgentGuideHub />}
 
           {payTab === 'receive' && (
             <div className="max-w-xl mx-auto bg-white border border-[#E2E8F0] p-6 shadow-sm space-y-6">
