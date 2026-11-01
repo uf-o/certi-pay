@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext.js';
-import { Send, QrCode, ShieldCheck, Link2 } from 'lucide-react';
+import { Send, QrCode, ShieldCheck, Link2, BookOpen } from 'lucide-react';
 
 export const MobileFloatingNav: React.FC = () => {
   const {
@@ -30,6 +30,12 @@ export const MobileFloatingNav: React.FC = () => {
       label: isFr ? 'Recevoir' : 'Receive',
       badge: 'QR ID',
       icon: QrCode
+    },
+    {
+      id: 'agent_guide',
+      label: isFr ? 'Guide' : 'Guide',
+      badge: 'AGENTS',
+      icon: BookOpen
     },
     {
       id: 'autorisation',
