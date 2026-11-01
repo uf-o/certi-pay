@@ -183,6 +183,7 @@ interface AppContextType {
   setSelectedReceipt: (r: Receipt | null) => void;
   refreshPayData: () => Promise<void>;
   agentSalaryStatus: { eligible: boolean; lastClaimedAt: string | null; nextEligibleAt: string | null } | null;
+  agentSalaryStatusError: string | null;
   refreshAgentSalaryStatus: () => Promise<void>;
   claimAgentSalary: () => Promise<boolean>;
   refillWallet: () => Promise<boolean>;
@@ -530,6 +531,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [payTab, setPayTab] = useState<'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'agent_guide'>('swap');
   const [moneticCreditXaf, setMoneticCreditXaf] = useState<number>(0);
   const [agentSalaryStatus, setAgentSalaryStatus] = useState<{ eligible: boolean; lastClaimedAt: string | null; nextEligibleAt: string | null } | null>(null);
+  const [agentSalaryStatusError, setAgentSalaryStatusError] = useState<string | null>(null);
   const [balances, setBalances] = useState<UserBalance[]>(() => {
     try {
       if (typeof window !== 'undefined') {
@@ -2060,13 +2062,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const response = await authFetch('/api/pay/agent-salary/status');
       const data = await response.json();
       if (response.ok && data.success) {
+        setAgentSalaryStatusError(null);
         setAgentSalaryStatus({
           eligible: Boolean(data.eligible),
           lastClaimedAt: data.lastClaimedAt || null,
           nextEligibleAt: data.nextEligibleAt || null
         });
+      } else {
+        const message = data.error || (language === 'fr' ? 'Impossible de vérifier votre échéance de salaire.' : 'Could not check salary eligibility.');
+        setAgentSalaryStatusError(message);
+        addToast('error', language === 'fr' ? 'Vérification du salaire impossible' : 'Salary check failed', message);
       }
-    } catch (error) {
+    } catch (error: any) {
+      const message = error?.message || (language === 'fr' ? 'Erreur réseau lors de la vérification du salaire.' : 'Network error while checking salary.');
+      setAgentSalaryStatusError(message);
       console.warn('[Agent Salary] Status refresh failed:', error);
     }
   };
@@ -2107,6 +2116,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }
       if (data.transaction) setTransactions(prev => [data.transaction, ...prev.filter(tx => tx.id !== data.transaction.id)]);
       if (data.receipt) setSelectedReceipt(data.receipt);
+      setAgentSalaryStatusError(null);
       setAgentSalaryStatus({
         eligible: false,
         lastClaimedAt: data.lastClaimedAt || new Date().toISOString(),
@@ -2842,6 +2852,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         refreshPayData,
         refillWallet,
         agentSalaryStatus,
+        agentSalaryStatusError,
         refreshAgentSalaryStatus,
         claimAgentSalary,
         executeSwap,
