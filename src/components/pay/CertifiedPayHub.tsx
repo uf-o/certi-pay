@@ -6,7 +6,6 @@ import { PaymentLinkCard } from './PaymentLinkCard.js';
 import { TransferCard } from './TransferCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
 import { ReferralRewardsHub } from './ReferralRewardsHub.js';
-import { RefillWalletCard } from './RefillWalletCard.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import { sanitizeEmailForDisplay } from '../../utils/sanitizeEmail.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
@@ -29,7 +28,6 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   RefreshCw,
-  Coins,
   Twitter,
   Instagram,
   HelpCircle,
@@ -175,18 +173,18 @@ export const CertifiedPayHub: React.FC = () => {
                 </div>
               </div>
 
-              {/* Refill My Wallet Quick Button */}
+              {/* Escrow Payout Quick Button */}
               <div className="flex items-center w-full lg:w-auto">
                 <button
                   type="button"
-                  id="btn-vault-refill-wallet"
-                  onClick={() => setPayTab('refill')}
-                  className="w-full lg:w-auto px-4 py-3 bg-gradient-to-r from-emerald-600 via-[#2563EB] to-emerald-600 hover:from-emerald-700 hover:to-blue-700 text-white font-mono font-black text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center space-x-2 cursor-pointer border border-emerald-400/50"
-                  title={isFr ? "Recharger mon portefeuille (+$1,000 USD & +100 CTR)" : "Refill my wallet (+$1,000 USD & +100 CTR)"}
+                  id="btn-vault-payout"
+                  onClick={() => setPayTab('payout')}
+                  className="w-full lg:w-auto px-4 py-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-mono font-black text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center space-x-2 cursor-pointer border border-[#1D4ED8]"
+                  title={isFr ? "Accéder aux échanges P2P protégés par séquestre" : "Open escrow-protected P2P exchanges"}
                 >
-                  <Coins className="w-4 h-4 text-amber-300" />
-                  <span>{isFr ? "Recharger mon portefeuille" : "Refill my wallet"}</span>
-                  <span className="px-2 py-0.5 bg-black/30 text-emerald-200 text-[10px] font-black rounded-xs">+$1,000 • +100 CTR</span>
+                  <Banknote className="w-4 h-4 text-white" />
+                  <span>Payout</span>
+                  <span className="px-2 py-0.5 bg-white/15 text-white text-[10px] font-black rounded-xs">ESCROW</span>
                 </button>
               </div>
 
@@ -233,12 +231,6 @@ export const CertifiedPayHub: React.FC = () => {
 
         {/* Tab Views with Error Boundary */}
         <ErrorBoundary fallbackTitle={isFr ? "Erreur dans cette vue" : "Error in this view"}>
-          {payTab === 'refill' && (
-            <div className="py-2">
-              <RefillWalletCard />
-            </div>
-          )}
-
           {payTab === 'payout' && <PayoutEscrowHub language={language} currentUserId={currentUser?.id || ''} />}
 
           {payTab === 'swap' && (
