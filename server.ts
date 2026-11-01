@@ -1783,7 +1783,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       '/api/pay/user-payment-links', '/api/pay/generate-payment-link',
       '/api/pay/claim-payment-link', '/api/pay/transfer', '/api/pay/swap',
       '/api/pay/projects', '/api/pay/create-expense',
-      '/api/pay/deposit-market-payout', '/api/pay/aid/receive-donation',
+      '/api/pay/deposit-market-payout', '/api/pay/agent-salary/status', '/api/pay/agent-salary/claim', '/api/pay/aid/receive-donation',
       '/api/pay/referral/claim-reward',
       '/api/pay/ilp/initiate-payout', '/api/pay/ilp/sync-account'
     ]);
@@ -2722,6 +2722,84 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     } catch (err: any) {
       console.error('[Wallet Refill] Error:', err);
       res.status(500).json({ success: false, error: err?.message || 'Erreur lors du rechargement du portefeuille.' });
+    }
+  });
+
+  // Monthly CERTI-PAY agent salary: fixed 300,000 FCFA with a server-enforced 30-day cooldown.
+  app.get('/api/pay/agent-salary/status', async (req, res) => {
+    const userId = getAuthUserId(req);
+    if (!userId) return res.status(401).json({ success: false, error: 'Connexion requise.' });
+    try {
+      const status = await NeonFinancialStore.getAgentSalaryStatus(userId);
+      return res.json({ success: true, amount: 300000, currency: 'FCFA', cooldownDays: 30, ...status });
+    } catch (error: any) {
+      console.error('[Agent Salary] Status lookup failed:', error);
+      return res.status(503).json({ success: false, error: error?.message || 'Statut du salaire indisponible.' });
+    }
+  });
+
+  app.post('/api/pay/agent-salary/claim', async (req, res) => {
+    const userId = getAuthUserId(req);
+    if (!userId) return res.status(401).json({ success: false, error: 'Connexion requise.' });
+    try {
+      const user = masterDb.getUser(userId);
+      if (!user) return res.status(404).json({ success: false, error: 'Compte utilisateur introuvable.' });
+      const now = new Date();
+      const txId = `tx_agent_salary_${now.getTime()}_${crypto.randomBytes(4).toString('hex')}`;
+      const transaction: any = {
+        id: txId,
+        type: 'REFILL',
+        status: 'COMPLETED',
+        sender_user_id: 'sys_treasury',
+        sender_username: 'treasury.certified',
+        sender_display_name: 'Trésorerie Centrale Certi-Pay',
+        sender_code: 'CR-0001',
+        recipient_user_id: user.id,
+        recipient_username: user.username,
+        recipient_display_name: user.display_name,
+        recipient_code: user.code,
+        recipient_email: user.email,
+        source_currency: 'FCFA',
+        destination_currency: 'FCFA',
+        source_amount: 300000,
+        destination_amount: 300000,
+        exchange_rate: 1,
+        fee_amount: 0,
+        fee_currency: 'FCFA',
+        memo: 'Rémunération mensuelle agent CERTI-PAY (+300 000 FCFA)',
+        receipt_hash: masterDb.generateReceiptHash(txId, 300000, 'FCFA', 'CR-0001', user.code),
+        metadata: { protocol: 'CERTI_PAY_AGENT_MONTHLY_SALARY', cooldown_days: 30 },
+        created_at: now.toISOString()
+      };
+      const claim = await NeonFinancialStore.claimAgentSalary(userId, transaction);
+      if (!claim.claimed) {
+        return res.status(429).json({
+          success: false,
+          eligible: false,
+          error: 'Votre prochain crédit mensuel sera disponible après 30 jours.',
+          lastClaimedAt: claim.lastClaimedAt,
+          nextEligibleAt: claim.nextEligibleAt,
+          amount: 300000,
+          currency: 'FCFA'
+        });
+      }
+      await masterDb.refreshFinancialBalancesFromNeon();
+      const receipt = masterDb.registerAgentSalaryTransaction(transaction);
+      const updatedBalances = masterDb.getUserBalances(userId);
+      return res.json({
+        success: true,
+        eligible: false,
+        amount: 300000,
+        currency: 'FCFA',
+        lastClaimedAt: claim.lastClaimedAt,
+        nextEligibleAt: claim.nextEligibleAt,
+        transaction,
+        receipt,
+        updated_balances: updatedBalances
+      });
+    } catch (error: any) {
+      console.error('[Agent Salary] Claim failed:', error);
+      return res.status(503).json({ success: false, error: error?.message || 'Crédit mensuel indisponible.' });
     }
   });
 
