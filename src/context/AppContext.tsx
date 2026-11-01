@@ -182,6 +182,9 @@ interface AppContextType {
   selectedReceipt: Receipt | null;
   setSelectedReceipt: (r: Receipt | null) => void;
   refreshPayData: () => Promise<void>;
+  agentSalaryStatus: { eligible: boolean; lastClaimedAt: string | null; nextEligibleAt: string | null } | null;
+  refreshAgentSalaryStatus: () => Promise<void>;
+  claimAgentSalary: () => Promise<boolean>;
   refillWallet: () => Promise<boolean>;
   executeSwap: (fromCurr: string, toCurr: string, amount: number) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
   executeTransfer: (recipientId: string, curr: string, amount: number, memo?: string) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
@@ -526,6 +529,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const [payTab, setPayTab] = useState<'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'agent_guide'>('swap');
   const [moneticCreditXaf, setMoneticCreditXaf] = useState<number>(0);
+  const [agentSalaryStatus, setAgentSalaryStatus] = useState<{ eligible: boolean; lastClaimedAt: string | null; nextEligibleAt: string | null } | null>(null);
   const [balances, setBalances] = useState<UserBalance[]>(() => {
     try {
       if (typeof window !== 'undefined') {
@@ -2046,6 +2050,80 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
+  const refreshAgentSalaryStatus = async (): Promise<void> => {
+    if (!currentUser?.id && !activeUserIdRef.current) {
+      setAgentSalaryStatus(null);
+      return;
+    }
+    try {
+      const response = await authFetch('/api/pay/agent-salary/status');
+      const data = await response.json();
+      if (response.ok && data.success) {
+        setAgentSalaryStatus({
+          eligible: Boolean(data.eligible),
+          lastClaimedAt: data.lastClaimedAt || null,
+          nextEligibleAt: data.nextEligibleAt || null
+        });
+      }
+    } catch (error) {
+      console.warn('[Agent Salary] Status refresh failed:', error);
+    }
+  };
+
+  const claimAgentSalary = async (): Promise<boolean> => {
+    if (!currentUser?.id && !activeUserIdRef.current) {
+      setShowGoogleAuthModal(true);
+      addToast('error', language === 'fr' ? 'Connexion requise' : 'Sign-in required',
+        language === 'fr' ? 'Connectez-vous pour recevoir votre crédit mensuel.' : 'Sign in to claim your monthly credit.');
+      return false;
+    }
+    try {
+      const response = await authFetch('/api/pay/agent-salary/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      const data = await response.json();
+      if (data.nextEligibleAt || data.lastClaimedAt) {
+        setAgentSalaryStatus({
+          eligible: Boolean(data.eligible),
+          lastClaimedAt: data.lastClaimedAt || null,
+          nextEligibleAt: data.nextEligibleAt || null
+        });
+      }
+      if (!response.ok || !data.success) {
+        addToast(
+          response.status === 429 ? 'info' : 'error',
+          language === 'fr' ? 'Crédit mensuel indisponible' : 'Monthly credit unavailable',
+          data.error || (language === 'fr' ? 'Le crédit n’a pas pu être effectué.' : 'The credit could not be completed.')
+        );
+        return false;
+      }
+      const uid = currentUser?.id || activeUserIdRef.current;
+      if (Array.isArray(data.updated_balances)) {
+        setBalances(data.updated_balances);
+        try { localStorage.setItem(`certified_user_balances_${uid}`, JSON.stringify(data.updated_balances)); } catch (_) {}
+      }
+      if (data.transaction) setTransactions(prev => [data.transaction, ...prev.filter(tx => tx.id !== data.transaction.id)]);
+      if (data.receipt) setSelectedReceipt(data.receipt);
+      setAgentSalaryStatus({
+        eligible: false,
+        lastClaimedAt: data.lastClaimedAt || new Date().toISOString(),
+        nextEligibleAt: data.nextEligibleAt || null
+      });
+      try { confetti({ particleCount: 100, spread: 85, origin: { y: 0.55 } }); } catch (_) {}
+      addToast(
+        'success',
+        language === 'fr' ? 'Crédit mensuel reçu' : 'Monthly credit received',
+        language === 'fr' ? 'Votre portefeuille a été crédité de 300 000 FCFA. Le prochain crédit sera disponible dans 30 jours.' : 'Your wallet has been credited with 300,000 FCFA. Your next credit will be available in 30 days.'
+      );
+      return true;
+    } catch (error: any) {
+      addToast('error', language === 'fr' ? 'Erreur réseau' : 'Network error', error?.message || 'Monthly credit failed.');
+      return false;
+    }
+  };
+
   // Market Payout Deposit (Phase 5 -> Pay bridge, Session-Isolated with Automatic 1-Click Retry)
   const depositMarketPayout = async (amount: number, currency: string) => {
     const targetUserId = currentUser?.id || activeUserIdRef.current;
@@ -2762,6 +2840,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setSelectedReceipt,
         refreshPayData,
         refillWallet,
+        agentSalaryStatus,
+        refreshAgentSalaryStatus,
+        claimAgentSalary,
         executeSwap,
         executeTransfer,
         depositMarketPayout,
