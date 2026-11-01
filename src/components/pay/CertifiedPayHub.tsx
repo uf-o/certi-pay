@@ -229,6 +229,7 @@ export const CertifiedPayHub: React.FC = () => {
               </div>
             </div>
           )}
+        </div>
 
         {/* Tab Views with Error Boundary */}
         <ErrorBoundary fallbackTitle={isFr ? "Erreur dans cette vue" : "Error in this view"}>
