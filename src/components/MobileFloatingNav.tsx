@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext.js';
-import { Send, QrCode, ShieldCheck, Banknote, Link2 } from 'lucide-react';
+import { Send, QrCode, ShieldCheck, Link2 } from 'lucide-react';
 
 export const MobileFloatingNav: React.FC = () => {
   const {
@@ -13,12 +13,6 @@ export const MobileFloatingNav: React.FC = () => {
   const isFr = language === 'fr';
 
   const mobileP2pTabs = [
-    {
-      id: 'payout',
-      label: 'Payout',
-      badge: 'ESCROW',
-      icon: Banknote
-    },
     {
       id: 'transfer',
       label: isFr ? 'Virement' : 'Transfer',
