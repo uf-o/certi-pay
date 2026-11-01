@@ -14,7 +14,7 @@ const ensureSchema=async(db:Pool|PoolClient)=>{
  buyer_paid_confirmed boolean NOT NULL DEFAULT false,seller_received_confirmed boolean NOT NULL DEFAULT false,
  expires_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),dispute_reason text,closed_at timestamptz)`);
  await db.query(`CREATE INDEX IF NOT EXISTS certified_escrow_orders_status_expiry_idx ON public.certified_escrow_orders(status,expires_at)`);
- await db.query(`CREATE TABLE IF NOT EXISTS public.certified_escrow_accounts(account_code text NOT NULL DEFAULT 'CERTI-PAY-ESCROW',account_name text NOT NULL DEFAULT 'CERTI-PAY ESCROW',currency_code text NOT NULL,balance_minor bigint NOT NULL DEFAULT 0 CHECK(balance_minor>=0),updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(account_code,currency_code))`);
+ await db.query(`CREATE TABLE IF NOT EXISTS public.certified_escrow_accounts(currency_code text PRIMARY KEY,account_code text NOT NULL DEFAULT 'CERTI-PAY-ESCROW',account_name text NOT NULL DEFAULT 'CERTI-PAY ESCROW',balance_minor bigint NOT NULL DEFAULT 0 CHECK(balance_minor>=0),updated_at timestamptz NOT NULL DEFAULT now())`);
  await db.query(`ALTER TABLE public.certified_escrow_accounts ADD COLUMN IF NOT EXISTS account_code text NOT NULL DEFAULT 'CERTI-PAY-ESCROW'`);
  await db.query(`ALTER TABLE public.certified_escrow_accounts ADD COLUMN IF NOT EXISTS account_name text NOT NULL DEFAULT 'CERTI-PAY ESCROW'`);
  await db.query(`DO $ BEGIN IF EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.certified_escrow_accounts'::regclass AND contype='p' AND conname='certified_escrow_accounts_pkey') THEN ALTER TABLE public.certified_escrow_accounts DROP CONSTRAINT certified_escrow_accounts_pkey; END IF; END $`);
@@ -42,8 +42,8 @@ async function saveState(client:PoolClient,state:any,actor:string,event:string,o
  await client.query(`INSERT INTO public.certified_sync_events(revision,event_type,actor_user_id,entity_type,entity_id,payload) VALUES($1,$2,$3,'escrow_order',$4,$5::jsonb)`,[revision,event,actor,orderId,JSON.stringify(payload)]);
 }
 async function accountDelta(client:PoolClient,currency:string,delta:number){
- await client.query(`INSERT INTO public.certified_escrow_accounts(account_code,account_name,currency_code,balance_minor) VALUES('CERTI-PAY-ESCROW','CERTI-PAY ESCROW',$1,$2) ON CONFLICT(account_code,currency_code) DO UPDATE SET balance_minor=public.certified_escrow_accounts.balance_minor+$2,updated_at=now()`,[currency,delta]);
- const r=await client.query(`SELECT balance_minor,account_name FROM public.certified_escrow_accounts WHERE account_code='CERTI-PAY-ESCROW' AND currency_code=$1`,[currency]);
+ await client.query(`INSERT INTO public.certified_escrow_accounts(account_code,account_name,currency_code,balance_minor) VALUES('CERTI-PAY-ESCROW','CERTI-PAY ESCROW',$1,$2) ON CONFLICT(currency_code) DO UPDATE SET balance_minor=public.certified_escrow_accounts.balance_minor+$2,updated_at=now()`,[currency,delta]);
+ const r=await client.query(`SELECT balance_minor,account_name FROM public.certified_escrow_accounts WHERE currency_code=$1`,[currency]);
  if(Number(r.rows[0]?.balance_minor)<0)throw new Error('Solde du compte technique escrow incohérent.');
 }
 function publicOrder(row:any,includePhone=false){return {id:row.id,seller_id:row.seller_id,seller_name:row.seller_name,seller_code:row.seller_code,buyer_id:row.buyer_id,buyer_name:row.buyer_name,buyer_code:row.buyer_code,currency_code:row.currency_code,app_amount:Number(row.app_amount),mobile_amount_xaf:Number(row.mobile_amount_xaf),provider:row.provider,status:row.status,buyer_paid_confirmed:row.buyer_paid_confirmed,seller_received_confirmed:row.seller_received_confirmed,expires_at:row.expires_at,created_at:row.created_at,dispute_reason:row.dispute_reason,...(includePhone?{seller_phone:row.seller_phone,seller_account_name:row.seller_account_name}:{})};}
