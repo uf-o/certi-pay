@@ -8,7 +8,15 @@ export const AgentSalaryCard: React.FC = () => {
   const isFr = language === 'fr';
 
   useEffect(() => {
-    if (currentUser) void refreshAgentSalaryStatus();
+    if (!currentUser) return;
+    void refreshAgentSalaryStatus();
+    const refreshTimer = window.setInterval(() => void refreshAgentSalaryStatus(), 60_000);
+    const handleFocus = () => void refreshAgentSalaryStatus();
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      window.clearInterval(refreshTimer);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, [currentUser?.id]);
 
   if (!currentUser) return null;
