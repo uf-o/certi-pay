@@ -2745,7 +2745,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const user = masterDb.getUser(userId);
       if (!user) return res.status(404).json({ success: false, error: 'Compte utilisateur introuvable.' });
       const now = new Date();
-      const txId = `tx_agent_salary_${now.getTime()}_${crypto.randomBytes(4).toString('hex')}`;
+      const txId = `tx_agent_salary_${now.getTime()}_${randomBytes(4).toString('hex')}`;
       const transaction: any = {
         id: txId,
         type: 'REFILL',
