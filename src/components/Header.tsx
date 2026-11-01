@@ -24,9 +24,6 @@ import {
   Wallet,
   Users,
   Banknote,
-  Store,
-  Heart,
-  Globe,
   Coins
 } from 'lucide-react';
 
@@ -58,138 +55,18 @@ export const Header: React.FC = () => {
   // Total portfolio converted
   const portfolio = getTotalPortfolioInCurrency ? getTotalPortfolioInCurrency(displayCurrency) : { formatted: '$4,850.00' };
 
-  // 10 P2P MONÉTIQUE & FINANCIAL SUB-CATEGORIES
+  // Services P2P conservés dans la navigation principale.
   const p2pTabs = [
-    {
-      id: 'refill',
-      num: 0,
-      code: 'P-00',
-      label: isFr ? 'Recharger' : 'Refill',
-      fullLabel: isFr ? '0. Recharger mon Portefeuille (+$1,000 & +100 CTR)' : '0. Refill My Wallet (+$1,000 & +100 CTR)',
-      desc: isFr ? 'Crédit instantané de 1 000 $ USD et 100 CTR sur votre compte en un seul clic' : 'Instant 1-click deposit of $1,000 USD and 100 CTR into your wallet',
-      icon: Coins,
-      badge: '+$1,000'
-    },
-    {
-      id: 'transfer',
-      num: 1,
-      code: 'P-01',
-      label: isFr ? 'Virement P2P' : 'P2P Transfer',
-      fullLabel: isFr ? '1. Virement P2P Immédiat' : '1. Instant P2P Transfer',
-      desc: isFr ? 'Virement immédiat de monnaie digitale entre comptes certifiés (0% frais)' : 'Instant digital currency transfer between certified accounts (0% fee)',
-      icon: Send,
-      badge: '0% FRAIS'
-    },
-    {
-      id: 'swap',
-      num: 2,
-      code: 'P-02',
-      label: isFr ? 'Conversion' : 'Instant FX',
-      fullLabel: isFr ? '2. Conversion Instantanée (0% FX)' : '2. Instant Conversion (0% FX)',
-      desc: isFr ? 'Conversion multidevises instantanée aux taux officiels ($ USD, EUR, FCFA, CTR)' : 'Instant multi-currency conversion with official forex rates',
-      icon: Zap,
-      badge: '0% FX'
-    },
-    {
-      id: 'payment_link',
-      num: 3,
-      code: 'P-03',
-      label: isFr ? 'Lien de Paiement' : 'Payment Link',
-      fullLabel: isFr ? '3. Lien de Paiement' : '3. Payment Link',
-      desc: isFr ? 'Génération de lien de paiement et réclamation directe instantanée' : 'Generate payment claim links with single-click settlement',
-      icon: Link2,
-      badge: 'LIEN RAPIDE'
-    },
-    {
-      id: 'receive',
-      num: 4,
-      code: 'P-04',
-      label: isFr ? 'Recevoir & ID' : 'Receive & ID',
-      fullLabel: isFr ? '4. Recevoir & QR ID' : '4. Receive & QR ID',
-      desc: isFr ? 'Votre Code Certifié officiel, coordonnées bancaires et QR Code de réception' : 'Your unique Certified ID, receiving QR Code & payment details',
-      icon: QrCode,
-      badge: 'QR CODE'
-    },
-    {
-      id: 'budget',
-      num: 5,
-      code: 'P-05',
-      label: isFr ? 'Budget Projet' : 'Project Budget',
-      fullLabel: isFr ? '5. Budget projet & Dépenses' : '5. Project Budget & Expenses',
-      desc: isFr ? 'Gérer le budget d’un projet et envoyer des règlements directs aux prestataires' : 'Manage project budgets and send direct settlements to providers',
-      icon: Banknote,
-      badge: 'BUDGET'
-    },
-    {
-      id: 'history',
-      num: 6,
-      code: 'P-06',
-      label: isFr ? 'Grand Livre' : 'Ledger & Receipts',
-      fullLabel: isFr ? '6. Grand Livre & Reçus Scellés' : '6. Immutable Ledger & Receipts',
-      desc: isFr ? 'Grand livre comptable immuable, reçu cryptographique scellé par SHA-256' : 'Immutable audit ledger, cryptographic receipts with SHA-256 seal',
-      icon: FileText,
-      badge: 'ACID AUDIT'
-    },
-    {
-      id: 'referral',
-      num: 7,
-      code: 'P-07',
-      label: isFr ? 'Parrainage' : 'Referral',
-      fullLabel: isFr ? '7. Parrainage (Missions 24h)' : '7. Referrals (24h Missions)',
-      desc: isFr ? 'Missions quotidiennes de parrainage récompensées, primes cash et dividendes' : 'Daily rewarded referral missions, cash bonuses per friend and dividends',
-      icon: Gift,
-      badge: '24H BONUS'
-    },
-    {
-      id: 'network',
-      num: 8,
-      code: 'P-08',
-      label: isFr ? 'Réseau Pro' : 'Pro Network',
-      fullLabel: isFr ? '8. Réseau professionnel & Contacts' : '8. Professional Network & Contacts',
-      desc: isFr ? 'Découvrir des contacts certifiés, les ajouter pour des envois rapides et discuter' : 'Discover certified contacts, save them for rapid transfers and chat',
-      icon: Users,
-      badge: 'CONTACTS'
-    },
-    {
-      id: 'profile',
-      num: 9,
-      code: 'P-09',
-      label: isFr ? 'Coffre Multi-Devises' : 'Multi-Currency Vault',
-      fullLabel: isFr ? '9. Coffre Multi-Devises' : '9. Multi-Currency Vault',
-      desc: isFr ? 'Coffre-fort multidevises sécurisé ($ USD, EUR, GBP, FCFA, Points CTR)' : 'Multi-currency treasury holding USD, EUR, FCFA, GBP & CTR',
-      icon: Wallet,
-      badge: 'COFFRE'
-    },
-    {
-      id: 'merchants',
-      num: 10,
-      code: 'P-10',
-      label: isFr ? 'Marchands W3C' : 'Merchants W3C',
-      fullLabel: isFr ? '10. Sites Marchands & Traçabilité W3C' : '10. Merchant Sites & W3C Telemetry',
-      desc: isFr ? 'Kit d’intégration e-commerce, clés marchandes et traçabilité en temps réel des sites installés' : 'E-commerce SDK kit, merchant API keys & real-time telemetry of installed stores',
-      icon: Store,
-      badge: 'W3C TRACKER'
-    },
-    {
-      id: 'aid',
-      num: 11,
-      code: 'P-11',
-      label: isFr ? 'Aide' : 'Philanthropic Aid',
-      fullLabel: isFr ? '11. Aide Philanthropique & Dons' : '11. Philanthropic Aid & Grants',
-      desc: isFr ? 'Fonds philanthropique universel : recevez directement des dons sur votre compte dans la devise de votre choix' : 'Universal philanthropic fund: receive grants and donations directly into your account in your chosen currency',
-      icon: Heart,
-      badge: 'PHILANTHROPIE'
-    },
-    {
-      id: 'ilp',
-      num: 12,
-      code: 'P-12',
-      label: isFr ? 'Pont ILP / OTC' : 'ILP & OTC Bridge',
-      fullLabel: isFr ? '12. Pont Interledger & Rafiki (Open Payments OTC)' : '12. Interledger & Rafiki OTC Bridge',
-      desc: isFr ? 'Virements & swaps sortants automatisés vers MTN MoMo, Orange Money, Wafacash via l’API Open Payments' : 'Automated outgoing payouts & swaps to MTN MoMo, Orange Money, Wafacash via Open Payments API',
-      icon: Globe,
-      badge: 'RAFIKI ILP'
-    }
+    { id:'refill', num:0, code:'P-00', label:isFr?'Recharger':'Refill', fullLabel:isFr?'0. Recharger mon portefeuille':'0. Refill my wallet', desc:isFr?'Créditer votre portefeuille':'Add funds to your wallet', icon:Coins, badge:'RECHARGE' },
+    { id:'transfer', num:1, code:'P-01', label:isFr?'Virement P2P':'P2P Transfer', fullLabel:isFr?'1. Virement P2P':'1. P2P Transfer', desc:isFr?'Transfert entre comptes Certi Pay':'Transfers between Certi Pay accounts', icon:Send, badge:'P2P' },
+    { id:'swap', num:2, code:'P-02', label:isFr?'Conversion':'Conversion', fullLabel:isFr?'2. Conversion':'2. Currency exchange', desc:isFr?'Conversion multidevises':'Multi-currency conversion', icon:Zap, badge:'FX' },
+    { id:'payment_link', num:3, code:'P-03', label:isFr?'Lien de paiement':'Payment link', fullLabel:isFr?'3. Lien de paiement':'3. Payment link', desc:isFr?'Créer et réclamer un lien de paiement':'Create and claim payment links', icon:Link2, badge:'LIEN' },
+    { id:'receive', num:4, code:'P-04', label:isFr?'Recevoir & ID':'Receive & ID', fullLabel:isFr?'4. Recevoir & QR ID':'4. Receive & QR ID', desc:isFr?'Votre identifiant et QR de réception':'Your receiving ID and QR code', icon:QrCode, badge:'QR' },
+    { id:'payout', num:5, code:'P-05', label:isFr?'Payout / Retraits':'Payout / Withdrawals', fullLabel:isFr?'5. Payout / Retraits Mobile Money':'5. Mobile Money Payout / Withdrawals', desc:isFr?'Échange P2P MoMo / Orange Money protégé par séquestre':'Escrow-protected P2P exchange using MTN MoMo or Orange Money', icon:Banknote, badge:'ESCROW' },
+    { id:'history', num:6, code:'P-06', label:isFr?'Grand livre':'Ledger', fullLabel:isFr?'6. Grand livre & reçus':'6. Ledger & receipts', desc:isFr?'Historique et reçus des transactions':'Transaction history and receipts', icon:FileText, badge:'AUDIT' },
+    { id:'referral', num:7, code:'P-07', label:isFr?'Parrainage':'Referral', fullLabel:isFr?'7. Parrainage':'7. Referral', desc:isFr?'Missions et récompenses':'Missions and rewards', icon:Gift, badge:'BONUS' },
+    { id:'network', num:8, code:'P-08', label:isFr?'Réseau Pro':'Pro Network', fullLabel:isFr?'8. Réseau professionnel':'8. Professional network', desc:isFr?'Contacts Certi Pay':'Certi Pay contacts', icon:Users, badge:'CONTACTS' },
+    { id:'profile', num:9, code:'P-09', label:isFr?'Coffre':'Vault', fullLabel:isFr?'9. Coffre multidevises':'9. Multi-currency vault', desc:isFr?'Soldes et paramètres du compte':'Account balances and settings', icon:Wallet, badge:'COFFRE' }
   ];
 
   const currentTabObj = p2pTabs.find(t => t.id === payTab) || p2pTabs[0];
@@ -486,7 +363,7 @@ export const Header: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="font-mono font-black text-xs sm:text-sm uppercase tracking-wider text-[#0F172A]">
-                      {isFr ? "Menu des Services & Accès au Compte (1 → 11)" : "Services Menu & Account Access (1 → 11)"}
+                      {isFr ? "Menu des Services & Accès au Compte (0 → 9)" : "Services Menu & Account Access (0 → 9)"}
                     </h3>
                     <p className="text-[10px] sm:text-[11px] font-mono text-[#64748B]">
                       {isFr ? "Sélectionnez un service monétique ou gérez votre profil et connexion." : "Select a monetic service or manage your profile and account login."}
@@ -564,7 +441,7 @@ export const Header: React.FC = () => {
                 </div>
               </div>
 
-              {/* LIST OF 9 P2P SUB-CATEGORIES */}
+              {/* LIST OF P2P SERVICES */}
               <div className="flex flex-col space-y-2">
                 {p2pTabs.map(tab => {
                   const isCurrent = payTab === tab.id;

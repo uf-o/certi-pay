@@ -1,0 +1,27 @@
+CREATE TABLE IF NOT EXISTS public.certified_escrow_orders (
+ id text PRIMARY KEY, seller_id text NOT NULL, seller_name text NOT NULL, seller_code text NOT NULL,
+ buyer_id text, buyer_name text, buyer_code text, currency_code text NOT NULL,
+ app_amount_minor bigint NOT NULL CHECK (app_amount_minor > 0), app_amount numeric(20,6) NOT NULL,
+ mobile_amount_xaf bigint NOT NULL CHECK (mobile_amount_xaf > 0),
+ provider text NOT NULL CHECK (provider IN ('MTN_MOMO','ORANGE_MONEY')),
+ seller_phone text NOT NULL, seller_account_name text NOT NULL,
+ status text NOT NULL CHECK (status IN ('OPEN','MATCHED','DISPUTED','COMPLETED','CANCELLED')),
+ buyer_paid_confirmed boolean NOT NULL DEFAULT false, seller_received_confirmed boolean NOT NULL DEFAULT false,
+ expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(), dispute_reason text, closed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS certified_escrow_orders_status_expiry_idx ON public.certified_escrow_orders(status, expires_at);
+CREATE TABLE IF NOT EXISTS public.certified_escrow_accounts (
+ currency_code text PRIMARY KEY, balance_minor bigint NOT NULL DEFAULT 0 CHECK (balance_minor >= 0), updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.certified_escrow_ledger (
+ id bigserial PRIMARY KEY, order_id text NOT NULL, entry_type text NOT NULL,
+ currency_code text NOT NULL, amount_minor bigint NOT NULL, actor_user_id text,
+ details jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.certified_escrow_proofs (
+ id text PRIMARY KEY, order_id text NOT NULL REFERENCES public.certified_escrow_orders(id),
+ uploaded_by text NOT NULL, file_name text NOT NULL, mime_type text NOT NULL, content bytea NOT NULL,
+ sha256 text NOT NULL, transaction_reference text, note text, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS certified_escrow_proofs_order_idx ON public.certified_escrow_proofs(order_id,created_at);

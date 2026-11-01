@@ -1650,6 +1650,16 @@ class MasterDatabase {
     return this.rates.get(`${fromCurrency}_${toCurrency}`);
   }
 
+  // Refresh the process cache from the authoritative Neon financial snapshot.
+  public async refreshFinancialBalancesFromNeon(): Promise<void> {
+    const state = await NeonFinancialStore.loadState();
+    if (!state || !Array.isArray(state.balances)) return;
+    this.balances.clear();
+    state.balances.forEach((item: { userId: string; balances: Record<string, number> }) => {
+      this.balances.set(item.userId, new Map(Object.entries(item.balances || {}).map(([code, amount]) => [code, Number(amount)])));
+    });
+  }
+
   public getUserBalances(userId: string): UserBalance[] {
     const isInfinite = isInfiniteUser(userId);
     const userMap = this.balances.get(userId) || new Map<string, number>();
