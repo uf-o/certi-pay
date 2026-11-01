@@ -23,7 +23,7 @@ import {
   FileText,
   Wallet,
   Users,
-  Banknote,
+  BookOpen,
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -63,7 +63,8 @@ export const Header: React.FC = () => {
     { id:'history', num:5, code:'P-05', label:isFr?'Grand livre':'Ledger', fullLabel:isFr?'5. Grand livre & reçus':'5. Ledger & receipts', desc:isFr?'Historique et reçus des transactions':'Transaction history and receipts', icon:FileText, badge:'AUDIT' },
     { id:'referral', num:6, code:'P-06', label:isFr?'Parrainage':'Referral', fullLabel:isFr?'6. Parrainage':'6. Referral', desc:isFr?'Missions et récompenses':'Missions and rewards', icon:Gift, badge:'BONUS' },
     { id:'network', num:7, code:'P-07', label:isFr?'Réseau Pro':'Pro Network', fullLabel:isFr?'7. Réseau professionnel':'7. Professional network', desc:isFr?'Contacts Certi Pay':'Certi Pay contacts', icon:Users, badge:'CONTACTS' },
-    { id:'profile', num:8, code:'P-08', label:isFr?'Coffre':'Vault', fullLabel:isFr?'8. Coffre multidevises':'8. Multi-currency vault', desc:isFr?'Soldes et paramètres du compte':'Account balances and settings', icon:Wallet, badge:'COFFRE' }
+    { id:'profile', num:8, code:'P-08', label:isFr?'Coffre':'Vault', fullLabel:isFr?'8. Coffre multidevises':'8. Multi-currency vault', desc:isFr?'Soldes et paramètres du compte':'Account balances and settings', icon:Wallet, badge:'COFFRE' },
+    { id:'agent_guide', num:9, code:'P-09', label:isFr?'Guide Agents':'Agent Guide', fullLabel:isFr?'9. Guide des agents Mobile Money':'9. Mobile Money Agent Guide', desc:isFr?'Fonctionnalités, cash-in, cash-out et conditions':'Features, cash-in, cash-out and requirements', icon:BookOpen, badge:'GUIDE' }
   ];
 
   const currentTabObj = p2pTabs.find(t => t.id === payTab) || p2pTabs[0];
