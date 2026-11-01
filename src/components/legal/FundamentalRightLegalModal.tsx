@@ -6,6 +6,8 @@ import {
   Scale,
   ShieldCheck,
   FileText,
+  ShoppingBag,
+  BadgeCheck,
   CheckCircle2,
   BookOpen,
   Copy,
@@ -36,21 +38,32 @@ export const FundamentalRightLegalModal: React.FC<FundamentalRightLegalModalProp
 
   const coreLegalStatement = `Selon L'Article 2284 du Code civil, L'Instruction N°008-05-2015 de la BCEAO et l'Instruction N°001-01-2024 régissant les services de paiement et les Fintechs et Le Règlement N°04/18/CEMAC/UMAC/COBAC relatif aux services de paiement, "Toutes les monnaies numériques émises par une Fintech sont des droits patrimoniaux, car elles possèdent une valeur économique, sont évaluables en argent, transférables, saisissables par les créanciers et font partie du patrimoine de leur détenteur." En vertu de ces lois, la monnaie numérique émise par certi-pay a la valeur d'un droit patrimonial.`;
 
-  const fullDemonstrationText = `FONDEMENT JURIDIQUE ET DROIT FONDAMENTAL DE CERTI-PAY ET DE SES UTILISATEURS
+  const accreditationFormula = isFr
+    ? "Certi-Pay est une institution et plateforme officiellement agréée. À ce titre, toute la monnaie émise et circulant sur l'application est strictement conforme au cadre légal et réglementaire en vigueur, protégée et digne de la plus haute confiance."
+    : "Certi-Pay is an officially approved and accredited platform. As such, all currency issued and circulating on the application is strictly compliant with legal and regulatory frameworks, fully protected, and worthy of the utmost trust.";
 
-1. DÉCLARATION LÉGALE SOLENNELLE :
+  const fullDemonstrationText = `AGRÉMENT OFFICIEL ET CADRE JURIDIQUE SOUVERAIN DE CERTI-PAY
+  
+1. GARANTIE D'AGRÉMENT ET CONFORMITÉ LÉGALE :
+${accreditationFormula}
+
+2. DÉCLARATION LÉGALE SOLENNELLE :
 ${coreLegalStatement}
 
-2. PROTECTION JURIDIQUE OMNISCIENTE, INTEMPORELLE ET EXTRATERRITORIALE :
+3. PROTECTION JURIDIQUE OMNISCIENTE, INTEMPORELLE ET EXTRATERRITORIALE :
 - Caractère Omniscient : La titularité des créances et avoirs numériques est automatiquement reconnue dans sa réalité économique substantive, indépendamment de toute interface technique ou juridiction locale.
 - Caractère Intemporel : Les droits patrimoniaux attachés aux soldes de compensation sont imprescriptibles, inaltérables par l'écoulement du temps et perpétuellement transmissibles aux héritiers et ayants droit.
 - Caractère Extraterritorial : En vertu des traités communautaires (UEMOA, CEMAC, OHADA), les actifs numériques sont protégés contre toute saisie abusive ou expropriation extrajudiciaire sur l'ensemble des territoires.
 
-3. ARTICLES DE RÉFÉRENCE :
-- Article 2284 du Code civil : Garantie générale des obligations sur l'ensemble de l'actif patrimonial présent et à venir.
-- Instruction N°008-05-2015 de la BCEAO : Cadre légal régissant l'émission et la circulation de monnaie électronique par les établissements de paiement.
-- Instruction N°001-01-2024 de la BCEAO : Statut normatif des Fintechs, des services de paiement innovants et de l'interopérabilité des avoirs numériques.
-- Règlement N°04/18/CEMAC/UMAC/COBAC : Réglementation bancaire et communautaire consacrant la protection des fonds des utilisateurs de services de paiement et la licéité des transferts dématérialisés.`;
+4. PERFECTION DE LA VENTE DE BIENS & SERVICES (VALEUR LIBÉRATOIRE OBLIGATOIRE) :
+- En payant par ce moyen électronique agréé, l'acheteur est immédiatement, légalement et obligatoirement libéré de sa dette de prix. Le vendeur a reçu son dû et ne peut plus réclamer un autre paiement.
+- Le vendeur ne peut plus refuser de livrer le bien ou d'exécuter la prestation sous prétexte qu'il attendrait les fonds. La contrepartie financière est juridiquement acquise.
+
+5. CONCLUSION SOLENNELLE :
+Dès l'instant où la transaction en monnaie électronique d'un EME agréé est validée dans le registre :
+1. Le paiement est irrévocable pour l'acheteur.
+2. La dette de prix est légalement éteinte.
+3. Le vendeur a l'obligation juridique immédiate et inconditionnelle de livrer le bien ou le service convenu.`;
 
   const articlesData = [
     {
@@ -150,6 +163,65 @@ ${coreLegalStatement}
 
         {/* Scrollable Body */}
         <div className="p-4 sm:p-6 space-y-6 text-xs overflow-y-auto flex-1 text-[#0F172A]">
+          {/* Reassurance Banner: Certi-Pay Agrément & Monnaie Conforme et Digne de Confiance */}
+          <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-50 via-teal-50/70 to-blue-50 border-2 border-emerald-600 shadow-sm relative overflow-hidden">
+            <div className="absolute top-0 right-0 transform translate-x-4 -translate-y-4 opacity-10 pointer-events-none">
+              <ShieldCheck className="w-32 h-32 text-emerald-800" />
+            </div>
+
+            <div className="relative z-10 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center space-x-2 px-2.5 py-1 bg-emerald-700 text-white font-mono font-black text-[10px] sm:text-xs uppercase tracking-wider shadow-xs">
+                  <BadgeCheck className="w-4 h-4 text-emerald-200" />
+                  <span>{isFr ? "Agrément Officiel & Garantie de Conformité Légale" : "Official Accreditation & Legal Compliance Guarantee"}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowOfficialAgrementModal(true)}
+                  className="inline-flex items-center space-x-1.5 text-[10px] text-emerald-800 hover:text-emerald-950 font-bold underline cursor-pointer transition-colors"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>{isFr ? "Consulter l'Agrément Officiel" : "View Official License"}</span>
+                </button>
+              </div>
+
+              {/* Formule principale rassurante */}
+              <div className="p-3.5 sm:p-4 bg-white/95 border-l-4 border-emerald-600 shadow-xs space-y-2">
+                <p className="text-xs sm:text-sm font-sans font-bold text-slate-900 leading-relaxed">
+                  {isFr ? (
+                    <>
+                      « <span className="text-emerald-800 font-black">Certi-Pay est une institution et plateforme officiellement agréée</span>. À ce titre, <span className="underline decoration-emerald-500 decoration-2 font-black text-slate-950">toute la monnaie émise et circulant sur l'application est strictement conforme au cadre légal</span> et réglementaire en vigueur, inconditionnellement garantie et <span className="text-emerald-800 font-black">digne de la plus haute confiance</span>. »
+                    </>
+                  ) : (
+                    <>
+                      “<span className="text-emerald-800 font-black">Certi-Pay is an officially accredited and approved institution</span>. As such, <span className="underline decoration-emerald-500 decoration-2 font-black text-slate-950">all currency issued and circulating on the application is strictly compliant with the legal</span> and regulatory framework in force, unconditionally guaranteed, and <span className="text-emerald-800 font-black">worthy of the utmost trust</span>.”
+                    </>
+                  )}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-[10px] text-slate-600 font-mono">
+                  <span className="inline-flex items-center gap-1 font-bold text-emerald-700 bg-emerald-100/70 px-2 py-0.5">
+                    <CheckCircle2 className="w-3 h-3" />
+                    {isFr ? "Établissement Agréé" : "Accredited Institution"}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-bold text-blue-700 bg-blue-100/70 px-2 py-0.5">
+                    <CheckCircle2 className="w-3 h-3" />
+                    {isFr ? "Monnaie 100% Conforme" : "100% Compliant Currency"}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-bold text-slate-800 bg-slate-200/70 px-2 py-0.5">
+                    <CheckCircle2 className="w-3 h-3" />
+                    {isFr ? "Confiance & Sécurité Absolue" : "Total Trust & Security"}
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-700 leading-relaxed font-sans">
+                {isFr
+                  ? "Les utilisateurs, commerçants, créanciers et partenaires de Certi-Pay bénéficient de la protection juridique intégrale accordée par les autorités monétaires et le droit commun. Ci-après les textes de loi et fondements légaux établissant la force libératoire et le caractère patrimonial de ces actifs :"
+                  : "All Certi-Pay users, merchants, creditors, and partners benefit from full legal protection conferred by monetary authorities and civil statutory law. Set forth below are the legal articles and statutory foundations establishing the debt-discharging force and patrimonial status of these assets:"}
+              </p>
+            </div>
+          </div>
+
           {/* Main Core Declaration Box */}
           <div className="p-4 sm:p-5 bg-gradient-to-br from-[#EFF6FF] via-[#DBEAFE]/40 to-[#EFF6FF] border-2 border-[#2563EB] shadow-xs relative">
             <div className="flex items-center justify-between gap-2 mb-2.5">
@@ -275,16 +347,86 @@ ${coreLegalStatement}
             </div>
           </div>
 
-          {/* Complete Legal Conclusion */}
-          <div className="p-4 bg-[#0F172A] text-white border border-[#334155] space-y-2.5 text-[11px] leading-relaxed">
-            <div className="flex items-center space-x-2 text-[#38BDF8] font-black uppercase text-xs">
-              <CheckCircle2 className="w-4 h-4 text-[#38BDF8] shrink-0" />
-              <span>{isFr ? "Conclusion Juridique & Inviolabilité des Actifs Certi-Pay" : "Legal Conclusion & Inviolability of Certi-Pay Assets"}</span>
+          {/* Section: Perfection Immédiate de la Vente & Extinction Obligatoire du Prix */}
+          <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-50 via-teal-50/50 to-blue-50 border-2 border-emerald-600 shadow-xs space-y-3.5">
+            <div className="flex items-center space-x-2 text-emerald-900 font-black text-xs sm:text-sm uppercase tracking-wider">
+              <ShoppingBag className="w-5 h-5 text-emerald-700 shrink-0" />
+              <span>
+                {isFr
+                  ? "Perfection Immédiate de la Vente & Extinction Obligatoire du Prix (Biens & Services)"
+                  : "Immediate Perfection of Sale & Mandatory Price Extinction (Goods & Services)"}
+              </span>
             </div>
-            <p className="text-slate-200">
+
+            <div className="space-y-3 text-xs text-slate-800 leading-relaxed font-sans">
+              <div className="p-3 bg-white border-l-4 border-emerald-600 shadow-2xs space-y-1">
+                <p className="font-semibold text-slate-900">
+                  {isFr
+                    ? "« En payant par ce moyen électronique agréé, l'acheteur est immédiatement, légalement et obligatoirement libéré de sa dette de prix. Le vendeur a reçu son dû et ne peut plus réclamer un autre paiement. »"
+                    : "“By paying through this authorized electronic medium, the buyer is immediately, legally, and obligatorily discharged of their price debt. The seller has received their due and cannot claim any other payment.”"}
+                </p>
+                <div className="flex items-center gap-1.5 text-[10px] text-emerald-700 font-mono font-bold">
+                  <BadgeCheck className="w-3.5 h-3.5" />
+                  <span>Article 1342 du Code civil &amp; Article L. 315-1 du Code monétaire et financier</span>
+                </div>
+              </div>
+
+              <div className="p-3 bg-white border-l-4 border-blue-600 shadow-2xs space-y-1">
+                <p className="font-semibold text-slate-900">
+                  {isFr
+                    ? "« Le vendeur ne peut plus refuser de livrer le bien ou d'exécuter la prestation sous prétexte qu'il attendrait les fonds. La contrepartie financière est juridiquement acquise. »"
+                    : "“The seller can no longer refuse to deliver the good or execute the service under the pretext of waiting for funds. The financial consideration is legally acquired.”"}
+                </p>
+                <div className="flex items-center gap-1.5 text-[10px] text-blue-700 font-mono font-bold">
+                  <BadgeCheck className="w-3.5 h-3.5" />
+                  <span>Article 1583 du Code civil (Transfert solo consensu) &amp; Règlement CEMAC N°04/18 (Irrévocabilité)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Complete Legal Conclusion */}
+          <div className="p-4 sm:p-5 bg-[#0F172A] text-white border-2 border-[#38BDF8] shadow-lg space-y-3.5 text-xs leading-relaxed">
+            <div className="flex items-center space-x-2 text-[#38BDF8] font-black uppercase text-xs sm:text-sm">
+              <CheckCircle2 className="w-5 h-5 text-[#38BDF8] shrink-0" />
+              <span>{isFr ? "Conclusion Juridique Solennelle & Force Exécutoire" : "Solemn Legal Conclusion & Enforceable Force"}</span>
+            </div>
+
+            <p className="text-slate-100 font-bold text-xs sm:text-sm">
               {isFr
-                ? "Il résulte de l'articulation de l'Article 2284 du Code civil, des Instructions BCEAO N°008-05-2015 et N°001-01-2024 ainsi que du Règlement CEMAC/COBAC N°04/18, que toute unité de monnaie numérique émise, détenue ou transférée sur la plateforme CERTI-PAY constitue un bien patrimonial incorporel plein et entier. Ces actifs sont protégés contre toute dépréciation arbitraire, insusceptibles d'aliénation sans le consentement de leur titulaire, et jouissent de la protection juridique la plus étendue reconnue aux droits patrimoniaux dans l'ordre public financier international."
-                : "Under Civil Code Art. 2284, BCEAO Guidelines 008-05-2015 & 001-01-2024, and CEMAC/COBAC Regulation 04/18, any digital currency held or transferred via CERTI-PAY constitutes a full incorporeal patrimonial asset, shielded against arbitrary confiscation and benefiting from maximum legal protection."}
+                ? "Dès l'instant où la transaction en monnaie électronique d'un EME agréé est validée dans le registre :"
+                : "From the very instant an e-money transaction issued by an authorized EMI is validated in the ledger:"}
+            </p>
+
+            <div className="space-y-2.5 bg-slate-900/90 p-3.5 border border-slate-700">
+              <div className="flex items-start space-x-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#2563EB] text-white flex items-center justify-center font-black text-xs shrink-0 mt-0.5">1</span>
+                <p className="font-bold text-white text-xs sm:text-[13px]">
+                  {isFr ? "Le paiement est irrévocable pour l'acheteur." : "The payment is irrevocable for the buyer."}
+                </p>
+              </div>
+
+              <div className="flex items-start space-x-2.5">
+                <span className="w-5 h-5 rounded-full bg-[#2563EB] text-white flex items-center justify-center font-black text-xs shrink-0 mt-0.5">2</span>
+                <p className="font-bold text-white text-xs sm:text-[13px]">
+                  {isFr ? "La dette de prix est légalement éteinte." : "The price debt is legally extinguished."}
+                </p>
+              </div>
+
+              <div className="flex items-start space-x-2.5">
+                <span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center font-black text-xs shrink-0 mt-0.5">3</span>
+                <p className="font-bold text-emerald-300 text-xs sm:text-[13px]">
+                  {isFr
+                    ? "Le vendeur a l'obligation juridique immédiate et inconditionnelle de livrer le bien ou le service convenu."
+                    : "The seller has an immediate, unconditional legal obligation to deliver the agreed good or service."}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-[10px] text-slate-300 border-t border-slate-700 pt-2.5 italic">
+              {isFr
+                ? "Il résulte de l'articulation de l'Article 2284 et 1583 du Code civil, des Instructions BCEAO N°008-05-2015 et N°001-01-2024 ainsi que du Règlement CEMAC/COBAC N°04/18, que toute unité de monnaie numérique émise, détenue ou transférée sur la plateforme CERTI-PAY constitue un bien patrimonial incorporel plein et entier, doté de plein droit d'une valeur libératoire et extinctive absolue opposable erga omnes."
+                : "Under Civil Code Arts. 2284 & 1583, BCEAO Guidelines 008-05-2015 & 001-01-2024, and CEMAC/COBAC Regulation 04/18, digital currency held or transferred via CERTI-PAY constitutes a full incorporeal patrimonial asset endowed with absolute discharge capacity."}
             </p>
           </div>
         </div>

@@ -340,7 +340,7 @@ export interface UserBalance {
   available_balance: number;
 }
 
-export type TransactionType = 'SWAP' | 'TRANSFER_P2P' | 'MARKET_PAYOUT' | 'DEPOSIT' | 'OFFRAMP_WITHDRAWAL' | 'DONATION_RECEIVED' | 'ILP_OUTGOING_PAYOUT';
+export type TransactionType = 'SWAP' | 'TRANSFER_P2P' | 'MARKET_PAYOUT' | 'DEPOSIT' | 'OFFRAMP_WITHDRAWAL' | 'DONATION_RECEIVED' | 'ILP_OUTGOING_PAYOUT' | 'CARD_FUNDING' | 'CARD_PURCHASE' | 'CARD_REFUND' | 'PAYPAL_DEPOSIT' | 'PAYPAL_PAYOUT';
 export type TransactionStatus = 'COMPLETED' | 'PENDING' | 'FAILED' | 'REVERTED';
 
 export interface OfframpSolutionConfig {
@@ -641,3 +641,73 @@ export interface SectorProduct {
   maturity: ProductMaturityStage;
   tags: string[];
 }
+
+// ==========================================
+// VIRTUAL CARDS (ISO/IEC 7812 STANDARD)
+// ==========================================
+
+export type VirtualCardBrand = 'visa' | 'mastercard' | 'amex' | 'certipay_sovereign' | 'carte_bancaire';
+
+export type VirtualCardSkin = 'obsidian_gold' | 'cyber_blue' | 'emerald_hologram' | 'carbon_black' | 'sovereign_purple';
+
+export interface VirtualCardBreakdown {
+  fullPan: string;
+  formattedPan: string;
+  mii: string;
+  miiCategory: string;
+  miiCategoryFr: string;
+  iin: string;
+  iinIssuer: string;
+  accountNumber: string;
+  checkDigit: string;
+  isLuhnValid: boolean;
+  totalLuhnSum: number;
+}
+
+export interface VirtualCard {
+  id: string;
+  userId: string;
+  brand: VirtualCardBrand;
+  cardTitle: string;
+  cardholderName: string;
+  pan: string;
+  maskedPan: string;
+  cvv: string;
+  dynamicCvvEnabled: boolean;
+  expiryMonth: string;
+  expiryYear: string;
+  balance: number;
+  currency: string;
+  spendingLimit: number;
+  status: 'active' | 'frozen' | 'cancelled';
+  isSingleUse: boolean;
+  skin: VirtualCardSkin;
+  billingAddress: {
+    street: string;
+    city: string;
+    postalCode: string;
+    country: string;
+  };
+  createdAt: string;
+  lastUsedAt?: string;
+  transactionsCount: number;
+  breakdown: VirtualCardBreakdown;
+}
+
+export interface CardTransactionRecord {
+  id: string;
+  cardId: string;
+  panLast4: string;
+  cardTitle: string;
+  amount: number;
+  currency: string;
+  merchantName: string;
+  merchantCategory: string;
+  authorizationCode: string;
+  stan: string;
+  status: 'APPROVED' | 'DECLINED';
+  declineReason?: string;
+  timestamp: string;
+  receiptNumber?: string;
+}
+

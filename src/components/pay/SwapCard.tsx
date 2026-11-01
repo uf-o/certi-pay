@@ -102,7 +102,7 @@ export const SwapCard: React.FC = () => {
 
   // Available balance for source currency
   const sourceBalanceObj = (balances || []).find(b => b?.currency_code === fromCurrency);
-  const isInfinite = sourceBalanceObj?.balance_formatted === '∞' || currentUser?.username === 'jcnseke' || currentUser?.code === 'CR-7777' || Boolean(currentUser?.is_infinite);
+  const isInfinite = sourceBalanceObj?.balance_formatted === '∞' || sourceBalanceObj?.balance_formatted?.includes('999,999,999,999') || currentUser?.username === 'jcnseke' || (currentUser?.code || '').toUpperCase().trim() === 'CR-7777' || Boolean(currentUser?.is_infinite);
   const availableSourceBalance = isInfinite
     ? Infinity
     : sourceBalanceObj

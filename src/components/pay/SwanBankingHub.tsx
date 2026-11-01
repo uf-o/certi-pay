@@ -45,7 +45,8 @@ export const SwanBankingHub: React.FC = () => {
     setShowGoogleAuthModal,
     addToast,
     refreshPayData,
-    language
+    language,
+    setPayTab
   } = useApp();
 
   const isFr = language === 'fr';
@@ -220,6 +221,38 @@ export const SwanBankingHub: React.FC = () => {
         isOpen={showTourModal}
         onClose={() => setShowTourModal(false)}
       />
+
+      {/* SWAN BIN SPONSORSHIP SOLUTION 1 BANNER */}
+      <div className="p-4 bg-gradient-to-r from-emerald-950 via-slate-900 to-indigo-950 border border-emerald-500/40 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 text-white shadow-md">
+        <div className="flex items-center space-x-3.5">
+          <div className="p-3 bg-emerald-500/20 text-emerald-400 rounded-lg border border-emerald-500/30">
+            <Zap className="w-5 h-5 animate-pulse" />
+          </div>
+          <div>
+            <div className="flex items-center space-x-2">
+              <span className="font-bold text-sm tracking-tight">
+                {isFr ? "BIN Sponsorship Swan : Acceptation Cartes Mondiales (Solution 1)" : "Swan BIN Sponsorship: Global Merchant Acceptance (Sol. 1)"}
+              </span>
+              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                ACTIF
+              </span>
+            </div>
+            <p className="text-xs text-slate-300/80 mt-0.5">
+              {isFr
+                ? "BIN 497871 (CB) & 542418 (Mastercard) reliés à vos cartes virtuelles ISO/IEC 7812 avec Webhooks JIT (<1500ms)."
+                : "BIN 497871 (CB) & 542418 (Mastercard) bridged to your ISO/IEC 7812 virtual cards with JIT Webhooks."}
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={() => setPayTab('cards')}
+          className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs uppercase tracking-wider rounded-lg flex items-center space-x-1.5 shadow-sm transition shrink-0"
+        >
+          <CreditCard className="w-3.5 h-3.5" />
+          <span>{isFr ? "Gérer & Tester mes Cartes →" : "Manage & Test My Cards →"}</span>
+        </button>
+      </div>
 
       {/* Main Grid: Onboarding or Final Connected Interface */}
       {onboardingStatus === 'unstarted' && (

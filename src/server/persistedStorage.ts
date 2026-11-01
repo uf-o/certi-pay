@@ -44,6 +44,7 @@ function getFirestoreInstance() {
 
 export class PersistedStorageManager {
   private static isSyncingToFirestore = false;
+  private static isFirestoreQuotaExhausted = false;
 
   /**
    * Persist mutable financial state in versioned Firestore chunks so account data
@@ -66,6 +67,9 @@ export class PersistedStorageManager {
   }
 
   private static async saveFinancialStateToFirestore(state: Record<string, any[]>): Promise<boolean> {
+    if (this.isFirestoreQuotaExhausted) {
+      return false;
+    }
     const db = getFirestoreInstance();
     if (!db) return false;
     try {
@@ -85,7 +89,10 @@ export class PersistedStorageManager {
               items: chunkItems,
               updated_at: new Date().toISOString()
             }).catch(e => {
-              console.warn(`[Storage] Chunk write failed for ${key}_${i}:`, e);
+              const msg = String(e?.message || e || '');
+              if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('Quota limit exceeded') || e?.code === 8) {
+                this.isFirestoreQuotaExhausted = true;
+              }
               throw e;
             })
           );
@@ -96,7 +103,13 @@ export class PersistedStorageManager {
         schema_version: 1, chunk_counts: counts, updated_at: new Date().toISOString()
       });
       return true;
-    } catch (err) {
+    } catch (err: any) {
+      const msg = String(err?.message || err || '');
+      if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('Quota limit exceeded') || err?.code === 8) {
+        this.isFirestoreQuotaExhausted = true;
+        console.warn('[Storage] Firestore free-tier write quota reached. State safely maintained in memory and local storage snapshots.');
+        return false;
+      }
       console.error('[Storage] Error saving financial state snapshot:', err);
       return false;
     }
@@ -163,6 +176,7 @@ export class PersistedStorageManager {
   }
 
   private static async appendFinancialTransactionToFirestore(transaction: Transaction): Promise<boolean> {
+    if (this.isFirestoreQuotaExhausted) return false;
     const db = getFirestoreInstance();
     if (!db) return false;
     try {
@@ -174,7 +188,13 @@ export class PersistedStorageManager {
         ledgerTx.set(ref, sanitized);
       });
       return true;
-    } catch (err) {
+    } catch (err: any) {
+      const msg = String(err?.message || err || '');
+      if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('Quota limit exceeded') || err?.code === 8) {
+        this.isFirestoreQuotaExhausted = true;
+        console.warn('[Storage] Firestore write quota reached during ledger write. Transaction safely recorded in memory.');
+        return false;
+      }
       console.error('[Storage] Error appending immutable financial transaction:', err);
       return false;
     }
@@ -290,6 +310,7 @@ export class PersistedStorageManager {
    * This guarantees durable cloud persistence surviving container re-creation and updates.
    */
   public static async saveCompaniesToFirestore(companies: Company[]): Promise<boolean> {
+    if (this.isFirestoreQuotaExhausted) return false;
     const db = getFirestoreInstance();
     if (!db) return false;
 
@@ -333,7 +354,13 @@ export class PersistedStorageManager {
       await Promise.all(writePromises);
       console.log(`[Storage] Successfully saved ${companies.length} companies to Cloud Firestore collection 'certified_company_catalog'`);
       return true;
-    } catch (err) {
+    } catch (err: any) {
+      const msg = String(err?.message || err || '');
+      if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('Quota limit exceeded') || err?.code === 8) {
+        this.isFirestoreQuotaExhausted = true;
+        console.warn('[Storage] Firestore write quota reached during company catalog sync. Data preserved on disk.');
+        return false;
+      }
       console.error('[Storage] Error saving companies to Cloud Firestore:', err);
       return false;
     } finally {

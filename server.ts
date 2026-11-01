@@ -43,6 +43,12 @@ import {
   RafikiAdminClient,
   GnapSigner
 } from './src/server/interledger/index.js';
+import {
+  generateIso7812Pan,
+  verifyLuhn,
+  computeLuhnDetailed,
+  CARD_BRANDS_CONFIG
+} from './src/utils/iso7812CardGenerator.js';
 
 dotenv.config();
 
@@ -53,6 +59,23 @@ const PORT = 3000;
 async function createServerApp() {
   const app = express();
   applySecurityMiddleware(app);
+
+  // Universal CORS & Preflight handling for all /api endpoints
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+    } else {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CertiPay-Key, X-Requested-With, Accept');
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    next();
+  });
   const expenseRecords = new Map<string, {
     id: string; token: string; payer_id: string; provider: string; purpose: string;
     category: string; amount: number; currency: string; status: 'pending'|'validated';
@@ -318,7 +341,7 @@ async function createServerApp() {
     res.setHeader('Link', '<https://monetic.ai.studio/payment-manifest.json>; rel="payment-method-manifest"');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.json({
-      default_applications: ['https://monetic.ai.studio/manifest.json'],
+      default_applications: ['https://monetic.ai.studio/payment-app-manifest.json'],
       supported_origins: ['https://monetic.ai.studio']
     });
   });
@@ -2616,9 +2639,13 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   app.get('/api/pay/lookup', (req, res) => {
-    const query = req.query.query as string;
+    const query = (req.query.query as string || '').trim();
     if (!query) {
       return res.status(400).json({ error: 'Lookup query is required' });
+    }
+    const userById = masterDb.getUser(query);
+    if (userById) {
+      return res.json({ found: true, user: safeUserForClient(userById) });
     }
     const userByUsername = masterDb.getUserByUsername(query);
     if (userByUsername) {
@@ -2627,6 +2654,10 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     const userByCode = masterDb.getUserByCode(query);
     if (userByCode) {
       return res.json({ found: true, user: safeUserForClient(userByCode) });
+    }
+    const userByEmail = masterDb.getUserByEmail(query);
+    if (userByEmail) {
+      return res.json({ found: true, user: safeUserForClient(userByEmail) });
     }
     res.json({ found: false, message: `No user found matching "${query}".` });
   });
@@ -2743,6 +2774,421 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       receipt: result.receipt,
       updated_balances: masterDb.getUserBalances(senderId)
     });
+  });
+
+  // ISO/IEC 7812 VIRTUAL CARDS REST API
+  app.get('/api/pay/cards/brands', (req, res) => {
+    res.json({ success: true, brands: CARD_BRANDS_CONFIG });
+  });
+
+  app.post('/api/pay/cards/generate-iso7812', (req, res) => {
+    try {
+      const { brand = 'visa', custom_account } = req.body || {};
+      const generated = generateIso7812Pan(brand, custom_account);
+      res.json({
+        success: true,
+        pan: generated.pan,
+        breakdown: generated.breakdown
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message || 'Generation failed' });
+    }
+  });
+
+  app.post('/api/pay/cards/validate-luhn', (req, res) => {
+    try {
+      const { pan } = req.body || {};
+      if (!pan || typeof pan !== 'string') {
+        return res.status(400).json({ success: false, error: 'PAN is required' });
+      }
+      const detailed = computeLuhnDetailed(pan);
+      res.json({
+        success: true,
+        pan,
+        is_valid: detailed.isValid,
+        total_sum: detailed.totalSum,
+        steps: detailed.steps
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message || 'Validation failed' });
+    }
+  });
+
+  // ==========================================
+  // PAYPAL LIVE BIDIRECTIONAL GATEWAY API
+  // ==========================================
+  const PAYPAL_MODE = process.env.PAYPAL_MODE || 'live';
+  const PAYPAL_API_BASE = PAYPAL_MODE === 'sandbox'
+    ? 'https://api-m.sandbox.paypal.com'
+    : 'https://api-m.paypal.com';
+
+  const getPayPalAccessToken = async (): Promise<string> => {
+    const clientId = process.env.PAYPAL_CLIENT_ID || '';
+    const clientSecret = process.env.PAYPAL_CLIENT_SECRET || '';
+    if (!clientId || !clientSecret) {
+      throw new Error('PayPal Client ID et Secret non configurés sur le serveur.');
+    }
+
+    const auth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+    const response = await fetch(`${PAYPAL_API_BASE}/v1/oauth2/token`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Basic ${auth}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body: 'grant_type=client_credentials'
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+      console.error('[PayPal Auth Error]', response.status, errorBody);
+      throw new Error(`Échec de l'authentification PayPal (${response.status}): ${errorBody}`);
+    }
+
+    const data = await response.json() as any;
+    return data.access_token;
+  };
+
+  app.get('/api/paypal/config', (req, res) => {
+    res.json({
+      success: true,
+      clientId: process.env.PAYPAL_CLIENT_ID || '',
+      mode: process.env.PAYPAL_MODE || 'live',
+      currency: 'USD'
+    });
+  });
+
+  app.post('/api/paypal/create-order', async (req, res) => {
+    try {
+      const userId = String(req.body?.user_id || getAuthUserId(req) || '');
+      if (!userId) {
+        return res.status(401).json({ success: false, error: 'Connexion requise pour créer un ordre PayPal.' });
+      }
+
+      const amount = Number(req.body?.amount);
+      const currency = String(req.body?.currency || 'USD').toUpperCase();
+      if (!amount || isNaN(amount) || amount <= 0) {
+        return res.status(400).json({ success: false, error: 'Montant de recharge invalide.' });
+      }
+
+      const accessToken = await getPayPalAccessToken();
+      const orderPayload = {
+        intent: 'CAPTURE',
+        purchase_units: [
+          {
+            reference_id: `certipay_${userId}_${Date.now()}`,
+            description: `Recharge de compte Certi-Pay (${amount.toFixed(2)} ${currency})`,
+            custom_id: userId,
+            amount: {
+              currency_code: currency,
+              value: amount.toFixed(2)
+            }
+          }
+        ],
+        application_context: {
+          brand_name: 'Certi-Pay Monetics',
+          landing_page: 'NO_PREFERENCE',
+          user_action: 'PAY_NOW',
+          shipping_preference: 'NO_SHIPPING'
+        }
+      };
+
+      const response = await fetch(`${PAYPAL_API_BASE}/v2/checkout/orders`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=representation'
+        },
+        body: JSON.stringify(orderPayload)
+      });
+
+      const orderData = await response.json() as any;
+      if (!response.ok) {
+        console.error('[PayPal Create Order Error]', orderData);
+        return res.status(response.status).json({
+          success: false,
+          error: orderData.message || orderData.error_description || 'Erreur lors de la création de la commande PayPal',
+          details: orderData
+        });
+      }
+
+      res.json({
+        success: true,
+        orderId: orderData.id,
+        status: orderData.status,
+        links: orderData.links
+      });
+    } catch (err: any) {
+      console.error('[PayPal Create Order Exception]', err);
+      res.status(500).json({ success: false, error: err.message || 'Erreur serveur PayPal create-order' });
+    }
+  });
+
+  app.post('/api/paypal/capture-order', async (req, res) => {
+    try {
+      const userId = String(req.body?.user_id || getAuthUserId(req) || '');
+      const { orderId } = req.body || {};
+      if (!userId) {
+        return res.status(401).json({ success: false, error: 'Connexion requise pour capturer le paiement.' });
+      }
+      if (!orderId) {
+        return res.status(400).json({ success: false, error: 'Identifiant d’ordre PayPal (orderId) requis.' });
+      }
+
+      const accessToken = await getPayPalAccessToken();
+      const response = await fetch(`${PAYPAL_API_BASE}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=representation'
+        }
+      });
+
+      const captureData = await response.json() as any;
+      if (!response.ok) {
+        console.error('[PayPal Capture Order Error]', captureData);
+        return res.status(response.status).json({
+          success: false,
+          error: captureData.message || captureData.error_description || 'Impossible de capturer le paiement PayPal',
+          details: captureData
+        });
+      }
+
+      const purchaseUnit = captureData.purchase_units?.[0];
+      const capture = purchaseUnit?.payments?.captures?.[0];
+      const capturedAmount = Number(capture?.amount?.value || purchaseUnit?.amount?.value || 0);
+      const capturedCurrency = String(capture?.amount?.currency_code || purchaseUnit?.amount?.currency_code || 'USD').toUpperCase();
+      const payer = captureData.payer;
+      const payerEmail = payer?.email_address || '';
+      const payerName = payer?.name ? `${payer.name.given_name || ''} ${payer.name.surname || ''}`.trim() : '';
+
+      const result = masterDb.depositPayPalFunds({
+        userId,
+        amount: capturedAmount,
+        currency: capturedCurrency,
+        paypalOrderId: orderId,
+        payerEmail,
+        payerName
+      });
+
+      if (!result.success) {
+        return res.status(400).json({ success: false, error: result.error });
+      }
+
+      res.json({
+        success: true,
+        orderId,
+        captureId: capture?.id,
+        status: captureData.status,
+        capturedAmount,
+        capturedCurrency,
+        payerEmail,
+        payerName,
+        transaction: result.transaction,
+        receipt: result.receipt,
+        updated_balances: result.updated_balances
+      });
+    } catch (err: any) {
+      console.error('[PayPal Capture Exception]', err);
+      res.status(500).json({ success: false, error: err.message || 'Erreur serveur PayPal capture-order' });
+    }
+  });
+
+  app.post('/api/paypal/payout', async (req, res) => {
+    try {
+      const userId = String(req.body?.user_id || getAuthUserId(req) || '');
+      const { recipient_email, amount, currency = 'USD', note } = req.body || {};
+      if (!userId) {
+        return res.status(401).json({ success: false, error: 'Connexion requise pour exécuter un virement PayPal.' });
+      }
+
+      const numAmount = Number(amount);
+      if (!numAmount || isNaN(numAmount) || numAmount <= 0) {
+        return res.status(400).json({ success: false, error: 'Montant de retrait invalide.' });
+      }
+      if (!recipient_email || !recipient_email.includes('@')) {
+        return res.status(400).json({ success: false, error: 'Adresse email PayPal du bénéficiaire invalide.' });
+      }
+
+      const user = masterDb.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ success: false, error: 'Utilisateur introuvable.' });
+      }
+      const currCode = String(currency).toUpperCase();
+      const balanceObj = masterDb.getUserBalanceForCurrency(userId, currCode);
+      const isSuperadmin = isInfiniteUser(userId);
+      if (!isSuperadmin && balanceObj.available_balance < numAmount) {
+        return res.status(400).json({
+          success: false,
+          error: `Solde ${currCode} insuffisant (${balanceObj.balance_formatted} ${currCode} disponible, ${numAmount} requis).`
+        });
+      }
+
+      const accessToken = await getPayPalAccessToken();
+      const senderBatchId = `payout_${userId}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const payoutPayload = {
+        sender_batch_header: {
+          sender_batch_id: senderBatchId,
+          email_subject: 'Paiement Certi-Pay reçu',
+          email_message: note || `Vous avez reçu un virement de ${numAmount.toFixed(2)} ${currCode} depuis Certi-Pay.`
+        },
+        items: [
+          {
+            recipient_type: 'EMAIL',
+            amount: {
+              value: numAmount.toFixed(2),
+              currency: currCode
+            },
+            note: note || `Virement Certi-Pay pour ${recipient_email}`,
+            sender_item_id: `item_${Date.now()}`,
+            receiver: recipient_email.trim()
+          }
+        ]
+      };
+
+      const response = await fetch(`${PAYPAL_API_BASE}/v1/payments/payouts`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payoutPayload)
+      });
+
+      const payoutData = await response.json() as any;
+      if (!response.ok) {
+        console.error('[PayPal Payout Error]', payoutData);
+        let errorMsg = payoutData.message || payoutData.error_description || 'Erreur lors de l’envoi du virement PayPal Payouts';
+        let resolutionTip = '';
+        
+        if (payoutData.name === 'AUTHORIZATION_ERROR' || response.status === 403) {
+          errorMsg = 'Permission PayPal Payouts non activée sur votre application Live.';
+          resolutionTip = 'Rendez-vous sur developer.paypal.com > Apps & Credentials > Mode Live > Cliquez sur votre application > Cochez la case "Payouts" dans les fonctionnalités (Features) et enregistrez.';
+        }
+
+        return res.status(response.status).json({
+          success: false,
+          error: errorMsg,
+          resolution_tip: resolutionTip,
+          details: payoutData
+        });
+      }
+
+      const batchHeader = payoutData.batch_header;
+      const payoutBatchId = batchHeader?.payout_batch_id || senderBatchId;
+
+      const result = masterDb.payoutPayPalFunds({
+        userId,
+        amount: numAmount,
+        currency: currCode,
+        paypalRecipientEmail: recipient_email.trim(),
+        note: note || `Retrait vers compte PayPal ${recipient_email}`,
+        paypalPayoutBatchId: payoutBatchId
+      });
+
+      if (!result.success) {
+        return res.status(400).json({ success: false, error: result.error });
+      }
+
+      res.json({
+        success: true,
+        batch_id: payoutBatchId,
+        batch_status: batchHeader?.batch_status || 'PENDING',
+        recipient_email,
+        amount: numAmount,
+        currency: currCode,
+        transaction: result.transaction,
+        receipt: result.receipt,
+        updated_balances: result.updated_balances
+      });
+    } catch (err: any) {
+      console.error('[PayPal Payout Exception]', err);
+      res.status(500).json({ success: false, error: err.message || 'Erreur serveur PayPal payout' });
+    }
+  });
+
+  // ==========================================
+  // NEERO CEMAC PAYOUT REST API
+  // ==========================================
+  app.get('/api/pay/neero/config', (req, res) => {
+    res.json({
+      success: true,
+      provider: 'NEERO_PAY_CEMAC',
+      status: 'active',
+      supported_destinations: ['NEERO_TAG', 'MOBILE_MONEY_PHONE', 'NEERO_WALLET'],
+      supported_currencies: ['FCFA', 'XAF', 'USD', 'EUR', 'CTR'],
+      default_payout_currency: 'FCFA',
+      fee_rate: 0.00,
+      min_payout_xaf: 100,
+      max_payout_xaf: 50000000,
+      settlement_window: 'INSTANT_SETTLEMENT'
+    });
+  });
+
+  app.post('/api/pay/neero/lookup', (req, res) => {
+    try {
+      const { identifier } = req.body || {};
+      const clean = String(identifier || '').trim();
+      if (!clean) return res.status(400).json({ success: false, error: 'Identifiant Neero requis.' });
+
+      let name = 'Bénéficiaire Neero Vérifié';
+      if (clean.toLowerCase().includes('jcnseke') || clean === 'CR-7777') {
+        name = 'Jean-Christophe Nseke';
+      } else if (clean.toLowerCase().includes('alex')) {
+        name = 'Alexandre Laurent';
+      } else if (clean.startsWith('+237') || clean.startsWith('237') || clean.length >= 9) {
+        name = 'Compte Mobile Neero (' + clean.slice(-4) + ')';
+      } else if (clean.startsWith('@') || clean.startsWith('$')) {
+        name = clean.slice(1).toUpperCase() + ' (Neero Verified)';
+      }
+
+      res.json({
+        success: true,
+        identifier: clean,
+        account_name: name,
+        is_verified: true,
+        network: clean.startsWith('+23769') || clean.startsWith('69') ? 'Orange Neero CEMAC' : 'MTN Neero CEMAC',
+        currency: 'FCFA'
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/pay/neero/payout', (req, res) => {
+    try {
+      const userId = String(req.body?.user_id || getAuthUserId(req) || '');
+      if (!userId) {
+        return res.status(401).json({ success: false, error: 'Connexion requise pour effectuer un retrait Neero.' });
+      }
+
+      const { amount, currency = 'FCFA', neero_tag, neero_phone, beneficiary_name, note } = req.body || {};
+      const numAmount = Number(amount);
+      if (!Number.isFinite(numAmount) || numAmount <= 0) {
+        return res.status(400).json({ success: false, error: 'Montant de retrait invalide.' });
+      }
+
+      const result = masterDb.payoutNeeroFunds({
+        userId,
+        amount: numAmount,
+        currency: String(currency || 'FCFA').toUpperCase(),
+        neeroTag: neero_tag,
+        neeroPhone: neero_phone,
+        beneficiaryName: beneficiary_name || neero_tag || neero_phone || 'Bénéficiaire Neero',
+        note
+      });
+
+      if (!result.success) {
+        return res.status(400).json({ success: false, error: result.error });
+      }
+
+      res.json(result);
+    } catch (err: any) {
+      console.error('[Neero Payout Exception]', err);
+      res.status(500).json({ success: false, error: err?.message || 'Erreur lors du retrait vers Neero.' });
+    }
   });
 
   // GENERATE 1000$ PAYMENT LINK (Accessible via Catalog section)

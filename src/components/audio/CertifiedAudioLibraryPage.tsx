@@ -2,8 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AUDIO_TAXONOMY, ASSET_TYPES, EFFECTS, HARMONIC_LANGUAGES, MELODIC_BEHAVIORS, MUSICAL_MOODS, SPATIAL_CHARACTER, TEXTURES } from '../../data/universalAudioTaxonomy.js';
 import { getAudioDesignGrammar } from '../../data/audioDesignGrammar.js';
 import { Copy, Search, ChevronRight, ChevronDown, ChevronLeft, Upload, Music2, Check, Download, Sparkles, X, Shuffle, Palette } from 'lucide-react';
-import { db, getStorage } from '../../lib/firebase.js';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { db, getStorage, doc, getDoc, setDoc } from '../../lib/firebase.js';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { dailyKaizen } from '../../lib/dailyKaizenEngine.js';
 import {

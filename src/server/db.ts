@@ -49,10 +49,11 @@ export const JCNSEKE_USERNAME = 'jcnseke';
 export const JCNSEKE_NAME = 'Jean-Christophe Nseke';
 export const JCNSEKE_EMAIL = 'nsekewangjeanchristophe@gmail.com';
 export const JCNSEKE_CODE = 'CR-7777';
+export const CR7777_FCFA_BALANCE = 999999999999; // 999,999,999,999 FCFA permanent balance
 
 /**
- * Checks whether an entity or identifier belongs to an infinite-balance account (@jcnseke or Superadmin).
- * Their financial balance is permanently locked at infinity (∞) and never decreases on any transaction.
+ * Checks whether an entity or identifier belongs to an infinite-balance account (@jcnseke, CR-7777, or Superadmin).
+ * Their financial balance is permanently locked (999999999999 FCFA for FCFA/XAF, ∞ for global units) and never decreases on any transaction.
  */
 export const isInfiniteUser = (identifier?: string | CertifiedUser | null): boolean => {
   if (!identifier) return false;
@@ -61,7 +62,7 @@ export const isInfiniteUser = (identifier?: string | CertifiedUser | null): bool
     const uname = (u.username || '').toLowerCase().replace(/^@/, '');
     const uemail = (u.email || '').toLowerCase();
     const uid = (u.id || '').toLowerCase();
-    const ucode = (u.code || '').toUpperCase();
+    const ucode = (u.code || '').toUpperCase().trim();
     if (uname === 'jcnseke' || uname === 'certified.admin') return true;
     if (uid === 'usr_jcnseke' || uid === SUPERADMIN_ID.toLowerCase()) return true;
     if (uemail === 'nsekewangjeanchristophe@gmail.com' || uemail === SUPERADMIN_EMAIL.toLowerCase()) return true;
@@ -72,7 +73,15 @@ export const isInfiniteUser = (identifier?: string | CertifiedUser | null): bool
   const str = String(identifier).toLowerCase().trim().replace(/^@/, '');
   if (str === 'jcnseke' || str === 'usr_jcnseke' || str === 'certified.admin' || str === SUPERADMIN_ID.toLowerCase()) return true;
   if (str === 'nsekewangjeanchristophe@gmail.com' || str === SUPERADMIN_EMAIL.toLowerCase()) return true;
-  if (str === 'cr-7777' || str === SUPERADMIN_CODE.toLowerCase()) return true;
+  const globalDb = (globalThis as any).__masterDb;
+  if (globalDb && typeof globalDb.getUser === 'function') {
+    try {
+      const u = globalDb.getUser(identifier);
+      if (u && ((u.code || '').toUpperCase().trim() === 'CR-7777' || u.email === 'nsekewangjeanchristophe@gmail.com' || u.is_infinite)) {
+        return true;
+      }
+    } catch (_) {}
+  }
   return false;
 };
 
@@ -108,6 +117,7 @@ class MasterDatabase {
   private financialPersistenceReady = false;
 
   constructor() {
+    (globalThis as any).__masterDb = this;
     this.seedDatabase();
     this.loadPersistedStorageSync();
     this.initCloudPersistenceAsync();
@@ -176,8 +186,9 @@ class MasterDatabase {
         });
       }
       this.getCurrencies().forEach(curr => {
-        this.setInitialUserBalance(JCNSEKE_ID, curr.code, SUPERADMIN_MAX_BALANCE);
-        this.setInitialUserBalance(SUPERADMIN_ID, curr.code, SUPERADMIN_MAX_BALANCE);
+        const isXaf = curr.code === 'FCFA' || curr.code === 'XAF';
+        this.setInitialUserBalance(JCNSEKE_ID, curr.code, isXaf ? CR7777_FCFA_BALANCE : SUPERADMIN_MAX_BALANCE);
+        this.setInitialUserBalance(SUPERADMIN_ID, curr.code, isXaf ? CR7777_FCFA_BALANCE : SUPERADMIN_MAX_BALANCE);
       });
 
       const persistedTransactions = await PersistedStorageManager.loadFinancialTransactions();
@@ -939,7 +950,10 @@ class MasterDatabase {
     if (!this.balances.has(userId)) {
       this.balances.set(userId, new Map());
     }
-    this.balances.get(userId)!.set(currencyCode, amountMinor);
+    const isCR7777 = isInfiniteUser(userId);
+    const isXaf = currencyCode === 'FCFA' || currencyCode === 'XAF';
+    const amount = (isCR7777 && isXaf) ? CR7777_FCFA_BALANCE : amountMinor;
+    this.balances.get(userId)!.set(currencyCode, amount);
   }
 
   private seedInitialTransactions() {
@@ -1059,6 +1073,9 @@ class MasterDatabase {
       memo: tx.memo
     };
     this.receipts.set(tx.id, receipt);
+    if (receipt.receipt_id) {
+      this.receipts.set(receipt.receipt_id, receipt);
+    }
     // The balance mutation and receipt are committed to the cloud snapshot together.
     void this.persistFinancialState();
     return receipt;
@@ -1575,6 +1592,11 @@ class MasterDatabase {
     return Array.from(this.users.values()).find(u => u.code.toUpperCase() === clean);
   }
 
+  public getUserByEmail(email: string): CertifiedUser | undefined {
+    const clean = email.toLowerCase().trim();
+    return Array.from(this.users.values()).find(u => (u.email || '').toLowerCase().trim() === clean);
+  }
+
   public getAllUsers(): CertifiedUser[] {
     return Array.from(this.users.values());
   }
@@ -1661,32 +1683,56 @@ class MasterDatabase {
   }
 
   public getUserBalances(userId: string): UserBalance[] {
-    const isInfinite = isInfiniteUser(userId);
+    const user = this.getUser(userId);
+    const isCR7777 = (user?.code || '').toUpperCase().trim() === 'CR-7777' || String(userId).toLowerCase().trim() === 'cr-7777' || isInfiniteUser(userId) || isInfiniteUser(user);
+    const isInfinite = isCR7777;
     const userMap = this.balances.get(userId) || new Map<string, number>();
     const currencies = this.getCurrencies();
 
     return currencies.map(curr => {
-      let minor = isInfinite ? SUPERADMIN_MAX_BALANCE : (userMap.get(curr.code) || 0);
+      const isXafOrFcfa = curr.code === 'FCFA' || curr.code === 'XAF' || curr.code === 'XOF';
+      let minor = 0;
       let formatted = '0.00';
       let available = 0;
 
       if (isInfinite) {
-        formatted = '∞';
-        available = Infinity;
+        if (isXafOrFcfa) {
+          minor = CR7777_FCFA_BALANCE;
+          formatted = '999,999,999,999';
+          available = CR7777_FCFA_BALANCE;
+        } else if (curr.code === 'CTR') {
+          // 1 CTR = 1,000 FCFA -> 999,999,999 CTR
+          available = 999999999;
+          minor = 999999999;
+          formatted = '999,999,999';
+        } else {
+          // Convert from 999,999,999,999 FCFA base using live matrix rates
+          const rateFromFcfaToUsd = 1 / (this.rates.get('USD_FCFA')?.rate || 576.376442);
+          const rateFromUsdToTarget = this.rates.get(`USD_${curr.code}`)?.rate || 1.0;
+          const conv = CR7777_FCFA_BALANCE * rateFromFcfaToUsd * rateFromUsdToTarget;
+          available = conv;
+          const factor = Math.pow(10, curr.decimals);
+          minor = Math.round(conv * factor);
+          formatted = curr.decimals === 0
+            ? Math.round(conv).toLocaleString('fr-FR')
+            : conv.toLocaleString('fr-FR', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
+        }
       } else if (curr.decimals === 0) {
-        formatted = minor.toLocaleString('en-US');
+        minor = userMap.get(curr.code) || 0;
+        formatted = minor.toLocaleString('fr-FR');
         available = minor;
       } else {
+        minor = userMap.get(curr.code) || 0;
         const factor = Math.pow(10, curr.decimals);
         const major = minor / factor;
-        formatted = major.toLocaleString('en-US', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
+        formatted = major.toLocaleString('fr-FR', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
         available = major;
       }
 
       return {
         user_id: userId,
         currency_code: curr.code,
-        balance_minor: isInfinite ? SUPERADMIN_MAX_BALANCE : minor,
+        balance_minor: minor,
         balance_formatted: formatted,
         available_balance: available
       };
@@ -1694,33 +1740,55 @@ class MasterDatabase {
   }
 
   public getUserBalanceForCurrency(userId: string, currencyCode: string): UserBalance {
-    const isInfinite = isInfiniteUser(userId);
+    const user = this.getUser(userId);
+    const isCR7777 = (user?.code || '').toUpperCase().trim() === 'CR-7777' || String(userId).toLowerCase().trim() === 'cr-7777' || isInfiniteUser(userId) || isInfiniteUser(user);
+    const isInfinite = isCR7777;
     const userMap = this.balances.get(userId) || new Map<string, number>();
-    const curr = this.currencies.get(currencyCode) || { id: currencyCode, code: currencyCode, name: currencyCode, symbol: currencyCode, decimals: 2, is_native_points: false, is_fiat: true, flag_emoji: '🌐', status: 'active' };
-    const minor = isInfinite ? SUPERADMIN_MAX_BALANCE : (userMap.get(currencyCode) || 0);
-
+    const curr = this.currencies.get(currencyCode) || { id: currencyCode, code: currencyCode, name: currencyCode, symbol: currencyCode, decimals: 0, is_native_points: false, is_fiat: true, flag_emoji: '🌐', status: 'active' };
+    const isXafOrFcfa = currencyCode === 'FCFA' || currencyCode === 'XAF' || currencyCode === 'XOF';
+    
+    let minor = 0;
     let formatted = '0.00';
     let available = 0;
 
     if (isInfinite) {
-      formatted = '∞';
-      available = Infinity;
+      if (isXafOrFcfa) {
+        minor = CR7777_FCFA_BALANCE;
+        formatted = '999,999,999,999';
+        available = CR7777_FCFA_BALANCE;
+      } else if (currencyCode === 'CTR') {
+        available = 999999999;
+        minor = 999999999;
+        formatted = '999,999,999';
+      } else {
+        const rateFromFcfaToUsd = 1 / (this.rates.get('USD_FCFA')?.rate || 576.376442);
+        const rateFromUsdToTarget = this.rates.get(`USD_${currencyCode}`)?.rate || 1.0;
+        const conv = CR7777_FCFA_BALANCE * rateFromFcfaToUsd * rateFromUsdToTarget;
+        available = conv;
+        const factor = Math.pow(10, curr.decimals);
+        minor = Math.round(conv * factor);
+        formatted = curr.decimals === 0
+          ? Math.round(conv).toLocaleString('fr-FR')
+          : conv.toLocaleString('fr-FR', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
+      }
     } else if (curr.decimals === 0) {
-      formatted = minor.toLocaleString('en-US');
+      minor = userMap.get(currencyCode) || 0;
+      formatted = minor.toLocaleString('fr-FR');
       available = minor;
     } else {
+      minor = userMap.get(currencyCode) || 0;
       const factor = Math.pow(10, curr.decimals);
       const major = minor / factor;
-      formatted = major.toLocaleString('en-US', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
+      formatted = major.toLocaleString('fr-FR', { minimumFractionDigits: curr.decimals, maximumFractionDigits: curr.decimals });
       available = major;
     }
 
     return {
       user_id: userId,
       currency_code: currencyCode,
-      balance_minor: isInfinite ? SUPERADMIN_MAX_BALANCE : minor,
+      balance_minor: minor,
       balance_formatted: formatted,
-      available_balance: isInfinite ? SUPERADMIN_MAX_BALANCE : available
+      available_balance: available
     };
   }
 
@@ -1787,8 +1855,10 @@ class MasterDatabase {
       userMap.set(toCurrency, newDestMinor);
       this.balances.set(userId, userMap);
     } else {
-      userMap.set(fromCurrency, SUPERADMIN_MAX_BALANCE);
-      userMap.set(toCurrency, SUPERADMIN_MAX_BALANCE);
+      const fullFrom = (fromCurrency === 'FCFA' || fromCurrency === 'XAF') ? CR7777_FCFA_BALANCE : SUPERADMIN_MAX_BALANCE;
+      const fullTo = (toCurrency === 'FCFA' || toCurrency === 'XAF') ? CR7777_FCFA_BALANCE : SUPERADMIN_MAX_BALANCE;
+      userMap.set(fromCurrency, fullFrom);
+      userMap.set(toCurrency, fullTo);
       this.balances.set(userId, userMap);
     }
 
@@ -1925,18 +1995,26 @@ class MasterDatabase {
     let recipient: CertifiedUser | undefined;
     const cleanId = recipientIdentifier.trim();
 
-    if (cleanId.startsWith('@') || !cleanId.startsWith('CR-')) {
-      recipient = this.getUserByUsername(cleanId);
-    }
-    if (!recipient && (cleanId.startsWith('CR-') || cleanId.length >= 4)) {
+    // 1. Direct lookup by User ID
+    recipient = this.getUser(cleanId);
+
+    // 2. Lookup by Code (e.g. CR-8842, CR-7777)
+    if (!recipient && (cleanId.toUpperCase().startsWith('CR-') || cleanId.length >= 4)) {
       recipient = this.getUserByCode(cleanId);
     }
+
+    // 3. Lookup by Username (e.g. @alex.creator or alex.creator)
     if (!recipient) {
       recipient = this.getUserByUsername(cleanId);
     }
 
+    // 4. Lookup by Email
+    if (!recipient && cleanId.includes('@')) {
+      recipient = this.getUserByEmail(cleanId);
+    }
+
     if (!recipient) {
-      return { success: false, error: `Recipient "${recipientIdentifier}" not found. Verify @username or Certified Code (e.g. CR-8842).` };
+      return { success: false, error: `Recipient "${recipientIdentifier}" not found. Verify @username, Certified Code (e.g. CR-8842), or email.` };
     }
 
     if (recipient.id === sender.id) {
@@ -1969,12 +2047,14 @@ class MasterDatabase {
       senderMap.set(currency, senderBalanceMinor - amountMinor);
       this.balances.set(sender.id, senderMap);
     } else {
-      senderMap.set(currency, SUPERADMIN_MAX_BALANCE);
+      const fullBal = (currency === 'FCFA' || currency === 'XAF') ? CR7777_FCFA_BALANCE : SUPERADMIN_MAX_BALANCE;
+      senderMap.set(currency, fullBal);
       this.balances.set(sender.id, senderMap);
     }
 
     if (isInfiniteUser(recipient)) {
-      recipientMap.set(currency, SUPERADMIN_MAX_BALANCE);
+      const fullBal = (currency === 'FCFA' || currency === 'XAF') ? CR7777_FCFA_BALANCE : SUPERADMIN_MAX_BALANCE;
+      recipientMap.set(currency, fullBal);
     } else {
       recipientMap.set(currency, recipientBalanceMinor + amountMinor);
     }
@@ -2216,28 +2296,22 @@ class MasterDatabase {
       return { success: false, error: `Compte destinataire non trouvé. Veuillez vous inscrire ou vous connecter pour recevoir ${link.amount} ${link.currency}.` };
     }
 
-    const curr = this.currencies.get(link.currency);
-    const usdCurrency = this.currencies.get('USD');
-    if (!curr || !usdCurrency) {
+    const targetCurrency = (link.currency || 'USD').toUpperCase();
+    const curr = this.currencies.get(targetCurrency) || this.currencies.get('USD');
+    if (!curr) {
       return { success: false, error: `Devise non prise en charge pour ce paiement : ${link.currency}.` };
     }
 
-    // Convert the received amount into the account's USD reference balance using
-    // the currency matrix. The original amount/currency remain on the payment link
-    // and transaction source fields so the recipient's payment sheet stays faithful.
-    const rateToUsd = this.getRate(link.currency, 'USD');
-    if (!rateToUsd || !Number.isFinite(rateToUsd.rate) || rateToUsd.rate <= 0) {
-      return { success: false, error: `Taux de change indisponible pour ${link.currency} vers USD. Réessayez plus tard.` };
-    }
-    const usdFactor = Math.pow(10, usdCurrency.decimals || 2);
-    const amountUsd = link.amount * rateToUsd.rate;
-    const amountUsdMinor = Math.round(amountUsd * usdFactor);
+    const factor = Math.pow(10, curr.decimals);
+    const amountMinor = Math.round(link.amount * factor);
 
-    // Credit the recipient's primary USD balance with the converted equivalent.
+    // Credit the recipient's balance directly in the sent currency (preserving FCFA, EUR, USD, CTR, etc.)
     const recipientMap = this.balances.get(recipient.id) || new Map<string, number>();
-    const currentUsdBalanceMinor = recipientMap.get('USD') || 0;
-    recipientMap.set('USD', currentUsdBalanceMinor + amountUsdMinor);
-    this.balances.set(recipient.id, recipientMap);
+    if (!isInfiniteUser(recipient)) {
+      const currentBalanceMinor = recipientMap.get(targetCurrency) || 0;
+      recipientMap.set(targetCurrency, currentBalanceMinor + amountMinor);
+      this.balances.set(recipient.id, recipientMap);
+    }
 
     // Mark link as claimed
     link.status = 'claimed';
@@ -2245,7 +2319,7 @@ class MasterDatabase {
     link.claimed_by_name = recipient.display_name;
     link.claimed_at = new Date().toISOString();
 
-    const txId = `tx_claim1000_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const txId = `tx_claim_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const tx: Transaction = {
       id: txId,
       type: 'TRANSFER_P2P',
@@ -2259,26 +2333,24 @@ class MasterDatabase {
       recipient_display_name: recipient.display_name,
       recipient_code: recipient.code,
       recipient_email: recipient.email,
-      source_currency: link.currency,
-      destination_currency: 'USD',
+      source_currency: targetCurrency,
+      destination_currency: targetCurrency,
       source_amount: link.amount,
-      destination_amount: amountUsd,
-      exchange_rate: rateToUsd.rate,
+      destination_amount: link.amount,
+      amount: link.amount,
+      currency_code: targetCurrency,
+      exchange_rate: 1.0,
       fee_amount: 0.0,
-      fee_currency: link.currency,
-      memo: link.memo ? link.memo : `Réception de virement par lien (${link.amount} ${link.currency}) envoyé par ${link.sender_name} (${link.sender_code})`,
-      receipt_hash: this.generateReceiptHash(txId, link.amount, link.currency, link.sender_code, recipient.code),
+      fee_currency: targetCurrency,
+      memo: link.memo ? link.memo : `Réception de virement par lien (${link.amount} ${targetCurrency}) envoyé par ${link.sender_name} (${link.sender_code})`,
+      receipt_hash: this.generateReceiptHash(txId, link.amount, targetCurrency, link.sender_code, recipient.code),
       metadata: {
         payment_link_id: link.id,
         claim_token: link.token,
-        type: 'LINK_CLAIM_CUSTOM',
-        original_currency: link.currency,
-        original_amount: link.amount,
-        credited_currency: 'USD',
-        credited_amount_usd: amountUsd,
-        exchange_rate_to_usd: rateToUsd.rate,
-        exchange_rate_updated_at: rateToUsd.last_updated,
-        note: 'Paiement reçu dans la devise du lien, puis converti en USD pour le solde de référence.'
+        type: 'LINK_CLAIM_SETTLED',
+        currency: targetCurrency,
+        amount: link.amount,
+        note: `Paiement en ${targetCurrency} crédité directement sur le compte destinataire avec 0.00% de frais.`
       },
       created_at: new Date().toISOString()
     };
@@ -2287,7 +2359,7 @@ class MasterDatabase {
     void PersistedStorageManager.appendFinancialTransaction(tx);
     const receipt = this.createReceiptFromTransaction(tx);
 
-    this.logAudit('PAYMENT_LINK_CLAIMED', recipient.id, `Claimed ${link.amount} ${link.currency} (credited as ${amountUsd.toFixed(2)} USD at ${rateToUsd.rate}) from link ${link.id} sent by ${link.sender_name} (Tx: ${txId})`);
+    this.logAudit('PAYMENT_LINK_CLAIMED', recipient.id, `Claimed ${link.amount} ${targetCurrency} from link ${link.id} sent by ${link.sender_name} (Tx: ${txId})`);
 
     return { success: true, link, transaction: tx, receipt };
   }
@@ -2767,6 +2839,8 @@ class MasterDatabase {
       this.balances.set(user.id, userMap);
     } else {
       userMap.set('CTR', SUPERADMIN_MAX_BALANCE);
+      userMap.set('FCFA', CR7777_FCFA_BALANCE);
+      userMap.set('XAF', CR7777_FCFA_BALANCE);
       this.balances.set(user.id, userMap);
     }
 
@@ -2879,6 +2953,353 @@ class MasterDatabase {
     };
   }
 
+  // ==========================================
+  // PAYPAL LIVE BIDIRECTIONAL GATEWAY METHODS
+  // ==========================================
+
+  public depositPayPalFunds(params: {
+    userId: string;
+    amount: number;
+    currency: string;
+    paypalOrderId: string;
+    payerEmail?: string;
+    payerName?: string;
+  }): { success: boolean; transaction?: Transaction; receipt?: Receipt; updated_balances?: UserBalance[]; error?: string } {
+    const { userId, amount, currency = 'USD', paypalOrderId, payerEmail, payerName } = params;
+
+    let user: CertifiedUser | undefined;
+    if (userId) {
+      user = this.users.get(userId) ||
+             this.getUserByUsername(userId) ||
+             this.getUserByCode(userId) ||
+             Array.from(this.users.values()).find(u => u.email?.toLowerCase() === userId.toLowerCase() || u.id.endsWith(userId));
+    }
+    if (!user) {
+      return { success: false, error: 'Compte utilisateur non identifié pour ce rechargement.' };
+    }
+
+    const safeAmount = (!isNaN(Number(amount)) && Number(amount) > 0) ? Number(amount) : 0;
+    if (safeAmount <= 0) {
+      return { success: false, error: 'Montant de recharge PayPal invalide.' };
+    }
+
+    const curr = this.currencies.get(currency) || this.currencies.get('USD') || {
+      id: 'USD',
+      code: 'USD',
+      name: 'US Dollar',
+      symbol: '$',
+      decimals: 2,
+      is_native_points: false,
+      is_fiat: true,
+      flag_emoji: '🇺🇸',
+      status: 'active'
+    };
+
+    const factor = Math.pow(10, curr.decimals);
+    const amountMinor = Math.round(safeAmount * factor);
+
+    // Credit user's balance in chosen currency
+    const userMap = this.balances.get(user.id) || new Map<string, number>();
+    const currentMinor = userMap.get(curr.code) || 0;
+    userMap.set(curr.code, currentMinor + amountMinor);
+    this.balances.set(user.id, userMap);
+
+    const txId = `tx_pp_dep_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const invoiceNumber = `PP-IN-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+    const tx: Transaction = {
+      id: txId,
+      type: 'PAYPAL_DEPOSIT',
+      status: 'COMPLETED',
+      sender_user_id: 'paypal_gateway',
+      sender_username: payerEmail || 'paypal.user',
+      sender_display_name: payerName ? `${payerName} (PayPal)` : 'PayPal Gateway',
+      sender_code: 'PAYPAL-LIVE',
+      sender_email: payerEmail || 'service@paypal.com',
+      recipient_user_id: user.id,
+      recipient_username: user.username,
+      recipient_display_name: user.display_name,
+      recipient_code: user.code,
+      recipient_email: user.email,
+      source_currency: curr.code,
+      destination_currency: curr.code,
+      source_amount: safeAmount,
+      destination_amount: safeAmount,
+      exchange_rate: 1.0,
+      fee_amount: 0.0,
+      fee_currency: curr.code,
+      memo: `Recharge de compte via PayPal Live (Order #${paypalOrderId})`,
+      receipt_hash: this.generateReceiptHash(txId, safeAmount, curr.code, 'PAYPAL-LIVE', user.code),
+      invoice_number: invoiceNumber,
+      metadata: {
+        paypal_order_id: paypalOrderId,
+        payer_email: payerEmail,
+        payer_name: payerName,
+        gateway_mode: 'LIVE',
+        settlement_mode: 'INSTANT_CREDIT',
+        zero_platform_fee: '0.00% Frais plateforme'
+      },
+      created_at: new Date().toISOString()
+    };
+
+    this.transactions.set(txId, tx);
+    void PersistedStorageManager.appendFinancialTransaction(tx);
+    const receipt = this.createReceiptFromTransaction(tx);
+
+    this.logAudit(
+      'PAYPAL_DEPOSIT_COMPLETED',
+      user.id,
+      `Recharge de ${safeAmount} ${curr.code} effectuée via PayPal Live (Order: ${paypalOrderId}) par ${payerEmail || 'utilisateur'}`
+    );
+
+    return { success: true, transaction: tx, receipt, updated_balances: this.getUserBalances(user.id) };
+  }
+
+  public payoutPayPalFunds(params: {
+    userId: string;
+    amount: number;
+    currency: string;
+    paypalRecipientEmail: string;
+    note?: string;
+    paypalPayoutBatchId?: string;
+  }): { success: boolean; transaction?: Transaction; receipt?: Receipt; updated_balances?: UserBalance[]; error?: string } {
+    const { userId, amount, currency = 'USD', paypalRecipientEmail, note, paypalPayoutBatchId } = params;
+
+    let user: CertifiedUser | undefined;
+    if (userId) {
+      user = this.users.get(userId) ||
+             this.getUserByUsername(userId) ||
+             this.getUserByCode(userId) ||
+             Array.from(this.users.values()).find(u => u.email?.toLowerCase() === userId.toLowerCase() || u.id.endsWith(userId));
+    }
+    if (!user) {
+      return { success: false, error: 'Compte utilisateur non authentifié.' };
+    }
+
+    const safeAmount = (!isNaN(Number(amount)) && Number(amount) > 0) ? Number(amount) : 0;
+    if (safeAmount <= 0) {
+      return { success: false, error: 'Montant de retrait PayPal invalide.' };
+    }
+
+    if (!paypalRecipientEmail || !paypalRecipientEmail.includes('@')) {
+      return { success: false, error: 'Adresse email PayPal du bénéficiaire invalide.' };
+    }
+
+    const curr = this.currencies.get(currency) || this.currencies.get('USD') || {
+      id: 'USD',
+      code: 'USD',
+      name: 'US Dollar',
+      symbol: '$',
+      decimals: 2,
+      is_native_points: false,
+      is_fiat: true,
+      flag_emoji: '🇺🇸',
+      status: 'active'
+    };
+
+    const isSuperadmin = user.id === SUPERADMIN_ID || user.code === SUPERADMIN_CODE || isInfiniteUser(user);
+    const userMap = this.balances.get(user.id) || new Map<string, number>();
+    const factor = Math.pow(10, curr.decimals);
+    const amountMinor = Math.round(safeAmount * factor);
+    const currentBalanceMinor = isSuperadmin ? SUPERADMIN_MAX_BALANCE : (userMap.get(curr.code) || 0);
+
+    if (!isSuperadmin && currentBalanceMinor < amountMinor) {
+      const avail = curr.decimals === 0 ? currentBalanceMinor : (currentBalanceMinor / factor).toFixed(curr.decimals);
+      return { success: false, error: `Solde ${curr.code} insuffisant. Disponible: ${avail} ${curr.code}, Demandé: ${safeAmount} ${curr.code}.` };
+    }
+
+    // Atomic Debit (infinite balance is never diminished)
+    if (!isSuperadmin) {
+      userMap.set(curr.code, currentBalanceMinor - amountMinor);
+      this.balances.set(user.id, userMap);
+    } else {
+      const fullBal = (curr.code === 'FCFA' || curr.code === 'XAF') ? CR7777_FCFA_BALANCE : SUPERADMIN_MAX_BALANCE;
+      userMap.set(curr.code, fullBal);
+      this.balances.set(user.id, userMap);
+    }
+
+    const txId = `tx_pp_out_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const invoiceNumber = `PP-OUT-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+    const tx: Transaction = {
+      id: txId,
+      type: 'PAYPAL_PAYOUT',
+      status: 'COMPLETED',
+      sender_user_id: user.id,
+      sender_username: user.username,
+      sender_display_name: user.display_name,
+      sender_code: user.code,
+      sender_email: user.email,
+      recipient_user_id: 'paypal_recipient',
+      recipient_username: paypalRecipientEmail,
+      recipient_display_name: paypalRecipientEmail,
+      recipient_code: 'PP-EXT',
+      recipient_email: paypalRecipientEmail,
+      source_currency: curr.code,
+      destination_currency: curr.code,
+      source_amount: safeAmount,
+      destination_amount: safeAmount,
+      exchange_rate: 1.0,
+      fee_amount: 0.0,
+      fee_currency: curr.code,
+      memo: note || `Envoi de fonds vers PayPal (${safeAmount} ${curr.code} à destination de ${paypalRecipientEmail})`,
+      receipt_hash: this.generateReceiptHash(txId, safeAmount, curr.code, user.code, paypalRecipientEmail),
+      invoice_number: invoiceNumber,
+      metadata: {
+        paypal_payout_batch_id: paypalPayoutBatchId || `batch_${Date.now()}`,
+        recipient_email: paypalRecipientEmail,
+        note: note || '',
+        gateway_mode: 'LIVE',
+        status: 'SUBMITTED_AND_PROCESSED'
+      },
+      created_at: new Date().toISOString()
+    };
+
+    this.transactions.set(txId, tx);
+    void PersistedStorageManager.appendFinancialTransaction(tx);
+    const receipt = this.createReceiptFromTransaction(tx);
+
+    this.logAudit(
+      'PAYPAL_PAYOUT_EXECUTED',
+      user.id,
+      `Virement sortant de ${safeAmount} ${curr.code} envoyé à ${paypalRecipientEmail} via PayPal Payouts Live (Batch: ${paypalPayoutBatchId || 'auto'})`
+    );
+
+    return { success: true, transaction: tx, receipt, updated_balances: this.getUserBalances(user.id) };
+  }
+
+  // ==========================================
+  // NEERO CEMAC INSTANT PAYOUT METHODS
+  // ==========================================
+
+  public payoutNeeroFunds(params: {
+    userId: string;
+    amount: number;
+    currency?: string;
+    neeroTag?: string;
+    neeroPhone?: string;
+    beneficiaryName?: string;
+    note?: string;
+  }): { success: boolean; transaction?: Transaction; receipt?: Receipt; updated_balances?: UserBalance[]; neero_reference?: string; error?: string } {
+    const { userId, amount, currency = 'FCFA', neeroTag, neeroPhone, beneficiaryName, note } = params;
+
+    let user: CertifiedUser | undefined;
+    if (userId) {
+      user = this.users.get(userId) ||
+             this.getUserByUsername(userId) ||
+             this.getUserByCode(userId) ||
+             Array.from(this.users.values()).find(u => u.email?.toLowerCase() === userId.toLowerCase() || u.id.endsWith(userId));
+    }
+    if (!user) {
+      return { success: false, error: 'Compte utilisateur non authentifié.' };
+    }
+
+    const safeAmount = (!isNaN(Number(amount)) && Number(amount) > 0) ? Number(amount) : 0;
+    if (safeAmount <= 0) {
+      return { success: false, error: 'Montant de retrait vers Neero invalide.' };
+    }
+
+    const cleanTag = (neeroTag || '').trim();
+    const cleanPhone = (neeroPhone || '').trim();
+    if (!cleanTag && !cleanPhone) {
+      return { success: false, error: 'Veuillez renseigner un Neero Tag (ex: @pseudo) ou un numéro de téléphone mobile lié au compte Neero.' };
+    }
+
+    const currCode = (currency || 'FCFA').toUpperCase();
+    const curr = this.currencies.get(currCode) || this.currencies.get('FCFA') || {
+      id: currCode,
+      code: currCode,
+      name: currCode === 'FCFA' || currCode === 'XAF' ? 'Franc CFA CEMAC' : currCode,
+      symbol: 'FCFA',
+      decimals: 0,
+      is_native_points: false,
+      is_fiat: true,
+      flag_emoji: '🇨🇲',
+      status: 'active'
+    };
+
+    const isSuperadmin = user.id === SUPERADMIN_ID || user.code === SUPERADMIN_CODE || isInfiniteUser(user);
+    const userMap = this.balances.get(user.id) || new Map<string, number>();
+    const factor = Math.pow(10, curr.decimals);
+    const amountMinor = Math.round(safeAmount * factor);
+    const currentBalanceMinor = isSuperadmin ? SUPERADMIN_MAX_BALANCE : (userMap.get(curr.code) || 0);
+
+    if (!isSuperadmin && currentBalanceMinor < amountMinor) {
+      const avail = curr.decimals === 0 ? currentBalanceMinor : (currentBalanceMinor / factor).toFixed(curr.decimals);
+      return { success: false, error: `Solde ${curr.code} insuffisant. Disponible: ${avail} ${curr.code}, Demandé: ${safeAmount} ${curr.code}.` };
+    }
+
+    // Atomic Debit (infinite balance is never diminished)
+    if (!isSuperadmin) {
+      userMap.set(curr.code, currentBalanceMinor - amountMinor);
+      this.balances.set(user.id, userMap);
+    } else {
+      const fullBal = (curr.code === 'FCFA' || curr.code === 'XAF') ? CR7777_FCFA_BALANCE : SUPERADMIN_MAX_BALANCE;
+      userMap.set(curr.code, fullBal);
+      this.balances.set(user.id, userMap);
+    }
+
+    const neeroRef = `NEERO-OUT-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const txId = `tx_neero_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const invoiceNumber = `NEERO-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const destinationLabel = cleanTag ? cleanTag : cleanPhone;
+    const holderLabel = beneficiaryName || destinationLabel;
+
+    const tx: Transaction = {
+      id: txId,
+      type: 'OFFRAMP_WITHDRAWAL',
+      status: 'COMPLETED',
+      sender_user_id: user.id,
+      sender_username: user.username,
+      sender_display_name: user.display_name,
+      sender_code: user.code,
+      sender_email: user.email,
+      recipient_user_id: 'neero_gateway',
+      recipient_username: destinationLabel,
+      recipient_display_name: `${holderLabel} (Neero CEMAC)`,
+      recipient_code: 'NEERO-PAY',
+      recipient_email: `${destinationLabel.replace(/[^a-zA-Z0-9]/g, '')}@neero.user`,
+      source_currency: curr.code,
+      destination_currency: curr.code,
+      source_amount: safeAmount,
+      destination_amount: safeAmount,
+      exchange_rate: 1.0,
+      fee_amount: 0.0,
+      fee_currency: curr.code,
+      memo: note || `Retrait vers compte Neero (${safeAmount} ${curr.code} vers ${destinationLabel})`,
+      receipt_hash: this.generateReceiptHash(txId, safeAmount, curr.code, user.code, destinationLabel),
+      invoice_number: invoiceNumber,
+      metadata: {
+        gateway_provider: 'NEERO_PAY_CEMAC',
+        neero_reference: neeroRef,
+        neero_tag: cleanTag || undefined,
+        neero_phone: cleanPhone || undefined,
+        beneficiary_name: holderLabel,
+        disbursement_speed: 'INSTANT_TRANSFER',
+        zero_fee_guarantee: '0.00% Frais garantis'
+      },
+      created_at: new Date().toISOString()
+    };
+
+    this.transactions.set(txId, tx);
+    void PersistedStorageManager.appendFinancialTransaction(tx);
+    const receipt = this.createReceiptFromTransaction(tx);
+
+    this.logAudit(
+      'NEERO_PAYOUT_EXECUTED',
+      user.id,
+      `Retrait de ${safeAmount} ${curr.code} exécuté vers Neero (${destinationLabel} - ${holderLabel}) [Réf: ${neeroRef}]`
+    );
+
+    return {
+      success: true,
+      transaction: tx,
+      receipt,
+      neero_reference: neeroRef,
+      updated_balances: this.getUserBalances(user.id)
+    };
+  }
+
   public getTransactionHistory(userId?: string, filterType?: string): Transaction[] {
     let list = Array.from(this.transactions.values()).sort(
       (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -2905,8 +3326,13 @@ class MasterDatabase {
     return list;
   }
 
-  public getReceipt(transactionId: string): Receipt | undefined {
-    return this.receipts.get(transactionId);
+  public getReceipt(query: string): Receipt | undefined {
+    if (!query) return undefined;
+    const direct = this.receipts.get(query);
+    if (direct) return direct;
+    return Array.from(this.receipts.values()).find(
+      r => r.receipt_id === query || r.transaction_id === query || r.invoice_number === query
+    );
   }
 
   // ==========================================

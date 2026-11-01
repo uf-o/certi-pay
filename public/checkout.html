@@ -5,8 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Certi-Pay — Paiement Sécurisé</title>
     <link rel="icon" type="image/png" href="/images/icon-192.png">
-    <link rel="manifest" href="/manifest.json">
+    <link rel="manifest" href="/payment-app-manifest.json">
     <meta name="theme-color" content="#002470">
+    <script>
+        (function () {
+            var params = new URLSearchParams(window.location.search);
+            var amount = parseFloat(params.get('amount') || '0');
+            if (!params.has('amount') || isNaN(amount) || amount <= 0) {
+                window.location.replace('/');
+            }
+        })();
+    </script>
     <style>
         :root {
             --brand-primary: #002470;
@@ -223,7 +232,8 @@
                     <polyline points="12 5 19 12 12 19"></polyline>
                 </svg>
             </button>
-            <button class="btn btn-cancel" id="cancel-btn">Annuler</button>
+            <button class="btn btn-cancel" id="cancel-btn">Annuler et retourner</button>
+            <a href="/" style="display:inline-block; margin-top:10px; color:#002470; font-size:12px; font-weight:700; text-decoration:none;">← Ouvrir l'application Certi-Pay</a>
         </div>
 
         <div class="footer-security">

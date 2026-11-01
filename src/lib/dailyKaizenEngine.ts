@@ -10,8 +10,7 @@
  * progress and Firestore/localStorage persistence.
  */
 
-import { db } from './firebase.js';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { db, doc, getDoc, setDoc, isFirestoreWriteAllowed } from './firebase.js';
 
 export type DailyKaizenDomain = 'audio' | 'visual' | 'world' | 'character';
 
@@ -215,11 +214,14 @@ class DailyKaizenEngine {
       localStorage.setItem('certified_kaizen_daily_state', JSON.stringify(this.state));
     } catch (_) {}
 
-    // Silent background Firestore synchronization (non-blocking)
-    this.syncFirestore(today, this.state).catch(() => {});
+    // Silent background Firestore synchronization (opt-in to conserve free-tier write quotas)
+    if (import.meta.env.VITE_ENABLE_FIRESTORE_SESSION_BACKUP === 'true' && isFirestoreWriteAllowed()) {
+      this.syncFirestore(today, this.state).catch(() => {});
+    }
   }
 
   private async syncFirestore(today: string, state: DailyOptimizerState): Promise<void> {
+    if (!isFirestoreWriteAllowed()) return;
     try {
       const docRef = doc(db, 'certified_kaizen_daily_evolution', today);
       const snap = await getDoc(docRef);

@@ -1,0 +1,20 @@
+{
+  "short_name": "Certi-Pay Checkout",
+  "name": "Certi-Pay Web Payments Handler",
+  "start_url": "/checkout.html",
+  "display": "minimal-ui",
+  "icons": [
+    {
+      "src": "/images/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    }
+  ],
+  "serviceworker": {
+    "src": "/payment-service-worker.js",
+    "scope": "/"
+  },
+  "payment": {
+    "supported_delegations": ["shippingAddress", "payerName", "payerPhone", "payerEmail"]
+  }
+}

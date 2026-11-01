@@ -5,9 +5,9 @@ type WindowCounter = { count: number; resetAt: number };
 
 const windows = new Map<string, WindowCounter>();
 const WINDOW_MS = 5 * 60 * 1000;
-const MAX_REQUESTS_PER_WINDOW = 600;
-const AUTH_WINDOW_MS = 15 * 60 * 1000;
-const MAX_AUTH_ATTEMPTS_PER_WINDOW = 12;
+const MAX_REQUESTS_PER_WINDOW = 2000;
+const AUTH_WINDOW_MS = 5 * 60 * 1000;
+const MAX_AUTH_ATTEMPTS_PER_WINDOW = 100;
 const MAX_TRACKED_KEYS = 20_000;
 
 function clientKey(req: Request): string {
@@ -16,8 +16,9 @@ function clientKey(req: Request): string {
   return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
-function isAuthenticationRoute(pathname: string): boolean {
-  return /(^|\/)(auth|login|signup|register|password|pin|session|unlock)(\/|$)/i.test(pathname);
+function isAuthenticationAttempt(req: Request, pathname: string): boolean {
+  if (req.method === 'GET' || req.method === 'OPTIONS' || req.method === 'HEAD') return false;
+  return /(^|\/)(login|signup|register|password|pin\/verify|unlock)(\/|$)/i.test(pathname);
 }
 
 function consume(key: string, limit: number, duration: number, now: number): {
@@ -51,10 +52,9 @@ export function applySecurityMiddleware(app: Express): void {
 
     res.setHeader('X-Request-Id', requestId);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)');
-    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     if (pathname.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
 
     if (process.env.NODE_ENV === 'production') {
@@ -65,7 +65,7 @@ export function applySecurityMiddleware(app: Express): void {
     // the chance of affecting legitimate users sharing a network.
     const ip = clientKey(req);
     const globalResult = consume('global:' + ip, MAX_REQUESTS_PER_WINDOW, WINDOW_MS, now);
-    const authResult = isAuthenticationRoute(pathname)
+    const authResult = isAuthenticationAttempt(req, pathname)
       ? consume('auth:' + ip, MAX_AUTH_ATTEMPTS_PER_WINDOW, AUTH_WINDOW_MS, now)
       : null;
 

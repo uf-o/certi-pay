@@ -11,11 +11,17 @@
   const urlParams = new URLSearchParams(window.location.search);
   const rawAmount = urlParams.get('amount') || '0.00';
   const currency = (urlParams.get('currency') || 'EUR').toUpperCase();
+  const parsedAmount = parseFloat(rawAmount);
+
+  // Auto-protection PWA: si ouvert directement sans transaction marchand active, basculer sur l'app
+  if (!urlParams.has('amount') || isNaN(parsedAmount) || parsedAmount <= 0) {
+    window.location.replace('/');
+    return;
+  }
 
   // 2. Formatage et affichage du montant
   const amountElement = document.getElementById('payment-amount');
   if (amountElement) {
-    const parsedAmount = parseFloat(rawAmount);
     const formattedAmount = isNaN(parsedAmount) ? rawAmount : parsedAmount.toFixed(2);
     amountElement.innerText = `${formattedAmount} ${currency}`;
   }
@@ -44,22 +50,25 @@
 
       // Envoi du message au Service Worker de paiement
       if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.controller.postMessage({
-          type: 'TRANSACTION_FINISHED',
-          result: {
-            status: 'SUCCESS',
-            transactionId: secureTxId,
-            amount: rawAmount,
-            currency: currency,
-            confirmedAt: new Date().toISOString()
-          }
-        });
+        try {
+          navigator.serviceWorker.controller.postMessage({
+            type: 'TRANSACTION_FINISHED',
+            result: {
+              status: 'SUCCESS',
+              transactionId: secureTxId,
+              amount: rawAmount,
+              currency: currency,
+              confirmedAt: new Date().toISOString()
+            }
+          });
+        } catch (_) {}
       }
 
-      // Fermeture propre de la fenêtre graphique
+      // Fermeture ou redirection fluide vers l'application principale
       setTimeout(() => {
-        window.close();
-      }, 200);
+        try { window.close(); } catch (_) {}
+        window.location.replace('/?status=payment_confirmed');
+      }, 300);
     });
   }
 
@@ -68,21 +77,24 @@
   if (cancelBtn) {
     cancelBtn.addEventListener('click', () => {
       cancelBtn.disabled = true;
-      cancelBtn.innerText = "Annulation...";
+      cancelBtn.innerText = "Retour à l'application...";
 
       if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.controller.postMessage({
-          type: 'TRANSACTION_FINISHED',
-          result: {
-            status: 'CANCELLED',
-            reason: "User cancelled payment"
-          }
-        });
+        try {
+          navigator.serviceWorker.controller.postMessage({
+            type: 'TRANSACTION_FINISHED',
+            result: {
+              status: 'CANCELLED',
+              reason: "User cancelled payment"
+            }
+          });
+        } catch (_) {}
       }
 
       setTimeout(() => {
-        window.close();
-      }, 100);
+        try { window.close(); } catch (_) {}
+        window.location.replace('/');
+      }, 150);
     });
   }
 })();

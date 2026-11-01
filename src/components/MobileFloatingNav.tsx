@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext.js';
-import { Send, Zap, Link2, QrCode, ShieldCheck, Coins } from 'lucide-react';
+import { Send, QrCode, ShieldCheck, Coins, Link2 } from 'lucide-react';
 
 export const MobileFloatingNav: React.FC = () => {
   const {
@@ -26,15 +26,9 @@ export const MobileFloatingNav: React.FC = () => {
       icon: Send
     },
     {
-      id: 'swap',
-      label: isFr ? 'Convertir' : 'Swap',
-      badge: '0% FX',
-      icon: Zap
-    },
-    {
       id: 'payment_link',
-      label: isFr ? 'Liens' : 'Links',
-      badge: 'LINK',
+      label: isFr ? 'Lien Pay' : 'Pay Link',
+      badge: isFr ? 'LIENS' : 'LINKS',
       icon: Link2
     },
     {
@@ -73,6 +67,9 @@ export const MobileFloatingNav: React.FC = () => {
                 if (isAutorisation) {
                   setShowOfficialAgrementModal(true);
                 } else {
+                  if (showOfficialAgrementModal) {
+                    setShowOfficialAgrementModal(false);
+                  }
                   setPayTab(tab.id as any);
                 }
               }}
@@ -81,7 +78,9 @@ export const MobileFloatingNav: React.FC = () => {
                   ? (isFr
                       ? "Consulter la Décision d'Agrément Officiel N° 2026/FINTECH/CP-0091-AG & références légales"
                       : "View Official Licensing Decision N° 2026/FINTECH/CP-0091-AG & legal references")
-                  : tab.label
+                  : tab.id === 'payment_link'
+                    ? (isFr ? "Interface des liens de paiement" : "Payment links interface")
+                    : tab.label
               }
               className={`flex-1 relative flex flex-col items-center justify-center py-1.5 px-1 border transition-all cursor-pointer ${
                 isActive

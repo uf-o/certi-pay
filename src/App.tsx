@@ -236,9 +236,10 @@ const AppContainer: React.FC = () => {
     if (isAuthPage) {
       setShowGoogleAuthModal(!currentUser);
       // Change the URL without reloading React: preserve the just-authenticated user state
-      // and avoid a second session check that could reopen the login page in embedded browsers.
+      // and keep any deep query params (like ?claim_link=... or ?pay_to=...)
       if (currentUser) {
-        window.history.replaceState({}, '', '/');
+        const preservedSearch = window.location.search || '';
+        window.history.replaceState({}, '', '/' + preservedSearch);
         setIsAuthPage(false);
         setShowGoogleAuthModal(false);
       }
@@ -247,8 +248,10 @@ const AppContainer: React.FC = () => {
 
     setShowGoogleAuthModal(false);
     // Do not redirect until the server has checked the existing HttpOnly session cookie.
+    // Preserve query string (payment links, P2P deep requests) so recipient/amount are not lost.
     if (authInitialized && !currentUser) {
-      window.location.replace('/connexion.html');
+      const currentSearch = window.location.search || '';
+      window.location.replace('/connexion.html' + currentSearch);
     }
   }, [isAuthPage, currentUser, authInitialized, setShowGoogleAuthModal]);
 

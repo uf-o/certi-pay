@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { UNIVERSAL_TAXONOMY_2126, TaxonomySubCategory } from '../../data/universalTaxonomy2126.js';
 import { useApp } from '../../context/AppContext.js';
-import { db, getStorage } from '../../lib/firebase.js';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { db, getStorage, doc, getDoc, setDoc } from '../../lib/firebase.js';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Copy, Check, Upload, Trash2, FileText, Image as ImageIcon, Search } from 'lucide-react';
 
