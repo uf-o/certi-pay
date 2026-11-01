@@ -38,7 +38,7 @@ export const PayPalHub: React.FC = () => {
     transactions,
     virtualCards,
     setVirtualCards
-  } = useApp();
+  } = useApp() as any;
 
   const [activeTab, setActiveTab] = useState<'deposit' | 'payout' | 'history'>('deposit');
   const [config, setConfig] = useState<PayPalConfig | null>(null);
