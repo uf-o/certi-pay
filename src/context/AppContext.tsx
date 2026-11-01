@@ -2070,11 +2070,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           nextEligibleAt: data.nextEligibleAt || null
         });
       } else {
+        setAgentSalaryStatus(null);
         const message = data.error || (language === 'fr' ? 'Impossible de vérifier votre échéance de salaire.' : 'Could not check salary eligibility.');
         setAgentSalaryStatusError(message);
         addToast('error', language === 'fr' ? 'Vérification du salaire impossible' : 'Salary check failed', message);
       }
     } catch (error: any) {
+      setAgentSalaryStatus(null);
       const message = error?.message || (language === 'fr' ? 'Erreur réseau lors de la vérification du salaire.' : 'Network error while checking salary.');
       setAgentSalaryStatusError(message);
       console.warn('[Agent Salary] Status refresh failed:', error);
@@ -2108,6 +2110,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           language === 'fr' ? 'Crédit mensuel indisponible' : 'Monthly credit unavailable',
           data.error || (language === 'fr' ? 'Le crédit n’a pas pu être effectué.' : 'The credit could not be completed.')
         );
+        // Re-read the authoritative server state: a previous request may have
+        // committed in Neon even if the client lost its response.
+        await refreshAgentSalaryStatus();
         return false;
       }
       const uid = currentUser?.id || activeUserIdRef.current;
