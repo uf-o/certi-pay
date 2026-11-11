@@ -2369,6 +2369,29 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         }
       }
 
+      // Repair any account created by an earlier build with the administrator's reserved code.
+      if (user.id !== JCNSEKE_ID && (user.code === JCNSEKE_CODE || user.code === 'CR-7777')) {
+        let replacementCode = '';
+        for (let attempt = 0; attempt < 40; attempt++) {
+          const candidate = 'CR-' + randomInt(1000, 10000);
+          if (candidate === JCNSEKE_CODE || candidate === 'CR-7777') continue;
+          if (masterDb.getUserByCode(candidate)) continue;
+          if (await NeonAuthStore.isCodeTaken(candidate)) continue;
+          replacementCode = candidate;
+          break;
+        }
+        if (!replacementCode) {
+          return res.status(503).json({ success: false, error: 'Impossible de corriger le code de compte. Réessayez.' });
+        }
+        user.code = replacementCode;
+        user.updated_at = new Date().toISOString();
+        const repaired = await NeonAuthStore.updateAccountCode(user.id, replacementCode, user);
+        if (!repaired) {
+          return res.status(503).json({ success: false, error: 'Le code de compte n’a pas pu être actualisé dans Neon.' });
+        }
+        (masterDb as any).users.set(user.id, user);
+      }
+
       // Rehydrate the new account's initial wallet on a fresh server instance
       // if its financial snapshot has not completed yet. Existing balances are never reset.
       if (masterDb.getUserBalances(user.id).length === 0) {
