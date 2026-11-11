@@ -385,23 +385,25 @@ export const GoogleAuthModal: React.FC = () => {
   };
 
   const handleSwitch = async (userId: string) => {
-    const target = allUsers.find((u: any) => u.id === userId);
-    const isTargetAdmin =
-      userId === 'usr_google_jeanchristophe' ||
-      userId === 'usr_jcnseke' ||
-      target?.email?.toLowerCase() === 'admin@certified.app' ||
-      target?.display_name?.toLowerCase() === 'certified' ||
-      Boolean((target as any)?.is_superadmin);
-
-    if (isTargetAdmin) {
-      handleInitiateAdminVerification('admin@certified.app', 'Certified', userId);
+    // Never impersonate another profile by selecting its public directory entry.
+    // End the current session and require the target account's own PIN instead.
+    if (userId === currentUser?.id) {
+      setActiveTab('profile');
       return;
     }
-
-    const success = await switchUser(userId);
-    if (success) {
-      setShowGoogleAuthModal(false);
-    }
+    await logout();
+    setAuthMode('login');
+    setPinInput('');
+    setPinConfirmInput('');
+    setSecretAnswerInput('');
+    setActiveTab('pin');
+    addToast(
+      'info',
+      isFr ? 'Connexion indépendante' : 'Separate account login',
+      isFr
+        ? 'Pour accéder à cet autre compte, saisissez son propre code PIN et sa réponse secrète. Les comptes ne partagent pas leurs sessions.'
+        : 'To access another account, enter its own PIN and secret answer. Accounts never share sessions.'
+    );
   };
 
   const handleLogout = async () => {
