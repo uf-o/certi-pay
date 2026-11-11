@@ -2250,7 +2250,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       if (!attempt || attempt.resetAt <= now) pinAttempts.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
       else pinAttempts.set(ip, { count: attempt.count + 1, resetAt: attempt.resetAt });
       const lookup = pinLookup(pin);
-      const user: any = masterDb.getAllUsers().find((item: any) => item.pin_lookup === lookup);
+      let user: any = await NeonAuthStore.findByPinLookup(lookup);
+      if (user) (masterDb as any).users.set(user.id, user);
+      else user = masterDb.getAllUsers().find((item: any) => item.pin_lookup === lookup);
       if (!user?.pin_hash) return res.status(401).json({ success: false, error: 'Code incorrect ou compte introuvable.' });
       const [salt, storedHash] = String(user.pin_hash).split(':');
       const { scrypt, timingSafeEqual } = await import('node:crypto');
@@ -2349,7 +2351,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
           email: userId + '@pin.certipay.app',
           code: 'CR-' + randomInt(1000, 10000),
           avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          is_verified: false,
+          is_verified: true,
           role: 'CREATOR',
           status: 'active',
           pin_hash: salt + ':' + pinHash,
@@ -2368,11 +2370,11 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         if (!created) return res.status(409).json({ success: false, error: 'Ce code ou cet identifiant est déjà attribué. Choisissez un autre code secret.' });
 
         (masterDb as any).users.set(user.id, user);
-        (masterDb as any).setInitialUserBalance(user.id, 'USD', 0);
-        (masterDb as any).setInitialUserBalance(user.id, 'CTR', 0);
-        (masterDb as any).setInitialUserBalance(user.id, 'EUR', 0);
-        (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 0);
-        (masterDb as any).setInitialUserBalance(user.id, 'XAF', 0);
+        (masterDb as any).setInitialUserBalance(user.id, 'USD', 500000);
+        (masterDb as any).setInitialUserBalance(user.id, 'CTR', 15000);
+        (masterDb as any).setInitialUserBalance(user.id, 'EUR', 350000);
+        (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 2500000);
+        (masterDb as any).setInitialUserBalance(user.id, 'XAF', 2500000);
         await (masterDb as any).persistFinancialState?.();
       } else {
         if (!user) return res.status(401).json({ success: false, error: 'Code incorrect ou compte introuvable.' });
