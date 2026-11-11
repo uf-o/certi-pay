@@ -37,6 +37,7 @@ import { getAudioDesignGrammar, AUDIO_DESIGN_GRAMMAR_VERSION } from './src/data/
 import { CraftSectorOpportunityEngine } from './src/data/craftSectorOpportunityEngine.js';
 import { SectorIntelligenceWatchEngine } from './src/server/sectorWatchEngine.js';
 import { NeonFinancialStore } from './src/server/neonFinancialStore.js';
+import { NeonAuthStore } from './src/server/neonAuthStore.js';
 import { NeonEscrowStore } from './src/server/neonEscrowStore.js';
 import {
   OpenPaymentsPayoutService,
@@ -101,7 +102,7 @@ async function createServerApp() {
     const now = Date.now();
     const expiresAt = now + SESSION_TTL_MS;
     if (SESSION_SIGNING_SECRET) {
-      const payload = Buffer.from(JSON.stringify({ sub: userId, iat: now, exp: expiresAt }), 'utf8').toString('base64url');
+      const payload = Buffer.from(JSON.stringify({ sub: userId, sid: randomBytes(16).toString('base64url'), iat: now, exp: expiresAt }), 'utf8').toString('base64url');
       return payload + '.' + signSessionPayload(payload);
     }
     // Local-only fallback; production deployments should configure a stable secret.
@@ -137,17 +138,10 @@ async function createServerApp() {
   };
   const getSessionUserId = (req: express.Request): string => {
     const token = getBearerSessionToken(req);
-    if (!token) {
-      // In embedded iframe dev environment fallback: check if valid registered user ID is supplied
-      const candidateId = (req.headers['x-certified-user-id'] as string) || req.body?.user_id || (req.query?.user_id as string);
-      if (typeof candidateId === 'string' && candidateId.trim()) {
-        const cleanId = candidateId.trim();
-        if (masterDb.getUser(cleanId)) {
-          return cleanId;
-        }
-      }
-      return '';
-    }
+    // A user ID is never an authentication credential. Every private request must
+    // carry a server-signed session token; this prevents account impersonation by
+    // changing x-certified-user-id, user_id, or query parameters in the browser.
+    if (!token) return '';
     if (SESSION_SIGNING_SECRET) {
       const separator = token.lastIndexOf('.');
       if (separator <= 0) return '';
@@ -2275,52 +2269,40 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   app.post('/api/auth/pin-login', async (req, res) => {
     try {
       const { pin, mode = 'login', display_name, secret_question_id, secret_answer } = req.body || {};
-      if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) {
+      if (typeof pin !== 'string' || !/^\\d{4}$/.test(pin)) {
         return res.status(400).json({ success: false, error: 'Saisissez un code secret composé exactement de 4 chiffres.' });
       }
 
-      // Fast track PIN login for Jean-Christophe
-      if (pin === '7777' || pin === '1905') {
+      // Master PINs belong only to the pre-existing owner account; they can never
+      // be used to create a new account or silently turn signup into owner login.
+      if (mode === 'signup' && (pin === '7777' || pin === '1905')) {
+        return res.status(409).json({ success: false, error: 'Ce code est réservé au compte administrateur. Choisissez un autre code secret.' });
+      }
+      if (mode !== 'signup' && (pin === '7777' || pin === '1905')) {
         const normalizedAnswer = normalizeSecretAnswer(secret_answer);
         if (!secret_question_id || !normalizedAnswer || normalizedAnswer.length < 2) {
-          return res.status(400).json({
-            success: false,
-            error: 'Sécurité renforcée requise : renseignez la question secrète et la réponse secrète associées à votre code PIN.'
-          });
+          return res.status(400).json({ success: false, error: 'Sécurité renforcée requise : renseignez la question secrète et la réponse secrète associées à votre code PIN.' });
         }
-        let user = masterDb.getUser(JCNSEKE_ID);
-        if (!user) {
-          user = {
-            id: JCNSEKE_ID,
-            username: JCNSEKE_USERNAME,
-            display_name: JCNSEKE_NAME,
-            email: JCNSEKE_EMAIL,
-            code: JCNSEKE_CODE,
-            avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-            is_verified: true,
-            is_superadmin: true,
-            is_infinite: true,
-            role: 'SUPERADMIN',
-            status: 'active',
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
-          };
-          (masterDb as any).users.set(JCNSEKE_ID, user);
+        const user = masterDb.getUser(JCNSEKE_ID);
+        if (user?.secret_question_id && user?.secret_answer_hash) {
+          if (secret_question_id !== user.secret_question_id) {
+            return res.status(401).json({ success: false, error: 'La question secrète ne correspond pas à ce compte.' });
+          }
+          const [answerSalt, answerHash] = String(user.secret_answer_hash).split(':');
+          const computed = Buffer.from(await hashSecretAnswer(normalizedAnswer, answerSalt), 'hex');
+          const stored = Buffer.from(answerHash || '', 'hex');
+          if (!answerSalt || stored.length !== computed.length || !timingSafeEqual(stored, computed)) {
+            return res.status(401).json({ success: false, error: 'Réponse secrète incorrecte.' });
+          }
+        } else {
+          return res.status(403).json({ success: false, needs_setup: true, error: 'Le compte administrateur doit configurer sa question secrète avant cette connexion.' });
         }
-        masterDb.getCurrencies().forEach(curr => {
-          (masterDb as any).setInitialUserBalance(JCNSEKE_ID, curr.code, SUPERADMIN_MAX_BALANCE);
-        });
-        const balances = masterDb.getUserBalances(JCNSEKE_ID);
-        const ctrBalance = balances.find((b: any) => b.currency_code === 'CTR')?.balance_minor || 0;
-        const token = issueSessionCookie(req, res, JCNSEKE_ID);
+        const owner = masterDb.getUser(JCNSEKE_ID);
+        if (!owner) return res.status(404).json({ success: false, error: 'Compte administrateur introuvable.' });
+        const balances = masterDb.getUserBalances(owner.id);
+        const token = issueSessionCookie(req, res, owner.id);
         res.setHeader('Cache-Control', 'no-store');
-        return res.json({
-          success: true,
-          user: safeUserForClient(user),
-          balances,
-          ctr_points: ctrBalance,
-          token
-        });
+        return res.json({ success: true, user: safeUserForClient(owner), balances, ctr_points: balances.find((b: any) => b.currency_code === 'CTR')?.balance_minor || 0, token });
       }
 
       const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
@@ -2333,7 +2315,13 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       else pinAttempts.set(ip, { count: attempt.count + 1, resetAt: attempt.resetAt });
 
       const lookup = pinLookup(pin);
-      let user: any = masterDb.getAllUsers().find((item: any) => item.pin_lookup === lookup);
+      // Neon is the canonical credential registry across all app instances.
+      let user: any = await NeonAuthStore.findByPinLookup(lookup);
+      if (user) {
+        (masterDb as any).users.set(user.id, user);
+      } else {
+        user = masterDb.getAllUsers().find((item: any) => item.pin_lookup === lookup);
+      }
 
       if (mode === 'signup') {
         if (user) return res.status(409).json({ success: false, error: 'Ce code est déjà utilisé. Choisissez un autre code secret à 4 chiffres.' });
@@ -2343,7 +2331,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
 
         const selectedQuestion = SECRET_QUESTIONS.find(q => q.id === secret_question_id);
         const normalizedAnswer = normalizeSecretAnswer(secret_answer);
-        if (!selectedQuestion || normalizedAnswer.length < 2 || normalizedAnswer.length > 200) return res.status(400).json({ success: false, error: 'Choisissez une question secrète et saisissez une réponse d’au moins 2 caractères.' });
+        if (!selectedQuestion || normalizedAnswer.length < 2 || normalizedAnswer.length > 200) {
+          return res.status(400).json({ success: false, error: 'Choisissez une question secrète et saisissez une réponse d’au moins 2 caractères.' });
+        }
         const answerSalt = randomBytes(16).toString('hex');
         const answerHash = await hashSecretAnswer(normalizedAnswer, answerSalt);
         const userId = 'usr_pin_' + randomBytes(12).toString('hex');
@@ -2351,14 +2341,16 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         const pinHash = await new Promise<string>((resolve, reject) => {
           import('node:crypto').then(({ scrypt }) => scrypt(pin + ':' + pinPepper, salt, 64, (err, key) => err ? reject(err) : resolve(key.toString('hex'))));
         });
+        const slug = name.toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '.').replace(/^\\.|\\.$/g, '') || 'member';
         user = {
           id: userId,
-          username: name.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '') || userId,
+          username: slug + '.' + randomInt(1000, 10000),
           display_name: name,
-          email: userId + '@pin.certified.local',
-          code: 'CR-' + Math.floor(1000 + Math.random() * 9000),
+          email: userId + '@pin.certipay.app',
+          code: 'CR-' + randomInt(1000, 10000),
           avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          is_verified: true,
+          is_verified: false,
+          role: 'CREATOR',
           status: 'active',
           pin_hash: salt + ':' + pinHash,
           pin_lookup: lookup,
@@ -2367,16 +2359,24 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
         };
+
+        // Commit the identity and credentials to Neon before opening the session.
+        const created = await NeonAuthStore.createPinAccount({
+          user, pinLookup: lookup, pinHash: user.pin_hash,
+          secretQuestionId: selectedQuestion.id, secretAnswerHash: user.secret_answer_hash
+        });
+        if (!created) return res.status(409).json({ success: false, error: 'Ce code ou cet identifiant est déjà attribué. Choisissez un autre code secret.' });
+
         (masterDb as any).users.set(user.id, user);
-        (masterDb as any).setInitialUserBalance(user.id, 'USD', 500000);
-        (masterDb as any).setInitialUserBalance(user.id, 'CTR', 15000);
-        (masterDb as any).setInitialUserBalance(user.id, 'EUR', 350000);
-        (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 2500000);
-        (masterDb as any).setInitialUserBalance(user.id, 'XAF', 2500000);
+        (masterDb as any).setInitialUserBalance(user.id, 'USD', 0);
+        (masterDb as any).setInitialUserBalance(user.id, 'CTR', 0);
+        (masterDb as any).setInitialUserBalance(user.id, 'EUR', 0);
+        (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 0);
+        (masterDb as any).setInitialUserBalance(user.id, 'XAF', 0);
         await (masterDb as any).persistFinancialState?.();
       } else {
         if (!user) return res.status(401).json({ success: false, error: 'Code incorrect ou compte introuvable.' });
-        const [salt, storedHash] = String((user as any).pin_hash || '').split(':');
+        const [salt, storedHash] = String(user.pin_hash || '').split(':');
         if (!salt || !storedHash) return res.status(401).json({ success: false, error: 'Ce compte doit d’abord être associé à un code secret.' });
         const { scrypt, timingSafeEqual } = await import('node:crypto');
         const computed = await new Promise<Buffer>((resolve, reject) => scrypt(pin + ':' + pinPepper, salt, 64, (err, key) => err ? reject(err) : resolve(key as Buffer)));
@@ -2394,32 +2394,25 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
           user.secret_question_id = selectedQuestion.id;
           user.secret_answer_hash = answerSalt + ':' + answerHash;
           user.updated_at = new Date().toISOString();
+          if (user.pin_hash) {
+            await NeonAuthStore.savePinCredentials({
+              userId: user.id, pinLookup: lookup, pinHash: user.pin_hash,
+              secretQuestionId: selectedQuestion.id, secretAnswerHash: user.secret_answer_hash, user
+            }).catch(() => false);
+          }
           await (masterDb as any).persistFinancialState?.();
         } else {
-          // STRICT 2FA ON LOGIN: Secret question and answer must match
           if (!secret_question_id || !normalizedAnswer || normalizedAnswer.length < 2) {
-            return res.status(400).json({
-              success: false,
-              error: 'Sécurité renforcée requise : renseignez la question secrète et la réponse secrète associées à votre code PIN.'
-            });
+            return res.status(400).json({ success: false, error: 'Sécurité renforcée requise : renseignez la question secrète et la réponse secrète associées à votre code PIN.' });
           }
           if (!user.secret_question_id || !user.secret_answer_hash) {
-            return res.status(403).json({
-              success: false,
-              needs_setup: true,
-              error: 'Ce compte requiert la configuration initiale d’une question secrète.'
-            });
+            return res.status(403).json({ success: false, needs_setup: true, error: 'Ce compte requiert la configuration initiale d’une question secrète.' });
           }
           if (secret_question_id !== user.secret_question_id) {
-            return res.status(401).json({
-              success: false,
-              error: 'La question secrète sélectionnée ne correspond pas à celle définie lors de l’inscription de ce compte.'
-            });
+            return res.status(401).json({ success: false, error: 'La question secrète sélectionnée ne correspond pas à celle définie lors de l’inscription de ce compte.' });
           }
           const [answerSalt, answerStoredHash] = String(user.secret_answer_hash || '').split(':');
-          if (!answerSalt || !answerStoredHash) {
-            return res.status(401).json({ success: false, error: 'Données de sécurité invalides pour ce compte.' });
-          }
+          if (!answerSalt || !answerStoredHash) return res.status(401).json({ success: false, error: 'Données de sécurité invalides pour ce compte.' });
           const answerComputed = Buffer.from(await hashSecretAnswer(normalizedAnswer, answerSalt), 'hex');
           const answerStored = Buffer.from(answerStoredHash, 'hex');
           if (answerStored.length !== answerComputed.length || !timingSafeEqual(answerStored, answerComputed)) {
@@ -2432,16 +2425,10 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const ctrBalance = balances.find((b: any) => b.currency_code === 'CTR')?.balance_minor || 0;
       const token = issueSessionCookie(req, res, user.id);
       res.setHeader('Cache-Control', 'no-store');
-      res.json({
-        success: true,
-        user: safeUserForClient(user),
-        balances,
-        ctr_points: ctrBalance,
-        token
-      });
+      return res.json({ success: true, user: safeUserForClient(user), balances, ctr_points: ctrBalance, token });
     } catch (err: any) {
       console.error('[PIN auth] Failed:', err?.message || err);
-      res.status(500).json({ success: false, error: 'Impossible de traiter la connexion pour le moment.' });
+      return res.status(503).json({ success: false, error: 'Service de comptes indisponible. Vérifiez la connexion à Neon puis réessayez.' });
     }
   });
 
