@@ -2271,7 +2271,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   app.post('/api/auth/pin-login', async (req, res) => {
     try {
       const { pin, mode = 'login', display_name, secret_question_id, secret_answer } = req.body || {};
-      if (typeof pin !== 'string' || !/^\\d{4}$/.test(pin)) {
+      if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) {
         return res.status(400).json({ success: false, error: 'Saisissez un code secret composé exactement de 4 chiffres.' });
       }
 
@@ -2343,7 +2343,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         const pinHash = await new Promise<string>((resolve, reject) => {
           import('node:crypto').then(({ scrypt }) => scrypt(pin + ':' + pinPepper, salt, 64, (err, key) => err ? reject(err) : resolve(key.toString('hex'))));
         });
-        const slug = name.toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '.').replace(/^\\.|\\.$/g, '') || 'member';
+        const slug = name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '') || 'member';
         user = {
           id: userId,
           username: slug + '.' + randomInt(1000, 10000),
