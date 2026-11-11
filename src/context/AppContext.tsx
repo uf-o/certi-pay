@@ -1218,6 +1218,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (data.token) {
           setSessionToken(data.token);
           sessionTokenRef.current = data.token;
+          try { sessionStorage.setItem('certi_pay_session_token', data.token); } catch (_) {}
         }
 
         try {
@@ -1363,6 +1364,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (data.token) {
           setSessionToken(data.token);
           sessionTokenRef.current = data.token;
+          try { sessionStorage.setItem('certi_pay_session_token', data.token); } catch (_) {}
         }
 
         try {
@@ -1413,6 +1415,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (data.token) {
           setSessionToken(data.token);
           sessionTokenRef.current = data.token;
+          try { sessionStorage.setItem('certi_pay_session_token', data.token); } catch (_) {}
         }
 
         try {
@@ -1469,6 +1472,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (data.token) {
           setSessionToken(data.token);
           sessionTokenRef.current = data.token;
+          try { sessionStorage.setItem('certi_pay_session_token', data.token); } catch (_) {}
         }
 
         try {
