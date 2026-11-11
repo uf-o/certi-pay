@@ -2285,7 +2285,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         if (!secret_question_id || !normalizedAnswer || normalizedAnswer.length < 2) {
           return res.status(400).json({ success: false, error: 'Sécurité renforcée requise : renseignez la question secrète et la réponse secrète associées à votre code PIN.' });
         }
-        const user = masterDb.getUser(JCNSEKE_ID);
+        const user: any = masterDb.getUser(JCNSEKE_ID);
         if (user?.secret_question_id && user?.secret_answer_hash) {
           if (secret_question_id !== user.secret_question_id) {
             return res.status(401).json({ success: false, error: 'La question secrète ne correspond pas à ce compte.' });
@@ -2299,7 +2299,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         } else {
           return res.status(403).json({ success: false, needs_setup: true, error: 'Le compte administrateur doit configurer sa question secrète avant cette connexion.' });
         }
-        const owner = masterDb.getUser(JCNSEKE_ID);
+        const owner: any = masterDb.getUser(JCNSEKE_ID);
         if (!owner) return res.status(404).json({ success: false, error: 'Compte administrateur introuvable.' });
         const balances = masterDb.getUserBalances(owner.id);
         const token = issueSessionCookie(req, res, owner.id);
