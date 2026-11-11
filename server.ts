@@ -2159,8 +2159,11 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const { pin } = req.body || {};
       if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) return res.status(400).json({ success: false, error: 'Saisissez un code secret composé exactement de 4 chiffres.' });
       
-      // Allow fast-track for Master PINs (7777, 1905, 0000)
-      if (pin === '7777' || pin === '1905') {
+      // Resolve a registered account first, even if its PIN matches a legacy reserved PIN.
+      // Only the unregistered legacy master PINs may use the owner-account challenge.
+      const lookup = pinLookup(pin);
+      const registeredAccount = await NeonAuthStore.findByPinLookup(lookup);
+      if ((pin === '7777' || pin === '1905') && !registeredAccount) {
         return res.json({ success: true, question: { id: 'first_school', text: 'Quel était le nom de votre première école ?' } });
       }
 
@@ -2170,8 +2173,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       if (attempt && attempt.resetAt > now && attempt.count >= 10) return res.status(429).json({ success: false, error: 'Trop de tentatives. Réessayez dans 15 minutes.' });
       if (!attempt || attempt.resetAt <= now) pinAttempts.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
       else pinAttempts.set(ip, { count: attempt.count + 1, resetAt: attempt.resetAt });
-      const lookup = pinLookup(pin);
-      let user: any = await NeonAuthStore.findByPinLookup(lookup);
+      let user: any = registeredAccount || await NeonAuthStore.findByPinLookup(lookup);
       if (user) (masterDb as any).users.set(user.id, user);
       else user = masterDb.getAllUsers().find((item: any) => item.pin_lookup === lookup);
       if (!user?.pin_hash) return res.status(401).json({ success: false, error: 'Code incorrect ou compte introuvable.' });
@@ -2201,7 +2203,11 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       if (mode === 'signup' && (pin === '7777' || pin === '1905')) {
         return res.status(409).json({ success: false, error: 'Ce code est réservé au compte administrateur. Choisissez un autre code secret.' });
       }
-      if (mode !== 'signup' && (pin === '7777' || pin === '1905')) {
+      const reservedPinLookup = pinLookup(pin);
+      const registeredReservedPinAccount = (pin === '7777' || pin === '1905')
+        ? await NeonAuthStore.findByPinLookup(reservedPinLookup)
+        : null;
+      if (mode !== 'signup' && (pin === '7777' || pin === '1905') && !registeredReservedPinAccount) {
         const normalizedAnswer = normalizeSecretAnswer(secret_answer);
         if (!secret_question_id || !normalizedAnswer || normalizedAnswer.length < 2) {
           return res.status(400).json({
