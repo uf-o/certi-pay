@@ -68,6 +68,15 @@ export class NeonAuthStore {
     return result.rowCount === 1;
   }
 
+  static async isCodeTaken(code: string): Promise<boolean> {
+    await ensureSchema();
+    const result = await getPool().query(
+      'SELECT 1 FROM public.certi_pay_auth_accounts WHERE upper(code) = upper($1) LIMIT 1',
+      [code]
+    );
+    return result.rowCount > 0;
+  }
+
   static async findByPinLookup(pinLookup: string): Promise<any | null> {
     await ensureSchema();
     const result = await getPool().query(
