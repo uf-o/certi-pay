@@ -192,7 +192,7 @@ interface AppContextType {
   executeTransfer: (recipientId: string, curr: string, amount: number, memo?: string) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
   depositMarketPayout: (amount: number, currency: string) => Promise<{ success: boolean; receipt?: Receipt; error?: string }>;
   receivePhilanthropicDonation: (amount: number, currency: string, cause?: string, memo?: string) => Promise<{ success: boolean; receipt?: Receipt; transaction?: Transaction; error?: string }>;
-  activateJcnseke: () => Promise<boolean>;
+  activateJcnseke: (password: string) => Promise<boolean>;
   isInfiniteUser: (u?: any) => boolean;
   isCrossEnvConnected: boolean;
   lastSyncTime: string | null;
@@ -2252,11 +2252,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   // DIRECT ACTIVATION FOR @jcnseke (INFINITE WEALTH VAULT)
-  const activateJcnseke = async (): Promise<boolean> => {
+  const activateJcnseke = async (password: string): Promise<boolean> => {
     try {
       const res = await fetch('/api/auth/activate-jcnseke', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
       });
       const data = await res.json();
       if (data.success && data.user) {
