@@ -2276,12 +2276,26 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
           import('node:crypto').then(({ scrypt }) => scrypt(pin + ':' + pinPepper, salt, 64, (err, key) => err ? reject(err) : resolve(key.toString('hex'))));
         });
         const slug = name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '') || 'member';
+        // Account codes must be globally distinct from the pre-existing admin code
+        // and every identity already loaded or persisted in the Neon registry.
+        let accountCode = '';
+        for (let attempt = 0; attempt < 40; attempt++) {
+          const candidate = 'CR-' + randomInt(1000, 10000);
+          if (candidate === JCNSEKE_CODE || candidate === 'CR-7777') continue;
+          if (masterDb.getUserByCode(candidate)) continue;
+          if (await NeonAuthStore.isCodeTaken(candidate)) continue;
+          accountCode = candidate;
+          break;
+        }
+        if (!accountCode) {
+          return res.status(503).json({ success: false, error: 'Impossible de générer un code de compte unique. Réessayez.' });
+        }
         user = {
           id: userId,
           username: slug + '.' + randomInt(1000, 10000),
           display_name: name,
           email: userId + '@pin.certipay.app',
-          code: 'CR-' + randomInt(1000, 10000),
+          code: accountCode,
           avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
           is_verified: true,
           role: 'CREATOR',
