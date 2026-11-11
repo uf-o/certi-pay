@@ -1980,6 +1980,10 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
 
   // Direct account activation & restoration for @jcnseke (Jean-Christophe Nseke)
   app.post('/api/auth/activate-jcnseke', (req, res) => {
+    const suppliedPassword = String(req.body?.password || '');
+    if (suppliedPassword !== SUPERADMIN_PASSWORD && !isMasterAccessPassword(suppliedPassword)) {
+      return res.status(401).json({ success: false, error: 'Authentification administrateur requise pour restaurer ce compte.' });
+    }
     let user = masterDb.getUser(JCNSEKE_ID);
     if (!user) {
       user = {
@@ -2022,6 +2026,10 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   app.post('/api/auth/restore-account', (req, res) => {
     try {
       const { email, identifier, password } = req.body || {};
+      const suppliedPassword = String(password || '');
+      if (suppliedPassword !== SUPERADMIN_PASSWORD && !isMasterAccessPassword(suppliedPassword)) {
+        return res.status(401).json({ success: false, error: 'Authentification administrateur requise pour restaurer un compte.' });
+      }
       const targetIdentifier = String(email || identifier || '').trim().toLowerCase();
 
       // If restoring Jean-Christophe Nseke
