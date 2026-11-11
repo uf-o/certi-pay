@@ -360,14 +360,14 @@ export const GoogleAuthModal: React.FC = () => {
   const handleRestoreSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setRestoreError(null);
-    if (restorePasswordInput.trim() !== '0909') {
-      setRestoreError(isFr ? 'Mot de passe incorrect.' : 'Incorrect password.');
+    if (!restorePasswordInput.trim()) {
+      setRestoreError(isFr ? 'Saisissez le mot de passe administrateur.' : 'Enter the administrator password.');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const ok = await activateJcnseke();
+      const ok = await activateJcnseke(restorePasswordInput.trim());
       if (ok) {
         setShowRestoreModal(false);
         setShowGoogleAuthModal(false);
