@@ -1912,7 +1912,23 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
 
   // User Switcher & Auth API (Stateless to client, does not bleed across other users)
   app.post('/api/auth/switch-user', (req, res) => {
-    const { user_id, admin_password } = req.body;
+    const { user_id, admin_password } = req.body || {};
+    if (!user_id) return res.status(400).json({ error: 'User ID is required' });
+
+    // Switching accounts is not a login mechanism. A standard user may only
+    // refresh their own session; cross-account access requires an authenticated
+    // superadmin plus the administrator password. New users must authenticate
+    // with their own PIN instead of inheriting another profile.
+    const sessionUserId = getAuthUserId(req);
+    if (!sessionUserId) return res.status(401).json({ success: false, error: 'Connexion requise. Connectez-vous avec vos propres identifiants.' });
+    const sessionUser = masterDb.getUser(sessionUserId);
+    const isSessionAdmin = Boolean(sessionUser && (
+      sessionUser.is_superadmin || sessionUser.role === 'SUPERADMIN' ||
+      sessionUser.id === JCNSEKE_ID || sessionUser.id === SUPERADMIN_ID
+    ));
+    if (String(user_id) !== sessionUserId && (!isSessionAdmin || admin_password !== SUPERADMIN_PASSWORD)) {
+      return res.status(403).json({ success: false, error: 'Chaque compte doit être ouvert avec ses propres identifiants. Déconnectez-vous puis saisissez le code PIN du compte souhaité.' });
+    }
     if (!user_id) {
       return res.status(400).json({ error: 'User ID is required' });
     }
