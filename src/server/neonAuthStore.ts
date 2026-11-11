@@ -77,6 +77,15 @@ export class NeonAuthStore {
     return result.rowCount > 0;
   }
 
+  static async updateAccountCode(userId: string, code: string, profile: Record<string, any>): Promise<boolean> {
+    await ensureSchema();
+    const result = await getPool().query(
+      'UPDATE public.certi_pay_auth_accounts SET code=$2, profile=$3::jsonb, updated_at=now() WHERE user_id=$1 RETURNING user_id',
+      [userId, code, JSON.stringify(profile)]
+    );
+    return result.rowCount === 1;
+  }
+
   static async findByPinLookup(pinLookup: string): Promise<any | null> {
     await ensureSchema();
     const result = await getPool().query(
