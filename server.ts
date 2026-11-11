@@ -2428,6 +2428,16 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         }
       }
 
+      // Rehydrate the new account's initial wallet on a fresh server instance
+      // if its financial snapshot has not completed yet. Existing balances are never reset.
+      if (masterDb.getUserBalances(user.id).length === 0) {
+        (masterDb as any).setInitialUserBalance(user.id, 'USD', 500000);
+        (masterDb as any).setInitialUserBalance(user.id, 'CTR', 15000);
+        (masterDb as any).setInitialUserBalance(user.id, 'EUR', 350000);
+        (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 2500000);
+        (masterDb as any).setInitialUserBalance(user.id, 'XAF', 2500000);
+        await (masterDb as any).persistFinancialState?.();
+      }
       const balances = masterDb.getUserBalances(user.id);
       const ctrBalance = balances.find((b: any) => b.currency_code === 'CTR')?.balance_minor || 0;
       const token = issueSessionCookie(req, res, user.id);
