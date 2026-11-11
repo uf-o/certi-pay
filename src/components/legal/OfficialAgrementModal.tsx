@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
+import { CemacLegalEquivalenceSection } from './CemacLegalEquivalenceSection.js';
 import {
   X,
   Scale,
@@ -382,6 +383,9 @@ Fait et délivré pour servir et valoir titre légal d'autorisation d'exercice.`
               </p>
             </div>
           </div>
+
+          {/* CEMAC & CAMEROON LEGAL EQUIVALENCE OF DIGITAL MONEY & BANKNOTES (FR / EN) */}
+          <CemacLegalEquivalenceSection initialLang={isFr ? 'fr' : 'en'} />
 
           {/* OFFICIAL SEAL & ATTESTATION FOOTER */}
           <div className="border-t-2 border-slate-300 pt-4 flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#F8FAFC] p-4 border border-[#CBD5E1]">

@@ -1,0 +1,12 @@
+.dockerignore
+.gcloudignore
+.git
+.gitignore
+node_modules/
+npm-debug.log
+yarn-error.log
+.DS_Store
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local

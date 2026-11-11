@@ -525,7 +525,7 @@ export const InterledgerRafikiBridge: React.FC = () => {
                   <span className="text-[#64748B]">
                     {isFr ? "Disponible :" : "Available:"}{' '}
                     <strong className="text-[#0F172A]">
-                      {isInfinite ? '∞ Infini' : `${Number(currentXafBalance).toLocaleString()} XAF`}
+                      {isInfinite ? '999 999 999 999 XAF' : `${Number(currentXafBalance).toLocaleString()} XAF`}
                     </strong>
                   </span>
                 </div>

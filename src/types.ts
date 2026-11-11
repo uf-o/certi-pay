@@ -340,7 +340,24 @@ export interface UserBalance {
   available_balance: number;
 }
 
-export type TransactionType = 'SWAP' | 'TRANSFER_P2P' | 'MARKET_PAYOUT' | 'DEPOSIT' | 'OFFRAMP_WITHDRAWAL' | 'DONATION_RECEIVED' | 'ILP_OUTGOING_PAYOUT' | 'CARD_FUNDING' | 'CARD_PURCHASE' | 'CARD_REFUND' | 'PAYPAL_DEPOSIT' | 'PAYPAL_PAYOUT';
+export type TransactionType =
+  | 'SWAP'
+  | 'TRANSFER_P2P'
+  | 'MARKET_PAYOUT'
+  | 'DEPOSIT'
+  | 'OFFRAMP_WITHDRAWAL'
+  | 'DONATION_RECEIVED'
+  | 'ILP_OUTGOING_PAYOUT'
+  | 'CARD_FUNDING'
+  | 'CARD_PURCHASE'
+  | 'CARD_REFUND'
+  | 'PAYPAL_DEPOSIT'
+  | 'PAYPAL_PAYOUT'
+  | 'BILL_PAYMENT'
+  | 'MOMO_CASH_IN'
+  | 'MOMO_CASH_OUT'
+  | 'INTER_OPERATOR_BRIDGE'
+  | 'VIRTUAL_CARD_CREATED';
 export type TransactionStatus = 'COMPLETED' | 'PENDING' | 'FAILED' | 'REVERTED';
 
 export interface OfframpSolutionConfig {

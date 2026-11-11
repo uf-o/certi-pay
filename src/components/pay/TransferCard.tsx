@@ -351,7 +351,7 @@ export const TransferCard: React.FC = () => {
             className="w-full px-4 py-3 bg-[#F8FAFC] border border-[#CBD5E1] text-2xl font-display font-black text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
           />
           <div className="text-[10px] text-[#64748B] flex justify-between pt-1 uppercase">
-            <span>{isFr ? "Disponible :" : "Available:"} {isInfinite ? '∞ Infini' : `${(availableBal || 0).toLocaleString()} ${selectedCurrency}`}</span>
+            <span>{isFr ? "Disponible :" : "Available:"} {isInfinite ? (selectedCurrency === 'USD' ? '$999,999,999,999.00' : `999 999 999 999 ${selectedCurrency}`) : `${(availableBal || 0).toLocaleString()} ${selectedCurrency}`}</span>
             <button
               onClick={() => setTransferAmount(isInfinite ? '1000000' : availableBal.toString())}
               className="text-[#2563EB] hover:underline font-black cursor-pointer"

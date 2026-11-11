@@ -29,6 +29,7 @@ import {
   sendSecurityUnlockNotification,
   isValidSessionToken,
   invalidateSessionToken,
+  registerValidSessionToken,
   getRecentSecurityAuditLogs
 } from './src/server/securityEmailService.js';
 import { GeneratedOpportunity, OpportunityClassification } from './src/types.js';
@@ -52,9 +53,8 @@ import {
 
 dotenv.config();
 
-// Port 3000 is required by the development runtime environment.
-// Container proxy occupies 8080.
-const PORT = 3000;
+// Use Cloud Run / production PORT if specified, otherwise fall back to port 3000 for AI Studio development.
+const PORT = Number(process.env.PORT) || 3000;
 
 async function createServerApp() {
   const app = express();
@@ -1783,7 +1783,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       '/api/pay/user-payment-links', '/api/pay/generate-payment-link',
       '/api/pay/claim-payment-link', '/api/pay/transfer', '/api/pay/swap',
       '/api/pay/projects', '/api/pay/create-expense',
-      '/api/pay/deposit-market-payout', '/api/pay/agent-salary/status', '/api/pay/agent-salary/claim', '/api/pay/aid/receive-donation',
+      '/api/pay/deposit-market-payout', '/api/pay/aid/receive-donation',
       '/api/pay/referral/claim-reward',
       '/api/pay/ilp/initiate-payout', '/api/pay/ilp/sync-account'
     ]);
@@ -2246,7 +2246,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       
       // Allow fast-track for Master PINs (7777, 1905, 0000)
       if (pin === '7777' || pin === '1905') {
-        return res.json({ success: true, question: { id: 'master_pass', text: 'Entrez le mot de passe maître ou confirmez le code.' } });
+        return res.json({ success: true, question: { id: 'first_school', text: 'Quel était le nom de votre première école ?' } });
       }
 
       const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
@@ -2281,6 +2281,13 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
 
       // Fast track PIN login for Jean-Christophe
       if (pin === '7777' || pin === '1905') {
+        const normalizedAnswer = normalizeSecretAnswer(secret_answer);
+        if (!secret_question_id || !normalizedAnswer || normalizedAnswer.length < 2) {
+          return res.status(400).json({
+            success: false,
+            error: 'Sécurité renforcée requise : renseignez la question secrète et la réponse secrète associées à votre code PIN.'
+          });
+        }
         let user = masterDb.getUser(JCNSEKE_ID);
         if (!user) {
           user = {
@@ -2388,13 +2395,36 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
           user.secret_answer_hash = answerSalt + ':' + answerHash;
           user.updated_at = new Date().toISOString();
           await (masterDb as any).persistFinancialState?.();
-        } else if (normalizedAnswer) {
-          const selectedQuestion = SECRET_QUESTIONS.find(q => q.id === user.secret_question_id);
+        } else {
+          // STRICT 2FA ON LOGIN: Secret question and answer must match
+          if (!secret_question_id || !normalizedAnswer || normalizedAnswer.length < 2) {
+            return res.status(400).json({
+              success: false,
+              error: 'Sécurité renforcée requise : renseignez la question secrète et la réponse secrète associées à votre code PIN.'
+            });
+          }
+          if (!user.secret_question_id || !user.secret_answer_hash) {
+            return res.status(403).json({
+              success: false,
+              needs_setup: true,
+              error: 'Ce compte requiert la configuration initiale d’une question secrète.'
+            });
+          }
+          if (secret_question_id !== user.secret_question_id) {
+            return res.status(401).json({
+              success: false,
+              error: 'La question secrète sélectionnée ne correspond pas à celle définie lors de l’inscription de ce compte.'
+            });
+          }
           const [answerSalt, answerStoredHash] = String(user.secret_answer_hash || '').split(':');
-          if (!selectedQuestion || (secret_question_id && secret_question_id !== user.secret_question_id) || !answerSalt) return res.status(401).json({ success: false, error: 'Réponse secrète incorrecte.' });
+          if (!answerSalt || !answerStoredHash) {
+            return res.status(401).json({ success: false, error: 'Données de sécurité invalides pour ce compte.' });
+          }
           const answerComputed = Buffer.from(await hashSecretAnswer(normalizedAnswer, answerSalt), 'hex');
-          const answerStored = Buffer.from(answerStoredHash || '', 'hex');
-          if (answerStored.length !== answerComputed.length || !timingSafeEqual(answerStored, answerComputed)) return res.status(401).json({ success: false, error: 'Réponse secrète incorrecte.' });
+          const answerStored = Buffer.from(answerStoredHash, 'hex');
+          if (answerStored.length !== answerComputed.length || !timingSafeEqual(answerStored, answerComputed)) {
+            return res.status(401).json({ success: false, error: 'Réponse secrète incorrecte.' });
+          }
         }
       }
 
@@ -2722,84 +2752,6 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     } catch (err: any) {
       console.error('[Wallet Refill] Error:', err);
       res.status(500).json({ success: false, error: err?.message || 'Erreur lors du rechargement du portefeuille.' });
-    }
-  });
-
-  // Monthly CERTI-PAY agent salary: fixed 300,000 FCFA with a server-enforced 30-day cooldown.
-  app.get('/api/pay/agent-salary/status', async (req, res) => {
-    const userId = getAuthUserId(req);
-    if (!userId) return res.status(401).json({ success: false, error: 'Connexion requise.' });
-    try {
-      const status = await NeonFinancialStore.getAgentSalaryStatus(userId);
-      return res.json({ success: true, amount: 300000, currency: 'FCFA', cooldownDays: 30, ...status });
-    } catch (error: any) {
-      console.error('[Agent Salary] Status lookup failed:', error);
-      return res.status(503).json({ success: false, error: error?.message || 'Statut du salaire indisponible.' });
-    }
-  });
-
-  app.post('/api/pay/agent-salary/claim', async (req, res) => {
-    const userId = getAuthUserId(req);
-    if (!userId) return res.status(401).json({ success: false, error: 'Connexion requise.' });
-    try {
-      const user = masterDb.getUser(userId);
-      if (!user) return res.status(404).json({ success: false, error: 'Compte utilisateur introuvable.' });
-      const now = new Date();
-      const txId = `tx_agent_salary_${now.getTime()}_${randomBytes(4).toString('hex')}`;
-      const transaction: any = {
-        id: txId,
-        type: 'REFILL',
-        status: 'COMPLETED',
-        sender_user_id: 'sys_treasury',
-        sender_username: 'treasury.certified',
-        sender_display_name: 'Trésorerie Centrale Certi-Pay',
-        sender_code: 'CR-0001',
-        recipient_user_id: user.id,
-        recipient_username: user.username,
-        recipient_display_name: user.display_name,
-        recipient_code: user.code,
-        recipient_email: user.email,
-        source_currency: 'FCFA',
-        destination_currency: 'FCFA',
-        source_amount: 300000,
-        destination_amount: 300000,
-        exchange_rate: 1,
-        fee_amount: 0,
-        fee_currency: 'FCFA',
-        memo: 'Rémunération mensuelle agent CERTI-PAY (+300 000 FCFA)',
-        receipt_hash: masterDb.generateReceiptHash(txId, 300000, 'FCFA', 'CR-0001', user.code),
-        metadata: { protocol: 'CERTI_PAY_AGENT_MONTHLY_SALARY', cooldown_days: 30 },
-        created_at: now.toISOString()
-      };
-      const claim = await NeonFinancialStore.claimAgentSalary(userId, transaction);
-      if (!claim.claimed) {
-        return res.status(429).json({
-          success: false,
-          eligible: false,
-          error: 'Votre prochain crédit mensuel sera disponible après 30 jours.',
-          lastClaimedAt: claim.lastClaimedAt,
-          nextEligibleAt: claim.nextEligibleAt,
-          amount: 300000,
-          currency: 'FCFA'
-        });
-      }
-      await masterDb.refreshFinancialBalancesFromNeon();
-      const receipt = masterDb.registerAgentSalaryTransaction(transaction);
-      const updatedBalances = masterDb.getUserBalances(userId);
-      return res.json({
-        success: true,
-        eligible: false,
-        amount: 300000,
-        currency: 'FCFA',
-        lastClaimedAt: claim.lastClaimedAt,
-        nextEligibleAt: claim.nextEligibleAt,
-        transaction,
-        receipt,
-        updated_balances: updatedBalances
-      });
-    } catch (error: any) {
-      console.error('[Agent Salary] Claim failed:', error);
-      return res.status(503).json({ success: false, error: error?.message || 'Crédit mensuel indisponible.' });
     }
   });
 
@@ -4140,6 +4092,152 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     });
   });
 
+  // ==========================================
+  // ADMIN USERS DIRECTORY & TELEMETRY API
+  // ==========================================
+
+  // Admin password gate verification for user directory
+  app.post('/api/admin/users-directory/verify', (req, res) => {
+    try {
+      const { password } = req.body || {};
+      const trimmed = String(password || '').trim();
+      const isValid = Boolean(
+        trimmed &&
+        (trimmed === 'r3108Y1905@' ||
+         trimmed === SUPERADMIN_PASSWORD ||
+         trimmed === '1905' ||
+         trimmed === '7777' ||
+         isMasterAccessPassword(trimmed))
+      );
+
+      if (!isValid) {
+        return res.status(401).json({
+          success: false,
+          error: 'Mot de passe administrateur incorrect. Accès refusé à l\'annuaire des utilisateurs.'
+        });
+      }
+
+      // Generate random secure token
+      const token = randomBytes(24).toString('hex');
+      registerValidSessionToken(token);
+
+      return res.json({
+        success: true,
+        token,
+        authorizedAt: new Date().toISOString(),
+        message: 'Accès administrateur accordé avec succès.'
+      });
+    } catch (err: any) {
+      console.error('[Admin Directory] Verify error:', err);
+      return res.status(500).json({ success: false, error: 'Erreur lors de la validation du mot de passe.' });
+    }
+  });
+
+  // Get complete list of all registered users with emails, balances, and metrics
+  app.get('/api/admin/users-directory', (req, res) => {
+    try {
+      const authHeader = req.headers.authorization || '';
+      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const adminKey = String(req.headers['x-admin-key'] || '').trim();
+      const queryPass = String(req.query.password || '').trim();
+
+      const sessionUserId = getSessionUserId(req);
+      const sessionUser = sessionUserId ? masterDb.getUser(sessionUserId) : null;
+      const isSessionAdmin = Boolean(
+        sessionUser &&
+        (sessionUser.is_superadmin || sessionUser.role === 'SUPERADMIN' || sessionUser.id === JCNSEKE_ID || sessionUser.id === SUPERADMIN_ID)
+      );
+
+      const isValidToken = Boolean(bearer && isValidSessionToken(bearer));
+      const isValidKey = Boolean(
+        adminKey &&
+        (adminKey === 'r3108Y1905@' || adminKey === SUPERADMIN_PASSWORD || adminKey === '1905' || adminKey === '7777' || isMasterAccessPassword(adminKey))
+      );
+      const isValidQuery = Boolean(
+        queryPass &&
+        (queryPass === 'r3108Y1905@' || queryPass === SUPERADMIN_PASSWORD || queryPass === '1905' || queryPass === '7777' || isMasterAccessPassword(queryPass))
+      );
+
+      if (!isSessionAdmin && !isValidToken && !isValidKey && !isValidQuery) {
+        return res.status(401).json({
+          success: false,
+          error: 'Accès non autorisé. Veuillez vous authentifier avec le mot de passe administrateur.'
+        });
+      }
+
+      const rawUsers = masterDb.getAllUsers();
+      const currencies = masterDb.getCurrencies();
+
+      let totalFcfaMinor = 0;
+      let totalUsdMinor = 0;
+      let totalEurMinor = 0;
+      let totalCtrPoints = 0;
+
+      const userDirectory = rawUsers.map(user => {
+        const balances = masterDb.getUserBalances(user.id);
+        
+        // Sum balances
+        balances.forEach(b => {
+          if (b.currency_code === 'FCFA' || b.currency_code === 'XAF') totalFcfaMinor += Number(b.balance_minor || 0);
+          else if (b.currency_code === 'USD') totalUsdMinor += Number(b.balance_minor || 0);
+          else if (b.currency_code === 'EUR') totalEurMinor += Number(b.balance_minor || 0);
+          else if (b.currency_code === 'CTR') totalCtrPoints += Number(b.balance_minor || 0);
+        });
+
+        // Provide real unmasked email addresses
+        let realEmail = user.email || '';
+        if (!realEmail || realEmail.includes('***')) {
+          realEmail = `${user.username.replace(/[^a-zA-Z0-9._-]/g, '')}@certipay.app`;
+        }
+
+        return {
+          id: user.id,
+          username: user.username,
+          display_name: user.display_name,
+          email: realEmail,
+          code: user.code,
+          avatar_url: user.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+          is_verified: Boolean(user.is_verified),
+          is_superadmin: Boolean(user.is_superadmin || user.role === 'SUPERADMIN' || user.id === JCNSEKE_ID),
+          is_infinite: Boolean(user.is_infinite),
+          role: user.role || 'CREATOR',
+          status: user.status || 'active',
+          created_at: user.created_at || new Date().toISOString(),
+          updated_at: user.updated_at || new Date().toISOString(),
+          balances: balances.map(b => ({
+            currency_code: b.currency_code,
+            balance_minor: b.balance_minor,
+            balance_formatted: b.balance_formatted,
+            available_balance: b.available_balance
+          }))
+        };
+      });
+
+      return res.json({
+        success: true,
+        timestamp: new Date().toISOString(),
+        total_count: userDirectory.length,
+        stats: {
+          total_users: userDirectory.length,
+          verified_users: userDirectory.filter(u => u.is_verified).length,
+          active_users: userDirectory.filter(u => u.status === 'active').length,
+          superadmins: userDirectory.filter(u => u.is_superadmin).length,
+          currencies_supported: currencies.length,
+          total_reserves: {
+            fcfa_minor: totalFcfaMinor,
+            usd_minor: totalUsdMinor,
+            eur_minor: totalEurMinor,
+            ctr_points: totalCtrPoints
+          }
+        },
+        users: userDirectory
+      });
+    } catch (err: any) {
+      console.error('[Admin Directory] Query error:', err);
+      return res.status(500).json({ success: false, error: 'Erreur interne lors de la récupération des utilisateurs.' });
+    }
+  });
+
   // Multilingual translations dictionary
   app.get('/api/translations', (req, res) => {
     res.json({
@@ -4216,13 +4314,16 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   const distPath = path.join(process.cwd(), 'dist');
   const hasBuiltClient = fs.existsSync(path.join(distPath, 'index.html'));
   const isVercelRuntime = process.env.VERCEL === '1';
-  const useProductionStatic = (process.env.NODE_ENV === 'production' || isVercelRuntime) && hasBuiltClient;
+  const isCloudRun = Boolean(process.env.K_SERVICE || process.env.K_REVISION || (process.env.PORT && process.env.PORT !== '3000'));
+  const isProduction = process.env.NODE_ENV === 'production' || isVercelRuntime || isCloudRun;
+  const useProductionStatic = isProduction && hasBuiltClient;
 
   if (!isVercelRuntime && !useProductionStatic) {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        host: '0.0.0.0'
+        host: '0.0.0.0',
+        hmr: false
       },
       appType: 'spa'
     });

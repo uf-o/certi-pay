@@ -1,0 +1,163 @@
+================================================================================
+           DOCUMENTATION TECHNIQUE API COMMERCIALE - AFRIKPAY B2B
+================================================================================
+Statut Document : Production Intégration (Zone CEMAC / Afrique Centrale)
+Architecture : RESTful JSON / Spécification OpenAPI 3.0
+Portail Développeur Référence : https://developers.afrikpay.com/devportal/
+
+--------------------------------------------------------------------------------
+1. ARCHITECTURE ET POINTS D'ACCÈS DU RÉSEAU (BASE URLS)
+--------------------------------------------------------------------------------
+L'API d'AfrikPay fonctionne de manière modulaire. Chaque fonctionnalité majeure 
+(Profil, Recherche, Paiement) possède son propre sous-domaine de passerelle.
+
+A. Module "Profile API" (Gestion Solde et Comptes)
+   - https://afrikpay.com
+
+B. Module "Category API" (Catalogue des Services Disponibles)
+   - https://api.developers.afrikpay.com/api/oss/category/partner
+   - Miroir HTTP (Port 8280) : http://api.developers.afrikpay.com:8280/api/oss/category/partner
+
+C. Module "Reference Fees API" (Consultation Factures et Grille Tarifaire)
+   - Base URL : https://afrikpay.com
+   - Miroir HTTP : http://api.developers.afrikpay.com:8280/api/oss/reference-fees/partner
+
+D. Module "Payment API" (Validation de l'Achat du Service / Facture)
+   - Passerelle Principale  : https://afrikpay.com
+   - Passerelle Secondaire  : http://api.developers.afrikpay.com:8280/api/oss/payment/partner
+
+E. Module "Collect API" (Opérations d'encaissement de Wallet)
+   - URL : https://api.developers.afrikpay.com/api/oss/collect/partner
+   - Miroir HTTP : http://api.developers.afrikpay.com:8280/api/oss/collect/partner
+
+F. Module "Register API" (Création de comptes ou d'accès à la volée)
+   - URL : https://afrikpay.com
+
+--------------------------------------------------------------------------------
+2. PROTOCOLE DE SÉCURITÉ ET AUTHENTIFICATION ACCÈS
+--------------------------------------------------------------------------------
+AfrikPay utilise un mécanisme d'authentification sans état (stateless) qui doit 
+être injecté de manière obligatoire dans les en-têtes (headers) HTTP de CHAQUE 
+requête adressée à l'infrastructure.
+
+En-tête HTTP obligatoire : 
+X-Authorization: Basic [Chaîne_Base64]
+
+La valeur transmise doit être l'encodage Base64 strict de la chaîne suivante :
+walletUser:walletPassword
+
+Selon le paramétrage initial de votre compte de plateforme Marchand, le paramètre 
+'walletUser' peut accepter l'un de ces trois identifiants uniques :
+1. Le nom de connexion de votre compte partenaire (Wallet Login Name).
+2. Le numéro de téléphone mobile enregistré (Format international sans le +).
+3. Le numéro de compte unique d'AfrikPay (Wallet Account Number).
+
+--------------------------------------------------------------------------------
+3. CYCLE DE VIE DE L'INTÉGRATION ET INITIALISATION COMPTE (REGISTER)
+--------------------------------------------------------------------------------
+Pour réaliser la moindre opération, le développeur requiert la validation d'un 
+compte "Wallet". La création initiale prend environ 1 minute via l'API.
+
+Requête d'enregistrement d'accès (OpenAPI Spec) :
+POST /api/oss/register/partner
+
+Paramètres de structure requis dans le corps (Body JSON) :
+- Name : Nom de la structure ou du développeur.
+- Phone number : Format international brut (ex: 237690000000, sans le signe +).
+- Email : Adresse électronique de notification de l'infrastructure.
+- Id Number : Numéro officiel d'identité (CNI, Registre de commerce, Passeport).
+- Language : Choix linguistique (Par défaut : "french").
+- Gender : Genre (Par défaut : "undefined").
+- Id Documents / KYC : Pièces justificatives requises pour lever les restrictions.
+
+--------------------------------------------------------------------------------
+4. DICTIONNAIRE DES FLUX MÉTIER (ÉTAPE PAR ÉTAPE)
+--------------------------------------------------------------------------------
+
+MÉTHODE 1 : CONNAÎTRE LES SERVICES ACTIFS (Category API)
+Avant d'afficher un catalogue dans votre Super-App, interrogez l'infrastructure 
+pour obtenir la liste dynamique des fournisseurs d'énergie et de TV autorisés.
+
+Appel : GET /api/oss/category/partner
+Headers : X-Authorization: Basic [base64_string]
+Réponse : Tableau JSON contenant les identifiants de catégories (ex: "BILL", "AIRTIME").
+
+
+MÉTHODE 2 : VÉRIFICATION ET RÉSOLUTION DE FACTURE (Reference Fees API)
+Indispensable pour de la facture d'électricité post-payée ou de l'abonnement TV. 
+Permet de récupérer le montant dû et le nom de l'abonné pour éviter les erreurs.
+
+Appel : GET /api/oss/reference-fees/partner
+Headers : X-Authorization: Basic [base64_string]
+Paramètres de requête de recherche (Query Parameters) :
+- serviceId : Le code unique du fournisseur (ex: Code Eneo, Code Canal+).
+- referenceNumber : Le numéro de compteur, de contrat ou de carte d'abonné.
+
+Format de retour standard JSON :
+{
+  "status": "VALID",
+  "subscriberName": "NOM_DE_L_ABONNE_RETOURNE",
+  "amountDue": 25000,
+  "currency": "XAF",
+  "reference": "REF_FACTURE_UNIQUE"
+}
+
+
+MÉTHODE 3 : EXÉCUTION DU PAIEMENT DE LA FACTURE (Payment API)
+Cette étape intervient APRÈS avoir encaissé l'argent de l'utilisateur via votre 
+infrastructure de paiement principale (Nexus CASHIN). Elle ordonne à AfrikPay 
+de solder la facture en débitant votre compte dépôt de rechargement.
+
+Appel : POST /api/oss/payment/partner
+Headers : 
+  - Content-Type: application/json
+  - X-Authorization: Basic [base64_string]
+
+Exemple de corps de requête (Payload JSON - OpenAPI Compliant) :
+{
+  "serviceId": "ID_FOURNISSEUR_RECUPERE",
+  "accountReference": "NUMERO_CONTRAT_COMPTEUR",
+  "amount": 25000,
+  "externalTransactionId": "VOTRE_ID_DE_TRANSACTION_NEXUS",
+  "callbackUrl": "https://votre-backend.tech"
+}
+
+Réponse de succès (HTTP 200 OK) :
+{
+  "transactionId": "AP-99281729102",
+  "status": "SUCCESSFUL",
+  "receiptToken": "8829-1992-0012", // Uniquement pour Eneo prépayé (Code de recharge)
+  "message": "Paiement pris en compte par le distributeur"
+}
+
+--------------------------------------------------------------------------------
+5. SUIVI DE L'INFRASTRUCTURE ET DE LA SOLVABILITÉ (Profile API)
+--------------------------------------------------------------------------------
+Votre serveur backend doit monitorer son compte dépôt de manière stateless. Si le 
+solde de votre réserve AfrikPay est inférieur au montant de la facture demandée, 
+l'API retournera une erreur d'insuffisance de provision.
+
+Appel : GET /api/oss/profile/partner
+Headers : X-Authorization: Basic [base64_string]
+
+Réponse JSON :
+{
+  "walletUser": "votre_identifiant",
+  "accountStatus": "ACTIVE",
+  "accounts": [
+    {
+      "accountType": "DEPOSIT",
+      "currentBalance": 1450000, // Votre réserve disponible pour exécuter des paiements
+      "currency": "XAF"
+    },
+    {
+      "accountType": "COMMISSION",
+      "currentBalance": 32000,    // Les commissions gagnées sur les factures payées
+      "currency": "XAF"
+    }
+  ]
+}
+
+================================================================================
+                 FIN DE LA DOCUMENTATION TECHNIQUE AFRIKPAY
+================================================================================

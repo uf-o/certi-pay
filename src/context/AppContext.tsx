@@ -48,21 +48,6 @@ import {
 } from '../utils/referralEngine.js';
 import { ensureProjectTeamFromBrief } from '../services/projectTeamsService.js';
 
-async function readAgentSalaryApiResponse(response: Response): Promise<any> {
-  const raw = await response.text();
-  if (!raw.trim()) return {};
-  try {
-    return JSON.parse(raw);
-  } catch {
-    const isHtml = /^\\s*</.test(raw);
-    if (isHtml) {
-      throw new Error(
-        `Le serveur a renvoyé une page HTML au lieu du JSON attendu (HTTP ${response.status}). Vérifiez la route API et la configuration DATABASE_URL côté serveur.`
-      );
-    }
-    throw new Error(`Réponse API invalide (HTTP ${response.status}).`);
-  }
-}
 
 interface Toast {
   id: string;
@@ -187,8 +172,8 @@ interface AppContextType {
   convertCurrency: (amount: number, fromCurrency: string, toCurrency?: string) => number;
   formatCurrencyAmount: (amount: number, currencyCode?: string) => string;
   getTotalPortfolioInCurrency: (targetCurrency?: string) => { total: number; formatted: string; totalUsd: number };
-  payTab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill' | 'agent_guide';
-  setPayTab: (tab: 'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill' | 'agent_guide') => void;
+  payTab: 'swap' | 'payment_link' | 'virtual_cards' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill';
+  setPayTab: (tab: 'swap' | 'payment_link' | 'virtual_cards' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill') => void;
   showPayHubTour: boolean;
   setShowPayHubTour: (show: boolean) => void;
   balances: UserBalance[];
@@ -508,14 +493,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const formatCurrencyAmount = useCallback((amount: number, currencyCode?: string): string => {
     const target = (currencyCode || displayCurrency).toUpperCase();
-    if (amount === Infinity || !Number.isFinite(amount) || amount >= 99999999999999 || isInfiniteUser()) {
-      if (target === 'FCFA' || target === 'XAF') return '∞ FCFA';
-      if (target === 'XOF') return '∞ CFA';
-      if (target === 'EUR') return '∞ €';
-      if (target === 'GBP') return '£∞';
-      if (target === 'CTR') return '∞ CTR';
-      if (target === 'JPY') return '¥∞';
-      return '$∞';
+    if (amount === Infinity || !Number.isFinite(amount) || amount >= 99999999999999) {
+      if (target === 'USD') return '$999,999,999,999.00';
+      if (target === 'FCFA' || target === 'XAF') return '999 999 999 999 FCFA';
+      if (target === 'XOF') return '999 999 999 999 CFA';
+      if (target === 'EUR') return '920 000 000 000,00 €';
+      if (target === 'GBP') return '£790,000,000,000.00';
+      if (target === 'CTR') return '999 999 999 999 CTR';
+      if (target === 'JPY') return '¥155,000,000,000,000';
+      return '$999,999,999,999.00';
     }
     if (target === 'FCFA' || target === 'XAF') {
       return `${Math.round(amount).toLocaleString('fr-FR')} FCFA`;
@@ -544,7 +530,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return formatCurrencyAmount(converted, target);
   }, [displayCurrency, convertAmountFromUsd, formatCurrencyAmount]);
 
-  const [payTab, setPayTab] = useState<'swap' | 'payment_link' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'agent_guide'>('swap');
+  const [payTab, setPayTab] = useState<'swap' | 'payment_link' | 'virtual_cards' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp'>('transfer');
   const [moneticCreditXaf, setMoneticCreditXaf] = useState<number>(0);
   const [agentSalaryStatus, setAgentSalaryStatus] = useState<{ eligible: boolean; lastClaimedAt: string | null; nextEligibleAt: string | null } | null>(null);
   const [agentSalaryStatusError, setAgentSalaryStatusError] = useState<string | null>(null);
@@ -680,11 +666,27 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Calculate total user portfolio value converted dynamically into any target currency (default: displayCurrency)
   const getTotalPortfolioInCurrency = useCallback((targetCurrency?: string): { total: number; formatted: string; totalUsd: number } => {
     const target = (targetCurrency || displayCurrency).toUpperCase();
-    if (isInfiniteUser(currentUser)) {
+    const isInfinite = isInfiniteUser(currentUser) || !currentUser;
+    if (isInfinite) {
+      const fixedUsd = 999999999999;
+      const targetRate = OFFICIAL_USD_RATES[target] ?? 1.0;
+      const convertedTotal = fixedUsd * targetRate;
+      let formattedStr = '$999,999,999,999.00';
+      if (target === 'USD') {
+        formattedStr = '$999,999,999,999.00';
+      } else if (target === 'FCFA' || target === 'XAF') {
+        formattedStr = `${Math.round(convertedTotal).toLocaleString('fr-FR')} FCFA`;
+      } else if (target === 'EUR') {
+        formattedStr = `${convertedTotal.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+      } else if (target === 'CTR') {
+        formattedStr = `${Math.round(convertedTotal).toLocaleString('fr-FR')} CTR`;
+      } else {
+        formattedStr = formatCurrencyAmount(convertedTotal, target);
+      }
       return {
-        total: Infinity,
-        formatted: '∞ Infini',
-        totalUsd: Infinity
+        total: convertedTotal,
+        formatted: formattedStr,
+        totalUsd: fixedUsd
       };
     }
     let sumUsd = 0;
@@ -1168,7 +1170,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     persistUserWorkspace({ marketView: view });
   };
 
-  const setPayTabAndPersist = (tab: 'swap' | 'payment_link' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'guarantee' | 'swan' | 'offramp' | 'agent_guide') => {
+  const setPayTabAndPersist = (tab: 'swap' | 'payment_link' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'guarantee' | 'swan' | 'offramp') => {
     setPayTab(tab);
     persistUserWorkspace({ payTab: tab });
   };
@@ -2071,90 +2073,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const refreshAgentSalaryStatus = async (): Promise<void> => {
-    if (!currentUser?.id && !activeUserIdRef.current) {
-      setAgentSalaryStatus(null);
-      return;
-    }
-    try {
-      const response = await authFetch('/api/pay/agent-salary/status');
-      const data = await readAgentSalaryApiResponse(response);
-      if (response.ok && data.success) {
-        setAgentSalaryStatusError(null);
-        setAgentSalaryStatus({
-          eligible: Boolean(data.eligible),
-          lastClaimedAt: data.lastClaimedAt || null,
-          nextEligibleAt: data.nextEligibleAt || null
-        });
-      } else {
-        setAgentSalaryStatus(null);
-        const message = data.error || (language === 'fr' ? 'Impossible de vérifier votre échéance de salaire.' : 'Could not check salary eligibility.');
-        setAgentSalaryStatusError(message);
-        addToast('error', language === 'fr' ? 'Vérification du salaire impossible' : 'Salary check failed', message);
-      }
-    } catch (error: any) {
-      setAgentSalaryStatus(null);
-      const message = error?.message || (language === 'fr' ? 'Erreur réseau lors de la vérification du salaire.' : 'Network error while checking salary.');
-      setAgentSalaryStatusError(message);
-      console.warn('[Agent Salary] Status refresh failed:', error);
-    }
+    setAgentSalaryStatus(null);
+    setAgentSalaryStatusError(null);
   };
 
   const claimAgentSalary = async (): Promise<boolean> => {
-    if (!currentUser?.id && !activeUserIdRef.current) {
-      setShowGoogleAuthModal(true);
-      addToast('error', language === 'fr' ? 'Connexion requise' : 'Sign-in required',
-        language === 'fr' ? 'Connectez-vous pour recevoir votre crédit mensuel.' : 'Sign in to claim your monthly credit.');
-      return false;
-    }
-    try {
-      const response = await authFetch('/api/pay/agent-salary/claim', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({})
-      });
-      const data = await readAgentSalaryApiResponse(response);
-      if (data.nextEligibleAt || data.lastClaimedAt) {
-        setAgentSalaryStatus({
-          eligible: Boolean(data.eligible),
-          lastClaimedAt: data.lastClaimedAt || null,
-          nextEligibleAt: data.nextEligibleAt || null
-        });
-      }
-      if (!response.ok || !data.success) {
-        addToast(
-          response.status === 429 ? 'info' : 'error',
-          language === 'fr' ? 'Crédit mensuel indisponible' : 'Monthly credit unavailable',
-          data.error || (language === 'fr' ? 'Le crédit n’a pas pu être effectué.' : 'The credit could not be completed.')
-        );
-        // Re-read the authoritative server state: a previous request may have
-        // committed in Neon even if the client lost its response.
-        await refreshAgentSalaryStatus();
-        return false;
-      }
-      const uid = currentUser?.id || activeUserIdRef.current;
-      if (Array.isArray(data.updated_balances)) {
-        setBalances(data.updated_balances);
-        try { localStorage.setItem(`certified_user_balances_${uid}`, JSON.stringify(data.updated_balances)); } catch (_) {}
-      }
-      if (data.transaction) setTransactions(prev => [data.transaction, ...prev.filter(tx => tx.id !== data.transaction.id)]);
-      if (data.receipt) setSelectedReceipt(data.receipt);
-      setAgentSalaryStatusError(null);
-      setAgentSalaryStatus({
-        eligible: false,
-        lastClaimedAt: data.lastClaimedAt || new Date().toISOString(),
-        nextEligibleAt: data.nextEligibleAt || null
-      });
-      try { confetti({ particleCount: 100, spread: 85, origin: { y: 0.55 } }); } catch (_) {}
-      addToast(
-        'success',
-        language === 'fr' ? 'Crédit mensuel reçu' : 'Monthly credit received',
-        language === 'fr' ? 'Votre portefeuille a été crédité de 300 000 FCFA. Le prochain crédit sera disponible dans 30 jours.' : 'Your wallet has been credited with 300,000 FCFA. Your next credit will be available in 30 days.'
-      );
-      return true;
-    } catch (error: any) {
-      addToast('error', language === 'fr' ? 'Erreur réseau' : 'Network error', error?.message || 'Monthly credit failed.');
-      return false;
-    }
+    return false;
   };
 
   // Market Payout Deposit (Phase 5 -> Pay bridge, Session-Isolated with Automatic 1-Click Retry)

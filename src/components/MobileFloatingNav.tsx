@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext.js';
-import { Send, QrCode, ShieldCheck, Link2, BookOpen } from 'lucide-react';
+import { Send, QrCode, ShieldCheck, Link2, CreditCard } from 'lucide-react';
 
 export const MobileFloatingNav: React.FC = () => {
   const {
@@ -20,6 +20,12 @@ export const MobileFloatingNav: React.FC = () => {
       icon: Send
     },
     {
+      id: 'virtual_cards',
+      label: isFr ? 'Cartes' : 'Cards',
+      badge: 'VISA',
+      icon: CreditCard
+    },
+    {
       id: 'payment_link',
       label: isFr ? 'Lien Pay' : 'Pay Link',
       badge: isFr ? 'LIENS' : 'LINKS',
@@ -32,15 +38,9 @@ export const MobileFloatingNav: React.FC = () => {
       icon: QrCode
     },
     {
-      id: 'agent_guide',
-      label: isFr ? 'Guide' : 'Guide',
-      badge: 'AGENTS',
-      icon: BookOpen
-    },
-    {
       id: 'autorisation',
-      label: isFr ? 'Autorisation' : 'Authorization',
-      badge: 'AGRÉMENT',
+      label: isFr ? 'Agrément' : 'Legal',
+      badge: 'BEAC',
       icon: ShieldCheck
     }
   ];

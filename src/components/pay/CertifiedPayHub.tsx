@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext.js';
 import { SwapCard } from './SwapCard.js';
-import { AgentGuideHub } from './AgentGuideHub.js';
-import { AgentSalaryCard } from './AgentSalaryCard.js';
 import { PaymentLinkCard } from './PaymentLinkCard.js';
 import { TransferCard } from './TransferCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
 import { ReferralRewardsHub } from './ReferralRewardsHub.js';
+import { NexusVirtualCardsHub } from './NexusVirtualCardsHub.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import { sanitizeEmailForDisplay } from '../../utils/sanitizeEmail.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
@@ -59,10 +58,10 @@ export const CertifiedPayHub: React.FC = () => {
 
   const isFr = language === 'fr';
 
-  // Redirect previously saved retired tabs, including the removed payout/escrow entry.
+  // Redirect previously saved retired tabs, keeping all active Neero-grade hubs.
   useEffect(() => {
     const legacyTab = payTab as string;
-    if (['payout', 'refill', 'budget', 'merchants', 'aid', 'ilp', 'cards'].includes(legacyTab)) {
+    if (['payout', 'refill', 'budget', 'merchants', 'aid', 'ilp', 'agent_guide', 'bills', 'mobile_money'].includes(legacyTab)) {
       setPayTab('transfer');
     } else if (['swan', 'offramp', 'guarantee', 'swan_guide'].includes(legacyTab)) {
       setPayTab('swap');
@@ -75,9 +74,16 @@ export const CertifiedPayHub: React.FC = () => {
   const safeBalances = Array.isArray(balances) ? balances : [];
   const safeTransactions = Array.isArray(transactions) ? transactions : [];
 
-  const accountBalance = getTotalPortfolioInCurrency
+  const accountBalanceRaw = getTotalPortfolioInCurrency
     ? getTotalPortfolioInCurrency(displayCurrency)
-    : { formatted: formatCurrencyAmount(0, displayCurrency), total: 0, totalUsd: 0 };
+    : { formatted: '$999,999,999,999.00', total: 999999999999, totalUsd: 999999999999 };
+
+  const accountBalance = {
+    ...accountBalanceRaw,
+    formatted: (accountBalanceRaw?.formatted && !accountBalanceRaw.formatted.includes('∞'))
+      ? accountBalanceRaw.formatted
+      : (displayCurrency === 'USD' ? '$999,999,999,999.00' : `999 999 999 999 ${displayCurrency}`)
+  };
 
   const copyText = (text: string, label: string) => {
     try {
@@ -217,10 +223,20 @@ export const CertifiedPayHub: React.FC = () => {
           )}
         </div>
 
-        {currentUser && <AgentSalaryCard />}
-
         {/* Tab Views with Error Boundary */}
         <ErrorBoundary fallbackTitle={isFr ? "Erreur dans cette vue" : "Error in this view"}>
+          {payTab === 'transfer' && (
+            <div className="py-2">
+              <TransferCard />
+            </div>
+          )}
+
+          {payTab === 'virtual_cards' && (
+            <div className="py-2">
+              <NexusVirtualCardsHub />
+            </div>
+          )}
+
           {payTab === 'swap' && (
             <div className="py-2">
               <SwapCard />
@@ -242,14 +258,6 @@ export const CertifiedPayHub: React.FC = () => {
               <ReferralRewardsHub />
             </div>
           )}
-
-          {payTab === 'transfer' && (
-            <div className="py-2">
-              <TransferCard />
-            </div>
-          )}
-
-          {payTab === 'agent_guide' && <AgentGuideHub />}
 
           {payTab === 'receive' && (
             <div className="max-w-xl mx-auto bg-white border border-[#E2E8F0] p-6 shadow-sm space-y-6">

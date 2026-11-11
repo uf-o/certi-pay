@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
+import { CemacLegalEquivalenceSection } from './CemacLegalEquivalenceSection.js';
 import {
   X,
   Scale,
@@ -346,6 +347,9 @@ Dès l'instant où la transaction en monnaie électronique d'un EME agréé est 
               ))}
             </div>
           </div>
+
+          {/* Section: Équivalence Légale Monnaie Électronique & Billets de Banque (Zone CEMAC & Cameroun) */}
+          <CemacLegalEquivalenceSection initialLang={isFr ? 'fr' : 'en'} />
 
           {/* Section: Perfection Immédiate de la Vente & Extinction Obligatoire du Prix */}
           <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-50 via-teal-50/50 to-blue-50 border-2 border-emerald-600 shadow-xs space-y-3.5">

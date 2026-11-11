@@ -42,7 +42,7 @@ export const RefillWalletCard: React.FC = () => {
 
   const usdBalance = balances.find((b: any) => b.currency_code === 'USD');
   const ctrBalance = balances.find((b: any) => b.currency_code === 'CTR');
-  const portfolio = getTotalPortfolioInCurrency ? getTotalPortfolioInCurrency(displayCurrency) : { formatted: '$0.00' };
+  const portfolio = getTotalPortfolioInCurrency ? getTotalPortfolioInCurrency(displayCurrency) : { formatted: '$999,999,999,999.00' };
 
   const handleRefill = async () => {
     if (!currentUser) {

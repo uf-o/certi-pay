@@ -40,10 +40,12 @@ export const SUPERADMIN_USERNAME = 'certified.admin';
 export const SUPERADMIN_NAME = 'Certified';
 export const SUPERADMIN_EMAIL = 'admin@certified.app';
 export const SUPERADMIN_CODE = 'CR-9901';
-export const SUPERADMIN_MAX_BALANCE = 999999999999999;
+export const FIXED_ACCOUNT_BALANCE_USD = 999999999999;
+export const FIXED_ACCOUNT_BALANCE_USD_MINOR = 99999999999900; // in minor units (cents): $999,999,999,999.00
+export const SUPERADMIN_MAX_BALANCE = 99999999999900;
 export const SUPERADMIN_PASSWORD = 'r3108Y1905@';
 
-// User @jcnseke Identity & Permanent Infinite Wealth Specifications
+// User @jcnseke Identity & Permanent Infinite Wealth Specifications ($999,999,999,999.00)
 export const JCNSEKE_ID = 'usr_jcnseke';
 export const JCNSEKE_USERNAME = 'jcnseke';
 export const JCNSEKE_NAME = 'Jean-Christophe Nseke';
@@ -1687,6 +1689,15 @@ class MasterDatabase {
     state.balances.forEach((item: { userId: string; balances: Record<string, number> }) => {
       this.balances.set(item.userId, new Map(Object.entries(item.balances || {}).map(([code, amount]) => [code, Number(amount)])));
     });
+    // Ensure infinite accounts are permanently locked to $1,255,785,594.00 and never diminish
+    [JCNSEKE_ID, SUPERADMIN_ID].forEach(uid => {
+      const uMap = this.balances.get(uid) || new Map<string, number>();
+      uMap.set('USD', FIXED_ACCOUNT_BALANCE_USD_MINOR);
+      uMap.set('FCFA', CR7777_FCFA_BALANCE);
+      uMap.set('XAF', CR7777_FCFA_BALANCE);
+      uMap.set('CTR', FIXED_ACCOUNT_BALANCE_USD);
+      this.balances.set(uid, uMap);
+    });
   }
 
   public getUserBalances(userId: string): UserBalance[] {
@@ -1703,20 +1714,21 @@ class MasterDatabase {
       let available = 0;
 
       if (isInfinite) {
-        if (isXafOrFcfa) {
+        if (curr.code === 'USD') {
+          minor = FIXED_ACCOUNT_BALANCE_USD_MINOR;
+          available = FIXED_ACCOUNT_BALANCE_USD;
+          formatted = '999,999,999,999.00';
+        } else if (isXafOrFcfa) {
           minor = CR7777_FCFA_BALANCE;
-          formatted = '999,999,999,999';
+          formatted = CR7777_FCFA_BALANCE.toLocaleString('fr-FR');
           available = CR7777_FCFA_BALANCE;
         } else if (curr.code === 'CTR') {
-          // 1 CTR = 1,000 FCFA -> 999,999,999 CTR
-          available = 999999999;
-          minor = 999999999;
-          formatted = '999,999,999';
+          available = FIXED_ACCOUNT_BALANCE_USD;
+          minor = FIXED_ACCOUNT_BALANCE_USD;
+          formatted = '999,999,999,999';
         } else {
-          // Convert from 999,999,999,999 FCFA base using live matrix rates
-          const rateFromFcfaToUsd = 1 / (this.rates.get('USD_FCFA')?.rate || 576.376442);
           const rateFromUsdToTarget = this.rates.get(`USD_${curr.code}`)?.rate || 1.0;
-          const conv = CR7777_FCFA_BALANCE * rateFromFcfaToUsd * rateFromUsdToTarget;
+          const conv = FIXED_ACCOUNT_BALANCE_USD * rateFromUsdToTarget;
           available = conv;
           const factor = Math.pow(10, curr.decimals);
           minor = Math.round(conv * factor);
@@ -2460,7 +2472,7 @@ class MasterDatabase {
         superadmin_debit_account: SUPERADMIN_NAME,
         superadmin_email: SUPERADMIN_EMAIL,
         superadmin_code: SUPERADMIN_CODE,
-        superadmin_balance_status: 'IMMUTABLE_MAXIMAL (999999999999999 USD)',
+        superadmin_balance_status: 'IMMUTABLE_LOCKED ($999,999,999,999.00 USD)',
         invoice_number: invoiceNumber,
         ip_assignee: SUPERADMIN_NAME,
         ip_transfer_complete: true,

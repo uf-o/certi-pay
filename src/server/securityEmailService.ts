@@ -257,6 +257,15 @@ export function invalidateSessionToken(token: string): void {
 }
 
 /**
+ * Registers an authenticated session token
+ */
+export function registerValidSessionToken(token: string): void {
+  if (token) {
+    activeValidSessionTokens.add(token);
+  }
+}
+
+/**
  * Returns recent security unlock history for superadmin auditing
  */
 export function getRecentSecurityAuditLogs(): SecurityUnlockEvent[] {

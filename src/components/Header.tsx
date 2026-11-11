@@ -24,6 +24,9 @@ import {
   Wallet,
   Users,
   BookOpen,
+  Smartphone,
+  CreditCard,
+  ArrowRightLeft
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -48,23 +51,23 @@ export const Header: React.FC = () => {
 
   // Balances summary
   const safeBalances = Array.isArray(balances) ? balances : [];
-  const ctrBalance = safeBalances.find((b: any) => b?.currency_code === 'CTR')?.balance_formatted || '12,450';
-  const usdBalance = safeBalances.find((b: any) => b?.currency_code === 'USD')?.balance_formatted || '4,850.00';
+  const ctrBalance = safeBalances.find((b: any) => b?.currency_code === 'CTR')?.balance_formatted || '999,999,999,999';
+  const usdBalance = safeBalances.find((b: any) => b?.currency_code === 'USD')?.balance_formatted || '999,999,999,999.00';
 
   // Total portfolio converted
-  const portfolio = getTotalPortfolioInCurrency ? getTotalPortfolioInCurrency(displayCurrency) : { formatted: '$4,850.00' };
+  const portfolio = getTotalPortfolioInCurrency ? getTotalPortfolioInCurrency(displayCurrency) : { formatted: '$999,999,999,999.00' };
 
-  // Services P2P conservés dans la navigation principale.
+  // Services P2P & Passerelles de Certi-Pay
   const p2pTabs = [
     { id:'transfer', num:1, code:'P-01', label:isFr?'Virement P2P':'P2P Transfer', fullLabel:isFr?'1. Virement P2P':'1. P2P Transfer', desc:isFr?'Transfert entre comptes Certi Pay':'Transfers between Certi Pay accounts', icon:Send, badge:'P2P' },
-    { id:'swap', num:2, code:'P-02', label:isFr?'Conversion':'Conversion', fullLabel:isFr?'2. Conversion':'2. Currency exchange', desc:isFr?'Conversion multidevises':'Multi-currency conversion', icon:Zap, badge:'FX' },
-    { id:'payment_link', num:3, code:'P-03', label:isFr?'Lien de paiement':'Payment link', fullLabel:isFr?'3. Lien de paiement':'3. Payment link', desc:isFr?'Créer et réclamer un lien de paiement':'Create and claim payment links', icon:Link2, badge:'LIEN' },
-    { id:'receive', num:4, code:'P-04', label:isFr?'Recevoir & ID':'Receive & ID', fullLabel:isFr?'4. Recevoir & QR ID':'4. Receive & QR ID', desc:isFr?'Votre identifiant et QR de réception':'Your receiving ID and QR code', icon:QrCode, badge:'QR' },
-    { id:'history', num:5, code:'P-05', label:isFr?'Grand livre':'Ledger', fullLabel:isFr?'5. Grand livre & reçus':'5. Ledger & receipts', desc:isFr?'Historique et reçus des transactions':'Transaction history and receipts', icon:FileText, badge:'AUDIT' },
-    { id:'referral', num:6, code:'P-06', label:isFr?'Parrainage':'Referral', fullLabel:isFr?'6. Parrainage':'6. Referral', desc:isFr?'Missions et récompenses':'Missions and rewards', icon:Gift, badge:'BONUS' },
-    { id:'network', num:7, code:'P-07', label:isFr?'Réseau Pro':'Pro Network', fullLabel:isFr?'7. Réseau professionnel':'7. Professional network', desc:isFr?'Contacts Certi Pay':'Certi Pay contacts', icon:Users, badge:'CONTACTS' },
-    { id:'profile', num:8, code:'P-08', label:isFr?'Coffre':'Vault', fullLabel:isFr?'8. Coffre multidevises':'8. Multi-currency vault', desc:isFr?'Soldes et paramètres du compte':'Account balances and settings', icon:Wallet, badge:'COFFRE' },
-    { id:'agent_guide', num:9, code:'P-09', label:isFr?'Guide Agents':'Agent Guide', fullLabel:isFr?'9. Guide des agents Mobile Money':'9. Mobile Money Agent Guide', desc:isFr?'Fonctionnalités, cash-in, cash-out et conditions':'Features, cash-in, cash-out and requirements', icon:BookOpen, badge:'GUIDE' }
+    { id:'virtual_cards', num:2, code:'P-02', label:isFr?'Cartes Virtuelles':'Virtual Cards', fullLabel:isFr?'2. Cartes Virtuelles Visa/Mastercard':'2. Virtual Visa/Mastercard', desc:isFr?'Paiements internationaux Netflix, Amazon, Meta Ads':'International cards for online shopping', icon:CreditCard, badge:'BAAS' },
+    { id:'swap', num:3, code:'P-03', label:isFr?'Conversion':'Conversion', fullLabel:isFr?'3. Conversion':'3. Currency exchange', desc:isFr?'Conversion multidevises instantanée':'Instant multi-currency conversion', icon:ArrowRightLeft, badge:'FX' },
+    { id:'payment_link', num:4, code:'P-04', label:isFr?'Lien de paiement':'Payment link', fullLabel:isFr?'4. Lien de paiement':'4. Payment link', desc:isFr?'Créer et réclamer un lien de paiement':'Create and claim payment links', icon:Link2, badge:'LIEN' },
+    { id:'receive', num:5, code:'P-05', label:isFr?'Recevoir & ID':'Receive & ID', fullLabel:isFr?'5. Recevoir & QR ID':'5. Receive & QR ID', desc:isFr?'Votre identifiant et QR de réception':'Your receiving ID and QR code', icon:QrCode, badge:'QR' },
+    { id:'history', num:6, code:'P-06', label:isFr?'Grand livre':'Ledger', fullLabel:isFr?'6. Grand livre & reçus':'6. Ledger & receipts', desc:isFr?'Historique et reçus des transactions':'Transaction history and receipts', icon:FileText, badge:'AUDIT' },
+    { id:'referral', num:7, code:'P-07', label:isFr?'Parrainage':'Referral', fullLabel:isFr?'7. Parrainage':'7. Referral', desc:isFr?'Missions et récompenses':'Missions and rewards', icon:Gift, badge:'BONUS' },
+    { id:'network', num:8, code:'P-08', label:isFr?'Réseau Pro':'Pro Network', fullLabel:isFr?'8. Réseau professionnel':'8. Professional network', desc:isFr?'Contacts Certi Pay':'Certi Pay contacts', icon:Users, badge:'CONTACTS' },
+    { id:'profile', num:9, code:'P-09', label:isFr?'Coffre':'Vault', fullLabel:isFr?'9. Coffre multidevises':'9. Multi-currency vault', desc:isFr?'Soldes et paramètres du compte':'Account balances and settings', icon:Wallet, badge:'COFFRE' }
   ];
 
   const currentTabObj = p2pTabs.find(t => t.id === payTab) || p2pTabs[0];
