@@ -2122,120 +2122,17 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   // Google SSO Sign-in
-  app.post('/api/auth/google-login', (req, res) => {
-    try {
-      const { email, name, avatar_url, admin_password } = req.body || {};
-      const uemail = String(email || '').trim().toLowerCase();
-
-      const isJcnseke =
-        uemail === JCNSEKE_EMAIL.toLowerCase() ||
-        uemail.includes('nsekewangjeanchristophe');
-
-      const isAdmin =
-        uemail === SUPERADMIN_EMAIL.toLowerCase() ||
-        uemail === 'admin@certified.app';
-
-      if (isJcnseke) {
-        let user = masterDb.getUser(JCNSEKE_ID);
-        if (!user) {
-          user = {
-            id: JCNSEKE_ID,
-            username: JCNSEKE_USERNAME,
-            display_name: JCNSEKE_NAME,
-            email: JCNSEKE_EMAIL,
-            code: JCNSEKE_CODE,
-            avatar_url: avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-            is_verified: true,
-            is_superadmin: true,
-            is_infinite: true,
-            role: 'SUPERADMIN',
-            status: 'active',
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
-          };
-          (masterDb as any).users.set(JCNSEKE_ID, user);
-        }
-
-        masterDb.getCurrencies().forEach(curr => {
-          (masterDb as any).setInitialUserBalance(JCNSEKE_ID, curr.code, SUPERADMIN_MAX_BALANCE);
-        });
-
-        const balances = masterDb.getUserBalances(JCNSEKE_ID);
-        const ctrBalance = balances.find(b => b.currency_code === 'CTR')?.balance_minor || 0;
-        const token = issueSessionCookie(req, res, JCNSEKE_ID);
-        res.setHeader('Cache-Control', 'no-store');
-        return res.json({
-          success: true,
-          user,
-          balances,
-          ctr_points: ctrBalance,
-          token
-        });
-      }
-
-      if (isAdmin) {
-        if (!admin_password || admin_password !== SUPERADMIN_PASSWORD) {
-          return res.status(401).json({
-            success: false,
-            error: 'Mot de passe administrateur requis pour ce profil.',
-            requires_admin_password: true
-          });
-        }
-        const user = masterDb.getUser(SUPERADMIN_ID);
-        const balances = masterDb.getUserBalances(SUPERADMIN_ID);
-        const ctrBalance = balances.find(b => b.currency_code === 'CTR')?.balance_minor || 0;
-        const token = issueSessionCookie(req, res, SUPERADMIN_ID);
-        res.setHeader('Cache-Control', 'no-store');
-        return res.json({
-          success: true,
-          user,
-          balances,
-          ctr_points: ctrBalance,
-          token
-        });
-      }
-
-      // Other Google accounts
-      let user = masterDb.getAllUsers().find(u => u.email?.toLowerCase() === uemail);
-      if (!user) {
-        const newId = 'usr_g_' + Date.now().toString(36);
-        const displayName = name || uemail.split('@')[0] || 'Utilisateur Certifié';
-        user = {
-          id: newId,
-          username: displayName.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '') || newId,
-          display_name: displayName,
-          email: uemail || `${newId}@gmail.com`,
-          code: 'CR-' + Math.floor(1000 + Math.random() * 9000),
-          avatar_url: avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          is_verified: true,
-          status: 'active',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        };
-        (masterDb as any).users.set(newId, user);
-        (masterDb as any).setInitialUserBalance(newId, 'USD', 500000);
-        (masterDb as any).setInitialUserBalance(newId, 'CTR', 15000);
-        (masterDb as any).setInitialUserBalance(newId, 'EUR', 350000);
-        (masterDb as any).setInitialUserBalance(newId, 'FCFA', 2500000);
-        (masterDb as any).setInitialUserBalance(newId, 'XAF', 2500000);
-      }
-
-      const balances = masterDb.getUserBalances(user.id);
-      const ctrBalance = balances.find(b => b.currency_code === 'CTR')?.balance_minor || 0;
-      const token = issueSessionCookie(req, res, user.id);
-      res.setHeader('Cache-Control', 'no-store');
-      return res.json({
-        success: true,
-        user,
-        balances,
-        ctr_points: ctrBalance,
-        token
-      });
-    } catch (err: any) {
-      console.error('[google-login] Failed:', err);
-      res.status(500).json({ success: false, error: 'Impossible de traiter la connexion Google.' });
-    }
+  // Google sign-in is not an enabled authentication method for CERTI-PAY.
+  // The previous endpoint trusted a caller-supplied email and could impersonate
+  // an existing account without proving ownership of that identity.
+  app.post('/api/auth/google-login', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(410).json({
+      success: false,
+      error: 'La connexion Google n’est pas activée. Utilisez vos identifiants CERTI-PAY.'
+    });
   });
+
 
   // PIN login/signup. PINs are never returned to the client; account records and ledger
   // continue to use the existing persistent storage path.
