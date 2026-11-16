@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext.js';
-import { Send, QrCode, ShieldCheck, Link2, CreditCard } from 'lucide-react';
+import { Send, QrCode, ShieldCheck, Link2, BookOpen } from 'lucide-react';
 
 export const MobileFloatingNav: React.FC = () => {
   const {
@@ -14,16 +14,16 @@ export const MobileFloatingNav: React.FC = () => {
 
   const mobileP2pTabs = [
     {
+      id: 'principe',
+      label: isFr ? 'Principe' : 'Principle',
+      badge: '100%',
+      icon: BookOpen
+    },
+    {
       id: 'transfer',
       label: isFr ? 'Virement' : 'Transfer',
       badge: 'P2P',
       icon: Send
-    },
-    {
-      id: 'virtual_cards',
-      label: isFr ? 'Cartes' : 'Cards',
-      badge: 'VISA',
-      icon: CreditCard
     },
     {
       id: 'payment_link',
@@ -82,20 +82,26 @@ export const MobileFloatingNav: React.FC = () => {
                     ? (isFr ? "Interface des liens de paiement" : "Payment links interface")
                     : tab.label
               }
-              className={`flex-1 relative flex flex-col items-center justify-center py-1.5 px-1 border transition-all cursor-pointer ${
+              className={`flex-1 min-w-0 relative flex flex-col items-center justify-center min-h-[44px] py-1 px-0.5 sm:px-1 border transition-all cursor-pointer overflow-hidden ${
                 isActive
                   ? 'bg-[#2563EB] text-white border-[#2563EB] shadow-md'
                   : 'bg-[#F8FAFC] text-[#475569] border-[#CBD5E1] hover:border-[#2563EB]'
               }`}
             >
-              <div className="flex items-center space-x-1">
-                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-[#2563EB]'}`} />
-                <span className="font-display font-black text-[9px] sm:text-[11px] tracking-wider uppercase leading-none">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 max-w-full">
+                <Icon className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-[#2563EB]'}`} />
+                <span
+                  className={`font-display font-bold uppercase leading-none whitespace-nowrap tracking-tight ${
+                    tab.id === 'principe' || tab.id === 'transfer'
+                      ? 'text-[7.5px] sm:text-[9.5px]'
+                      : 'text-[8px] sm:text-[10px]'
+                  }`}
+                >
                   {tab.label}
                 </span>
               </div>
               <div
-                className={`mt-0.5 text-[7px] sm:text-[8px] font-mono font-black uppercase px-1 py-0.2 truncate max-w-full ${
+                className={`mt-0.5 text-[6.5px] sm:text-[8px] font-mono font-bold uppercase px-1 py-0.2 truncate max-w-full ${
                   isActive ? 'bg-white text-[#2563EB]' : 'bg-[#EFF6FF] text-[#2563EB]'
                 }`}
               >

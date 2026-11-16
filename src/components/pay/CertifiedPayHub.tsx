@@ -5,7 +5,7 @@ import { PaymentLinkCard } from './PaymentLinkCard.js';
 import { TransferCard } from './TransferCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
 import { ReferralRewardsHub } from './ReferralRewardsHub.js';
-import { NexusVirtualCardsHub } from './NexusVirtualCardsHub.js';
+import { CertiPayPrincipleHub } from './CertiPayPrincipleHub.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import { sanitizeEmailForDisplay } from '../../utils/sanitizeEmail.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
@@ -41,18 +41,14 @@ export const CertifiedPayHub: React.FC = () => {
     payTab = 'swap',
     setPayTab,
     currentUser,
-    balances = [],
-    currencies = [],
     transactions = [],
     displayCurrency = 'USD',
-    setDisplayCurrency,
     convertCurrency,
     formatCurrencyAmount,
     getTotalPortfolioInCurrency,
     setSelectedReceipt,
     setShowGoogleAuthModal,
     addToast,
-    t,
     language
   } = useApp();
 
@@ -63,6 +59,8 @@ export const CertifiedPayHub: React.FC = () => {
     const legacyTab = payTab as string;
     if (['payout', 'refill', 'budget', 'merchants', 'aid', 'ilp', 'agent_guide', 'bills', 'mobile_money'].includes(legacyTab)) {
       setPayTab('transfer');
+    } else if (legacyTab === 'virtual_cards') {
+      setPayTab('principe');
     } else if (['swan', 'offramp', 'guarantee', 'swan_guide'].includes(legacyTab)) {
       setPayTab('swap');
     }
@@ -71,19 +69,16 @@ export const CertifiedPayHub: React.FC = () => {
   const [historyFilter, setHistoryFilter] = useState<'ALL' | 'SWAP' | 'TRANSFER_P2P'>('ALL');
   const [historySearch, setHistorySearch] = useState('');
 
-  const safeBalances = Array.isArray(balances) ? balances : [];
   const safeTransactions = Array.isArray(transactions) ? transactions : [];
 
-  const accountBalanceRaw = getTotalPortfolioInCurrency
-    ? getTotalPortfolioInCurrency(displayCurrency)
-    : { formatted: '$999,999,999,999.00', total: 999999999999, totalUsd: 999999999999 };
+  const fcfaBalanceRaw = getTotalPortfolioInCurrency
+    ? getTotalPortfolioInCurrency('FCFA')
+    : { formatted: '585 935 999 999 414 FCFA', total: 585935999999414, totalUsd: 999999999999 };
 
-  const accountBalance = {
-    ...accountBalanceRaw,
-    formatted: (accountBalanceRaw?.formatted && !accountBalanceRaw.formatted.includes('∞'))
-      ? accountBalanceRaw.formatted
-      : (displayCurrency === 'USD' ? '$999,999,999,999.00' : `999 999 999 999 ${displayCurrency}`)
-  };
+  const fcfaTotalFormatted =
+    fcfaBalanceRaw?.formatted && !fcfaBalanceRaw.formatted.includes('∞')
+      ? fcfaBalanceRaw.formatted
+      : '585 935 999 999 414 FCFA';
 
   const copyText = (text: string, label: string) => {
     try {
@@ -127,101 +122,73 @@ export const CertifiedPayHub: React.FC = () => {
 
   return (
     <ErrorBoundary fallbackTitle={isFr ? "Erreur dans le Hub Certified-Pay" : "Certified-Pay Hub Error"}>
-      <div className="space-y-8 font-mono">
-        {/* Balances & Vault Header Matrix */}
-        <div className="bg-white text-[#0F172A] p-4 sm:p-6 lg:p-8 shadow-sm border border-[#E2E8F0]">
+      <div className="space-y-5 font-mono">
+        {/* Compact Account Summary & Total Balance in FCFA */}
+        <section
+          aria-label={isFr ? "Résumé du compte et solde total en FCFA" : "Account summary and total balance in FCFA"}
+          className="bg-white text-[#0F172A] px-4 py-3 sm:px-5 sm:py-3.5 border border-[#E2E8F0]"
+        >
           {currentUser ? (
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 border-b border-[#E2E8F0] pb-6 mb-6">
-              <div className="min-w-0">
-                <div className="flex items-center space-x-2 text-xs text-[#2563EB] uppercase tracking-widest mb-1.5 font-black">
-                  <OfficialCertificationBadge size="xs" />
-                  <span className="truncate">{isFr ? "GRAND LIVRE MULTI-DEVISES & SETTLEMENT CERTIFIED-PAY" : "MULTI-CURRENCY LEDGER & CERTIFIED-PAY SETTLEMENT"}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                  <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-display font-black text-[#0F172A] uppercase tracking-tighter break-words">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="text-sm sm:text-base font-display font-bold text-[#0F172A] truncate">
                     {currentUser.display_name}
-                  </h1>
-                  <span className="px-2.5 py-0.5 bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/30 text-xs font-black uppercase">
+                  </span>
+                  <span className="text-xs font-mono font-semibold text-[#2563EB]">
                     @{currentUser.username}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-[#64748B] mt-1.5 uppercase">
-                  <span>{isFr ? "IDENTIFIANT CERTIFIED :" : "CERTIFIED ID:"} <strong className="text-[#0F172A] font-bold">{currentUser.code}</strong></span>
-                  <span className="hidden sm:inline">•</span>
-                  <span className="break-all">{sanitizeEmailForDisplay(currentUser.email)}</span>
-                  <span className="hidden sm:inline">•</span>
-                  <span className="text-[#2563EB] font-black">{isFr ? "VÉRIFIÉ ACID TIER 1" : "ACID TIER 1 VERIFIED"}</span>
-                </div>
-              </div>
-
-              <div className="bg-white border border-[#E2E8F0] p-3 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 sm:gap-4 w-full lg:w-auto">
-                <div className="min-w-0 flex-1">
-                  <div className="text-[9px] font-black uppercase tracking-widest text-[#64748B]">
-                    {isFr ? "Solde du compte" : "Account Balance"}
-                  </div>
-                  <div className="text-base sm:text-lg lg:text-xl font-display font-black text-[#0F172A] truncate" aria-live="polite">
-                    {accountBalance.formatted}
-                  </div>
-                </div>
-                <div className="min-w-0 flex-1 sm:flex-none">
-                  <div className="text-[9px] font-black uppercase tracking-widest text-[#64748B] mb-1">
-                    {isFr ? "Monnaie d'affichage" : "Display Currency"}
-                  </div>
-                  <select
-                    value={displayCurrency}
-                    onChange={(e) => setDisplayCurrency(e.target.value)}
-                    className="w-full sm:w-auto min-w-0 max-w-full sm:max-w-[220px] px-2.5 py-2 bg-[#F8FAFC] border border-[#CBD5E1] text-[11px] font-black text-[#0F172A] outline-none focus:border-[#2563EB] cursor-pointer"
-                    aria-label={isFr ? "Monnaie d'affichage" : "Display currency"}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#64748B]">
+                  <span>
+                    {isFr ? 'ID :' : 'ID:'}{' '}
+                    <strong className="text-[#0F172A] font-semibold">{currentUser.code}</strong>
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate max-w-[260px] sm:max-w-none">
+                    {sanitizeEmailForDisplay(currentUser.email)}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setPayTab('profile')}
+                    className="text-[#2563EB] hover:underline font-semibold cursor-pointer whitespace-nowrap"
                   >
-                    {currencies.map((currency) => (
-                      <option key={currency.code} value={currency.code}>
-                        {currency.code} — {currency.name}
-                      </option>
-                    ))}
-                  </select>
+                    {isFr ? 'Coffre & paramètres' : 'Vault & settings'}
+                  </button>
                 </div>
               </div>
 
-              {/* Guaranteed Fee Badge */}
-              <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 w-full lg:w-auto">
-                <OfficialCertificationBadge size="md" />
-                <div>
-                  <div className="text-xs font-black text-[#0F172A] uppercase tracking-wider">{isFr ? "GARANTIE CERTIFIED" : "CERTIFIED GUARANTEE"}</div>
-                  <p className="text-[10px] sm:text-[11px] text-[#64748B] leading-tight uppercase">
-                    {isFr ? "0.00% Frais de Transaction • Finalité Instantanée" : "0.00% Transaction Fees • Instant Finality"}
-                  </p>
+              <div className="sm:text-right border-t sm:border-t-0 sm:border-l border-[#E2E8F0] pt-2.5 sm:pt-0 sm:pl-5 shrink-0">
+                <div className="text-[11px] font-medium text-[#64748B]">
+                  {isFr ? 'Solde total (FCFA)' : 'Total balance (FCFA)'}
+                </div>
+                <div
+                  className="text-base sm:text-lg font-mono font-bold text-[#0F172A] tabular-nums"
+                  aria-live="polite"
+                >
+                  {fcfaTotalFormatted}
                 </div>
               </div>
             </div>
           ) : (
-            <div className="border-b border-[#E2E8F0] pb-6 mb-6">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#F8FAFC] border border-[#E2E8F0] p-4 sm:p-6">
-                <div>
-                  <div className="flex items-center space-x-2 text-xs text-slate-500 uppercase tracking-widest mb-1.5 font-bold">
-                    <span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-                    <span>{isFr ? "SESSION DÉCONNECTÉE • COMPTE CERTIFIED-PAY" : "LOGGED OUT • CERTIFIED-PAY VAULT"}</span>
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-display font-black text-[#0F172A] uppercase">
-                    {isFr ? "Créez ou connectez votre compte pour activer vos fonds" : "Register or sign-in to activate your funds"}
-                  </h2>
-                  <p className="text-xs text-[#64748B] mt-1 max-w-2xl">
-                    {isFr
-                      ? "Accédez à votre coffre multi-devises personnalisé, recevez directement les règlements P2P de vos projets créatifs sans commission et effectuez vos transferts en temps réel."
-                      : "Access your personalized multi-currency vault, receive creative project P2P settlements with zero commission, and transfer funds in real time."}
-                  </p>
-                </div>
-
-                <button
-                  onClick={() => setShowGoogleAuthModal(true)}
-                  className="px-5 py-3 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-mono font-black text-xs uppercase tracking-wider shadow-md transition-all flex items-center justify-center space-x-2.5 cursor-pointer shrink-0 w-full sm:w-auto"
-                >
-                  <Users className="w-4 h-4 text-white shrink-0" />
-                  <span>{isFr ? "S'inscrire / Se connecter" : "Register / Sign-In"}</span>
-                </button>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-[#475569]">
+                {isFr
+                  ? 'Connectez-vous pour consulter les informations de votre compte et votre solde en FCFA.'
+                  : 'Sign in to view your account details and total balance in FCFA.'}
               </div>
+              <button
+                type="button"
+                onClick={() => setShowGoogleAuthModal(true)}
+                className="px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-mono font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Users className="w-3.5 h-3.5 text-white shrink-0" />
+                <span>{isFr ? "S'inscrire / Se connecter" : "Register / Sign In"}</span>
+              </button>
             </div>
           )}
-        </div>
+        </section>
 
         {/* Tab Views with Error Boundary */}
         <ErrorBoundary fallbackTitle={isFr ? "Erreur dans cette vue" : "Error in this view"}>
@@ -231,9 +198,9 @@ export const CertifiedPayHub: React.FC = () => {
             </div>
           )}
 
-          {payTab === 'virtual_cards' && (
+          {payTab === 'principe' && (
             <div className="py-2">
-              <NexusVirtualCardsHub />
+              <CertiPayPrincipleHub />
             </div>
           )}
 

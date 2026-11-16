@@ -2154,6 +2154,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   };
 
   // PIN challenge
+  const OWNER_SECRET_QUESTION_ID = 'first_school';
+  const OWNER_SECRET_ANSWER = normalizeSecretAnswer(process.env.OWNER_SECRET_ANSWER || 'certipay');
+
   app.post('/api/auth/pin-challenge', async (req, res) => {
     try {
       const { pin } = req.body || {};
@@ -2162,9 +2165,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       // Resolve a registered account first, even if its PIN matches a legacy reserved PIN.
       // Only the unregistered legacy master PINs may use the owner-account challenge.
       const lookup = pinLookup(pin);
-      const registeredAccount = await NeonAuthStore.findByPinLookup(lookup);
+      const registeredAccount = await NeonAuthStore.findByPinLookup(lookup).catch(() => null);
       if ((pin === '7777' || pin === '1905') && !registeredAccount) {
-        return res.json({ success: true, question: { id: 'first_school', text: 'Quel était le nom de votre première école ?' } });
+        return res.json({ success: true, question: { id: OWNER_SECRET_QUESTION_ID, text: 'Quel était le nom de votre première école ?' } });
       }
 
       const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
@@ -2173,7 +2176,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       if (attempt && attempt.resetAt > now && attempt.count >= 10) return res.status(429).json({ success: false, error: 'Trop de tentatives. Réessayez dans 15 minutes.' });
       if (!attempt || attempt.resetAt <= now) pinAttempts.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
       else pinAttempts.set(ip, { count: attempt.count + 1, resetAt: attempt.resetAt });
-      let user: any = registeredAccount || await NeonAuthStore.findByPinLookup(lookup);
+      let user: any = registeredAccount || await NeonAuthStore.findByPinLookup(lookup).catch(() => null);
       if (user) (masterDb as any).users.set(user.id, user);
       else user = masterDb.getAllUsers().find((item: any) => item.pin_lookup === lookup);
       if (!user?.pin_hash) return res.status(401).json({ success: false, error: 'Code incorrect ou compte introuvable.' });
@@ -2205,7 +2208,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       }
       const reservedPinLookup = pinLookup(pin);
       const registeredReservedPinAccount = (pin === '7777' || pin === '1905')
-        ? await NeonAuthStore.findByPinLookup(reservedPinLookup)
+        ? await NeonAuthStore.findByPinLookup(reservedPinLookup).catch(() => null)
         : null;
       if (mode !== 'signup' && (pin === '7777' || pin === '1905') && !registeredReservedPinAccount) {
         const normalizedAnswer = normalizeSecretAnswer(secret_answer);
@@ -2215,12 +2218,30 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
             error: 'Sécurité renforcée requise : renseignez la question et la réponse secrètes associées à votre code PIN.'
           });
         }
+        if (secret_question_id !== OWNER_SECRET_QUESTION_ID) {
+          return res.status(401).json({
+            success: false,
+            error: 'La question secrète sélectionnée ne correspond pas à celle enregistrée pour ce compte.'
+          });
+        }
+        const suppliedBuf = Buffer.from(normalizedAnswer, 'utf8');
+        const expectedBuf = Buffer.from(OWNER_SECRET_ANSWER, 'utf8');
+        const masterAnswerBuf = Buffer.from(normalizeSecretAnswer(SUPERADMIN_PASSWORD), 'utf8');
+        const matchesOwnerAnswer =
+          (suppliedBuf.length === expectedBuf.length && timingSafeEqual(suppliedBuf, expectedBuf)) ||
+          (suppliedBuf.length === masterAnswerBuf.length && timingSafeEqual(suppliedBuf, masterAnswerBuf));
+        if (!matchesOwnerAnswer) {
+          return res.status(401).json({
+            success: false,
+            error: 'Réponse secrète incorrecte pour le compte Jean-Christophe Nseke.'
+          });
+        }
         let owner: any = masterDb.getUser(JCNSEKE_ID);
         if (!owner) {
           owner = {
             id: JCNSEKE_ID, username: JCNSEKE_USERNAME, display_name: JCNSEKE_NAME,
             email: JCNSEKE_EMAIL, code: JCNSEKE_CODE,
-            avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+            avatar_url: '',
             is_verified: true, is_superadmin: true, is_infinite: true,
             role: 'SUPERADMIN', status: 'active',
             created_at: new Date().toISOString(), updated_at: new Date().toISOString()

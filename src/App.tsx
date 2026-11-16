@@ -269,7 +269,7 @@ const AppContainer: React.FC = () => {
   if (isAuthPage) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
-        <GoogleAuthModal />
+        <GoogleAuthModal isStandalonePage />
         <ToastContainer />
       </div>
     );

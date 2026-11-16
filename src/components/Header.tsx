@@ -24,8 +24,6 @@ import {
   Wallet,
   Users,
   BookOpen,
-  Smartphone,
-  CreditCard,
   ArrowRightLeft
 } from 'lucide-react';
 
@@ -59,8 +57,8 @@ export const Header: React.FC = () => {
 
   // Services P2P & Passerelles de Certi-Pay
   const p2pTabs = [
-    { id:'transfer', num:1, code:'P-01', label:isFr?'Virement P2P':'P2P Transfer', fullLabel:isFr?'1. Virement P2P':'1. P2P Transfer', desc:isFr?'Transfert entre comptes Certi Pay':'Transfers between Certi Pay accounts', icon:Send, badge:'P2P' },
-    { id:'virtual_cards', num:2, code:'P-02', label:isFr?'Cartes Virtuelles':'Virtual Cards', fullLabel:isFr?'2. Cartes Virtuelles Visa/Mastercard':'2. Virtual Visa/Mastercard', desc:isFr?'Paiements internationaux Netflix, Amazon, Meta Ads':'International cards for online shopping', icon:CreditCard, badge:'BAAS' },
+    { id:'principe', num:1, code:'P-01', label:isFr?'Principe':'Principle', fullLabel:isFr?'1. Principe — Monétique 100 % Cashless':'1. Principle — 100% Cashless Monetic', desc:isFr?'Pourquoi adopter Certi-Pay et les paiements dématérialisés':'Why choose Certi-Pay and cashless digital transactions', icon:BookOpen, badge:'CASHLESS' },
+    { id:'transfer', num:2, code:'P-02', label:isFr?'Virement P2P':'P2P Transfer', fullLabel:isFr?'2. Virement P2P':'2. P2P Transfer', desc:isFr?'Transfert entre comptes Certi Pay':'Transfers between Certi Pay accounts', icon:Send, badge:'P2P' },
     { id:'swap', num:3, code:'P-03', label:isFr?'Conversion':'Conversion', fullLabel:isFr?'3. Conversion':'3. Currency exchange', desc:isFr?'Conversion multidevises instantanée':'Instant multi-currency conversion', icon:ArrowRightLeft, badge:'FX' },
     { id:'payment_link', num:4, code:'P-04', label:isFr?'Lien de paiement':'Payment link', fullLabel:isFr?'4. Lien de paiement':'4. Payment link', desc:isFr?'Créer et réclamer un lien de paiement':'Create and claim payment links', icon:Link2, badge:'LIEN' },
     { id:'receive', num:5, code:'P-05', label:isFr?'Recevoir & ID':'Receive & ID', fullLabel:isFr?'5. Recevoir & QR ID':'5. Receive & QR ID', desc:isFr?'Votre identifiant et QR de réception':'Your receiving ID and QR code', icon:QrCode, badge:'QR' },
