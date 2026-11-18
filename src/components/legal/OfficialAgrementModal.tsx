@@ -102,7 +102,7 @@ Fait et délivré pour servir et valoir titre légal d'autorisation d'exercice.`
       <div
         role="dialog"
         aria-modal="true"
-        className="relative w-full max-w-4xl bg-white border-2 border-[#2563EB] shadow-2xl my-auto text-[#0F172A] font-sans overflow-hidden"
+        className="certi-legal-dialog relative w-full max-w-4xl bg-white border-2 border-[#2563EB] shadow-2xl my-auto text-[#0F172A] font-sans overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
         {/* TOP REGULATORY BANNER */}
@@ -177,7 +177,7 @@ Fait et délivré pour servir et valoir titre légal d'autorisation d'exercice.`
         </div>
 
         {/* MODAL BODY: PARCHMENT / CERTIFIED LEGAL DECREE STYLING */}
-        <div className="p-4 sm:p-6 space-y-6 max-h-[72vh] overflow-y-auto bg-white">
+        <div className="certi-legal-dialog__body p-4 sm:p-6 space-y-6 max-h-[72vh] overflow-y-auto bg-white">
           
           {/* HEADING ACCORDING TO FORMAL LEGAL SYNTAX */}
           <div className="text-center pb-4 border-b-2 border-slate-200 space-y-2">
