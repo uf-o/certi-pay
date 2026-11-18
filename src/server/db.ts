@@ -114,9 +114,14 @@ class MasterDatabase {
   private moneticCreditsXaf: Map<string, number> = new Map();
   private moneticClaims: Set<string> = new Set();
   private projectBudgets: Map<string, ProjectBudget> = new Map();
+  private referralRecords: Map<string, any[]> = new Map();
+  private claimedReferralMissions: Map<string, Set<string>> = new Map();
   private auditLogs: AuditLog[] = [];
   private activeUserId: string = '';
   private financialPersistenceReady = false;
+  private persistQueue: Promise<void> = Promise.resolve();
+  private pendingPersistCount = 0;
+  private stateMutationVersion = 0;
 
   constructor() {
     (globalThis as any).__masterDb = this;
@@ -165,6 +170,15 @@ class MasterDatabase {
         (state.paymentLinks || []).forEach((item: { key: string; value: PaymentLink }) => this.paymentLinks.set(item.key, item.value));
         (state.moneticCreditsXaf || []).forEach((item: { userId: string; amount: number }) => this.moneticCreditsXaf.set(item.userId, Number(item.amount) || 0));
         (state.moneticClaims || []).forEach((item: string) => this.moneticClaims.add(item));
+        (state.projectBudgets || []).forEach((item: { key: string; value: ProjectBudget }) => {
+          if (item?.key && item?.value) this.projectBudgets.set(item.key, item.value);
+        });
+        (state.referralRecords || []).forEach((item: { userId: string; friends: any[] }) => {
+          if (item?.userId && Array.isArray(item.friends)) this.referralRecords.set(item.userId, item.friends);
+        });
+        (state.claimedReferralMissions || []).forEach((item: { userId: string; missionIds: string[] }) => {
+          if (item?.userId && Array.isArray(item.missionIds)) this.claimedReferralMissions.set(item.userId, new Set(item.missionIds));
+        });
         if (Array.isArray(state.auditLogs)) this.auditLogs = state.auditLogs as AuditLog[];
         console.log('[MasterDb] Restored durable financial account state from central persistence.');
       }
@@ -205,29 +219,50 @@ class MasterDatabase {
     }
   }
 
-  private async persistFinancialState(): Promise<void> {
-    if (!this.financialPersistenceReady) return;
-    try {
-      const state: Record<string, any[]> = {
-        users: Array.from(this.users.values()),
-        currencies: Array.from(this.currencies.values()),
-        rates: Array.from(this.rates.values()),
-        balances: Array.from(this.balances.entries()).map(([userId, balances]) => ({
-          userId,
-          balances: Object.fromEntries(balances.entries())
-        })),
-        receipts: Array.from(this.receipts.values()),
-        paymentLinks: Array.from(this.paymentLinks.entries()).map(([key, value]) => ({ key, value })),
-        moneticCreditsXaf: Array.from(this.moneticCreditsXaf.entries()).map(([userId, amount]) => ({ userId, amount })),
-        moneticClaims: Array.from(this.moneticClaims.values()),
-        projectBudgets: Array.from(this.projectBudgets.entries()).map(([key, value]) => ({ key, value })),
-        auditLogs: this.auditLogs
-      };
-      const saved = await PersistedStorageManager.saveFinancialState(state);
-      if (!saved) console.warn('[MasterDb] Financial snapshot was not confirmed by persistent storage.');
-    } catch (err) {
-      console.warn('[MasterDb] Financial state persistence caught error:', err);
-    }
+  private touchFinancialState(): void {
+    this.stateMutationVersion += 1;
+  }
+
+  public persistFinancialStateNow(): Promise<void> {
+    return this.persistFinancialState();
+  }
+
+  private persistFinancialState(): Promise<void> {
+    if (!this.financialPersistenceReady) return Promise.resolve();
+    this.pendingPersistCount += 1;
+    const runPersist = async () => {
+      try {
+        const state: Record<string, any[]> = {
+          users: Array.from(this.users.values()),
+          currencies: Array.from(this.currencies.values()),
+          rates: Array.from(this.rates.values()),
+          balances: Array.from(this.balances.entries()).map(([userId, balances]) => ({
+            userId,
+            balances: Object.fromEntries(balances.entries())
+          })),
+          receipts: Array.from(this.receipts.values()),
+          paymentLinks: Array.from(this.paymentLinks.entries()).map(([key, value]) => ({ key, value })),
+          moneticCreditsXaf: Array.from(this.moneticCreditsXaf.entries()).map(([userId, amount]) => ({ userId, amount })),
+          moneticClaims: Array.from(this.moneticClaims.values()),
+          projectBudgets: Array.from(this.projectBudgets.entries()).map(([key, value]) => ({ key, value })),
+          referralRecords: Array.from(this.referralRecords.entries()).map(([userId, friends]) => ({ userId, friends })),
+          claimedReferralMissions: Array.from(this.claimedReferralMissions.entries()).map(([userId, set]) => ({
+            userId,
+            missionIds: Array.from(set.values())
+          })),
+          auditLogs: this.auditLogs
+        };
+        const saved = await PersistedStorageManager.saveFinancialState(state);
+        if (!saved) console.warn('[MasterDb] Financial snapshot was not confirmed by persistent storage.');
+      } catch (err) {
+        console.warn('[MasterDb] Financial state persistence caught error:', err);
+      } finally {
+        this.pendingPersistCount = Math.max(0, this.pendingPersistCount - 1);
+      }
+    };
+    const nextPromise = this.persistQueue.then(runPersist, runPersist);
+    this.persistQueue = nextPromise.catch(() => {});
+    return nextPromise;
   }
 
   private async initCloudPersistenceAsync() {
@@ -1054,14 +1089,14 @@ class MasterDatabase {
       issued_at: tx.created_at,
       receipt_hash: tx.receipt_hash,
       type: tx.type,
-      sender_label: tx.sender_display_name ? `${tx.sender_display_name} (@${tx.sender_username})` : 'Certified (Superadmin & Propriétaire)',
+      sender_label: tx.sender_display_name ? `${tx.sender_display_name}${tx.sender_username ? ` (@${tx.sender_username})` : ''}` : 'Certified (Superadmin & Propriétaire)',
       sender_code: tx.sender_code || SUPERADMIN_CODE,
       sender_email: tx.sender_email || (tx.sender_code === SUPERADMIN_CODE ? SUPERADMIN_EMAIL : undefined),
-      recipient_label: tx.recipient_display_name ? `${tx.recipient_display_name} (@${tx.recipient_username})` : 'Compte Bénéficiaire Certified',
+      recipient_label: tx.recipient_display_name ? `${tx.recipient_display_name}${tx.recipient_username ? ` (@${tx.recipient_username})` : ''}` : 'Compte Bénéficiaire Certified',
       recipient_code: tx.recipient_code || 'CR-0000',
       recipient_email: tx.recipient_email,
-      source_amount_str: `${tx.source_amount.toLocaleString(undefined, { minimumFractionDigits: tx.source_currency === 'CTR' || tx.source_currency === 'JPY' || tx.source_currency === 'XAF' || tx.source_currency === 'XOF' ? 0 : 2 })} ${tx.source_currency}`,
-      destination_amount_str: `${tx.destination_amount.toLocaleString(undefined, { minimumFractionDigits: tx.destination_currency === 'CTR' || tx.destination_currency === 'JPY' || tx.destination_currency === 'XAF' || tx.destination_currency === 'XOF' ? 0 : 2 })} ${tx.destination_currency}`,
+      source_amount_str: `${tx.source_amount.toLocaleString(undefined, { minimumFractionDigits: ['CTR', 'JPY', 'FCFA', 'XAF', 'XOF'].includes(tx.source_currency) ? 0 : 2 })} ${tx.source_currency}`,
+      destination_amount_str: `${tx.destination_amount.toLocaleString(undefined, { minimumFractionDigits: ['CTR', 'JPY', 'FCFA', 'XAF', 'XOF'].includes(tx.destination_currency) ? 0 : 2 })} ${tx.destination_currency}`,
       exchange_rate_str: tx.source_currency === tx.destination_currency ? '1.000000 (1:1 Direct)' : `1 ${tx.source_currency} = ${tx.exchange_rate.toFixed(4)} ${tx.destination_currency}`,
       fee_str: '0.00 (0% Garantie Sans Frais Certified)',
       status: tx.status,
@@ -1077,7 +1112,10 @@ class MasterDatabase {
     this.receipts.set(tx.id, receipt);
     if (receipt.receipt_id) {
       this.receipts.set(receipt.receipt_id, receipt);
+      tx.receipt_id = receipt.receipt_id;
     }
+    tx.receipt_number = receipt.invoice_number;
+    this.touchFinancialState();
     // The balance mutation and receipt are committed to the cloud snapshot together.
     void this.persistFinancialState();
     return receipt;
@@ -1426,6 +1464,7 @@ class MasterDatabase {
     const amount = Number(params.amount);
     if (!Number.isFinite(amount) || amount <= 0) return { success:false, error:'Le montant du budget doit être supérieur à 0.' };
     const budget = this.getProjectBudget(params.projectId);
+    this.touchFinancialState();
     budget.owner_user_id = params.ownerUserId;
     budget.currency = params.currency || budget.currency || project.budget_currency || 'USD';
     budget.allocated_amount += amount;
@@ -1446,6 +1485,7 @@ class MasterDatabase {
     if (!amount || amount <= 0) return {success:false,error:'Montant invalide.'};
     if (budget.currency !== params.currency) return {success:false,error:`Le budget de ce projet est en ${budget.currency}.`};
     if (budget.available_amount < amount) return {success:false,error:`Budget disponible insuffisant : ${budget.available_amount} ${budget.currency}.`};
+    this.touchFinancialState();
     budget.available_amount -= amount;
     budget.reserved_amount += amount;
     budget.updated_at = new Date().toISOString();
@@ -1482,6 +1522,7 @@ class MasterDatabase {
     const projectId=parts[1] || '';
     const project=this.projects.get(projectId);
     if(!project) return {success:false,error:'Projet associé introuvable.'};
+    this.touchFinancialState();
     link.status='claimed';
     link.claimed_by_user_id=recipient.id;
     link.claimed_by_name=recipient.display_name;
@@ -1512,6 +1553,7 @@ class MasterDatabase {
       created_at:new Date().toISOString(),metadata:{funding_type:'PROJECT_BUDGET',project_id:projectId,provider_validation:true}
     };
     this.transactions.set(tx.id,tx);
+    void PersistedStorageManager.appendFinancialTransaction(tx);
     const receipt=this.createReceiptFromTransaction(tx);
     this.receipts.set(tx.id,receipt);
     return {success:true,link,transaction:tx,receipt};
@@ -1683,13 +1725,21 @@ class MasterDatabase {
 
   // Refresh the process cache from the authoritative Neon financial snapshot.
   public async refreshFinancialBalancesFromNeon(): Promise<void> {
+    if (this.pendingPersistCount > 0) {
+      await this.persistQueue;
+    }
+    const versionBeforeLoad = this.stateMutationVersion;
     const state = await NeonFinancialStore.loadState();
     if (!state || !Array.isArray(state.balances)) return;
+    // Never overwrite newer local financial mutations committed while Neon read was in flight.
+    if (this.stateMutationVersion !== versionBeforeLoad || this.pendingPersistCount > 0) {
+      return;
+    }
     this.balances.clear();
     state.balances.forEach((item: { userId: string; balances: Record<string, number> }) => {
       this.balances.set(item.userId, new Map(Object.entries(item.balances || {}).map(([code, amount]) => [code, Number(amount)])));
     });
-    // Ensure infinite accounts are permanently locked to $1,255,785,594.00 and never diminish
+    // Ensure infinite accounts are permanently locked and never diminish
     [JCNSEKE_ID, SUPERADMIN_ID].forEach(uid => {
       const uMap = this.balances.get(uid) || new Map<string, number>();
       uMap.set('USD', FIXED_ACCOUNT_BALANCE_USD_MINOR);
@@ -1865,6 +1915,7 @@ class MasterDatabase {
     const toAmountMinor = Math.round(destinationAmountMajor * toFactor);
 
     // ATOMIC BALANCE MUTATION (Superadmin balance is immutable)
+    this.touchFinancialState();
     if (!isSuperadmin) {
       const newSourceMinor = currentSourceMinor - fromAmountMinor;
       const currentDestMinor = userMap.get(toCurrency) || 0;
@@ -1932,6 +1983,7 @@ class MasterDatabase {
     const isSuperadmin = isInfiniteUser(userId);
     const userMap = this.balances.get(userId) || new Map<string, number>();
 
+    this.touchFinancialState();
     if (!isSuperadmin) {
       const currentUsdMinor = userMap.get('USD') || 0;
       const currentCtrMinor = userMap.get('CTR') || 0;
@@ -2062,6 +2114,7 @@ class MasterDatabase {
     const recipientBalanceMinor = recipientMap.get(currency) || 0;
 
     // ATOMIC ACID DEBIT & CREDIT (Infinite user balance never decreases on transfer)
+    this.touchFinancialState();
     if (!isSuperadminSender) {
       senderMap.set(currency, senderBalanceMinor - amountMinor);
       this.balances.set(sender.id, senderMap);
@@ -2137,32 +2190,42 @@ class MasterDatabase {
       return { success: false, error: 'Expéditeur non identifié. Veuillez vous connecter pour générer un lien d\'envoi de 1 000 $.' };
     }
 
+    const normalizedCurrency = String(currency || 'USD').toUpperCase();
     const isSuperadminSender = sender.id === SUPERADMIN_ID || sender.code === SUPERADMIN_CODE || isInfiniteUser(sender);
-    const curr = this.currencies.get(currency) || this.currencies.get('USD') || {
-      id: 'USD',
-      decimals: 2
-    };
+    const curr = this.currencies.get(normalizedCurrency);
+    if (!curr) {
+      return { success: false, error: `Devise non prise en charge : ${normalizedCurrency}.` };
+    }
 
-    const factor = Math.pow(10, (curr as any).decimals || 2);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { success: false, error: 'Le montant du lien doit être supérieur à zéro.' };
+    }
+
+    const decimals = typeof curr.decimals === 'number' ? curr.decimals : 2;
+    const factor = Math.pow(10, decimals);
     const amountMinor = Math.round(amount * factor);
 
     const senderMap = this.balances.get(sender.id) || new Map<string, number>();
-    const senderBalanceMinor = isSuperadminSender ? SUPERADMIN_MAX_BALANCE : (senderMap.get(currency) || 0);
+    const senderBalanceMinor = isSuperadminSender ? SUPERADMIN_MAX_BALANCE : (senderMap.get(normalizedCurrency) || 0);
 
-    // If sender is not superadmin and balance is lower than 1000$, allow top up or adjust
     if (!isSuperadminSender && senderBalanceMinor < amountMinor) {
-      // Auto-replenish testing sandbox if below 1000 or debit gracefully
-      senderMap.set(currency, senderBalanceMinor + amountMinor);
-      this.balances.set(sender.id, senderMap);
+      const avail = decimals === 0 ? senderBalanceMinor : (senderBalanceMinor / factor).toFixed(decimals);
+      return {
+        success: false,
+        error: `Solde ${normalizedCurrency} insuffisant pour émettre ce lien. Disponible : ${avail} ${normalizedCurrency}, Demandé : ${amount} ${normalizedCurrency}.`
+      };
     }
 
     // Debit the sender to secure the escrow for the receiver (Infinite user balance never decreases)
+    this.touchFinancialState();
     if (!isSuperadminSender) {
-      const currentBal = senderMap.get(currency) || 0;
-      senderMap.set(currency, Math.max(0, currentBal - amountMinor));
+      senderMap.set(normalizedCurrency, senderBalanceMinor - amountMinor);
       this.balances.set(sender.id, senderMap);
     } else {
-      senderMap.set(currency, SUPERADMIN_MAX_BALANCE);
+      const fullBal = (normalizedCurrency === 'FCFA' || normalizedCurrency === 'XAF' || normalizedCurrency === 'XOF')
+        ? CR7777_FCFA_BALANCE
+        : SUPERADMIN_MAX_BALANCE;
+      senderMap.set(normalizedCurrency, fullBal);
       this.balances.set(sender.id, senderMap);
     }
 
@@ -2177,8 +2240,8 @@ class MasterDatabase {
       sender_code: sender.code,
       sender_email: sender.email,
       amount,
-      currency,
-      memo: memo && memo.trim() !== '' ? `${memo.trim()} — Montant : ${amount} ${currency}` : `Avoir de bienvenue de ${amount} ${currency} Certified Pay`,
+      currency: normalizedCurrency,
+      memo: memo && memo.trim() !== '' ? `${memo.trim()} — Montant : ${amount} ${normalizedCurrency}` : `Virement par lien de ${amount} ${normalizedCurrency} Certified Pay`,
       status: 'active',
       created_at: new Date().toISOString()
     };
@@ -2187,7 +2250,7 @@ class MasterDatabase {
     this.paymentLinks.set(linkId, paymentLink);
     void this.persistFinancialState();
 
-    this.logAudit('PAYMENT_LINK_CREATED', sender.id, `Created ${amount}$ payment link ${linkId} (token: ${token})`);
+    this.logAudit('PAYMENT_LINK_CREATED', sender.id, `Created ${amount} ${normalizedCurrency} payment link ${linkId} (token: ${token})`);
 
     return { success: true, link: paymentLink };
   }
@@ -2321,10 +2384,12 @@ class MasterDatabase {
       return { success: false, error: `Devise non prise en charge pour ce paiement : ${link.currency}.` };
     }
 
-    const factor = Math.pow(10, curr.decimals);
+    const decimals = typeof curr.decimals === 'number' ? curr.decimals : 2;
+    const factor = Math.pow(10, decimals);
     const amountMinor = Math.round(link.amount * factor);
 
     // Credit the recipient's balance directly in the sent currency (preserving FCFA, EUR, USD, CTR, etc.)
+    this.touchFinancialState();
     const recipientMap = this.balances.get(recipient.id) || new Map<string, number>();
     if (!isInfiniteUser(recipient)) {
       const currentBalanceMinor = recipientMap.get(targetCurrency) || 0;
@@ -2337,13 +2402,17 @@ class MasterDatabase {
     link.claimed_by_user_id = recipient.id;
     link.claimed_by_name = recipient.display_name;
     link.claimed_at = new Date().toISOString();
+    this.paymentLinks.set(link.token, link);
+    this.paymentLinks.set(link.id, link);
 
+    const linkSender = this.users.get(link.sender_id);
     const txId = `tx_claim_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const tx: Transaction = {
       id: txId,
       type: 'TRANSFER_P2P',
       status: 'COMPLETED',
       sender_user_id: link.sender_id,
+      sender_username: linkSender?.username,
       sender_display_name: link.sender_name,
       sender_code: link.sender_code,
       sender_email: link.sender_email,
@@ -2555,10 +2624,13 @@ class MasterDatabase {
     const amountMinor = Math.round(safeAmount * factor);
 
     // Credit user's balance in chosen currency
+    this.touchFinancialState();
     const userMap = this.balances.get(user.id) || new Map<string, number>();
-    const currentMinor = userMap.get(curr.code) || 0;
-    userMap.set(curr.code, currentMinor + amountMinor);
-    this.balances.set(user.id, userMap);
+    if (!isInfiniteUser(user)) {
+      const currentMinor = userMap.get(curr.code) || 0;
+      userMap.set(curr.code, currentMinor + amountMinor);
+      this.balances.set(user.id, userMap);
+    }
 
     const txId = `tx_donation_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const invoiceNumber = `DON-PHIL-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
@@ -2617,16 +2689,98 @@ class MasterDatabase {
     return { success: true, transaction: tx, receipt };
   }
 
-  // REFERRAL REWARDS & DAILY MISSIONS CASHOUT
+  // REFERRAL REWARDS, ATTRIBUTION & DAILY MISSIONS CASHOUT
+  public getReferralStatus(userId: string): {
+    success: boolean;
+    referralCode: string;
+    totalFriendsInvited: number;
+    totalEarningsCtr: number;
+    tier: 'bronze' | 'silver' | 'gold' | 'diamond';
+    recentReferrals: any[];
+    claimedMissionIds: string[];
+  } {
+    const user = this.users.get(userId);
+    const friends = this.referralRecords.get(userId) || [];
+    const claimedSet = this.claimedReferralMissions.get(userId) || new Set<string>();
+    const totalFriends = friends.length;
+    const tier: 'bronze' | 'silver' | 'gold' | 'diamond' =
+      totalFriends >= 25 ? 'diamond' : totalFriends >= 10 ? 'gold' : totalFriends >= 3 ? 'silver' : 'bronze';
+    const totalEarningsCtr = Array.from(this.transactions.values())
+      .filter(t => t.recipient_user_id === userId && (t.id.startsWith('tx_ref_') || Boolean((t.metadata as any)?.reward_type)))
+      .reduce((sum, t) => sum + (Number(t.destination_amount || t.source_amount) || 0), 0);
+
+    return {
+      success: true,
+      referralCode: user?.code || '',
+      totalFriendsInvited: totalFriends,
+      totalEarningsCtr,
+      tier,
+      recentReferrals: friends,
+      claimedMissionIds: Array.from(claimedSet.values())
+    };
+  }
+
+  public recordSignupReferral(
+    referrerCodeOrHandle: string,
+    newUser: CertifiedUser
+  ): { applied: boolean; referrer?: CertifiedUser; bonusCtr?: number; error?: string } {
+    const raw = String(referrerCodeOrHandle || '').trim();
+    if (!raw || !newUser?.id) return { applied: false };
+
+    const referrer = this.getUserByCode(raw) || this.getUserByUsername(raw);
+    if (!referrer || referrer.id === newUser.id) {
+      return { applied: false, error: 'Code parrain introuvable ou invalide.' };
+    }
+
+    const existingList = this.referralRecords.get(referrer.id) || [];
+    if (existingList.some(f => f.referred_user_id === newUser.id || (newUser.code && f.code === newUser.code))) {
+      return { applied: false, referrer };
+    }
+
+    const currentCount = existingList.length;
+    const bonusCtr = currentCount >= 25 ? 500 : currentCount >= 10 ? 250 : currentCount >= 3 ? 100 : 50;
+    const bonusFcfa = bonusCtr * 1000;
+
+    this.touchFinancialState();
+    const newFriendEntry = {
+      id: `ref_${newUser.id}`,
+      referred_user_id: newUser.id,
+      name: newUser.display_name,
+      code: newUser.code,
+      date: new Date().toLocaleDateString('fr-FR'),
+      status: 'verified',
+      rewardEarnedCtr: bonusCtr,
+      rewardEarnedFiat: `${bonusFcfa.toLocaleString('fr-FR')} FCFA`,
+      created_at: new Date().toISOString()
+    };
+    this.referralRecords.set(referrer.id, [newFriendEntry, ...existingList]);
+
+    this.rewardReferralPayout({
+      userId: referrer.id,
+      rewardType: 'friend_referral',
+      missionTitle: `Parrainage validé : ${newUser.display_name} (${newUser.code})`,
+      currency: 'CTR',
+      amount: bonusCtr,
+      fiatAmount: bonusFcfa,
+      fiatCurrency: 'FCFA',
+      memo: `Prime de parrainage inscription : ${newUser.display_name} (${newUser.code})`
+    });
+
+    return { applied: true, referrer, bonusCtr };
+  }
+
   public rewardReferralPayout(params: {
     userId: string;
     rewardType: 'daily_mission' | 'friend_referral' | 'tier_milestone';
+    missionId?: string;
     missionTitle: string;
     currency?: string;
     amount: number;
+    fiatAmount?: number;
+    fiatCurrency?: string;
     memo?: string;
-  }): { success: boolean; transaction?: Transaction; receipt?: Receipt; updated_balances?: any[]; error?: string } {
-    const { userId, rewardType, missionTitle, currency = 'CTR', amount, memo } = params;
+  }): { success: boolean; alreadyClaimed?: boolean; transaction?: Transaction; receipt?: Receipt; updated_balances?: any[]; error?: string } {
+    const { userId, rewardType, missionId, missionTitle, currency = 'CTR', amount, fiatAmount = 0, fiatCurrency = 'FCFA', memo } = params;
 
     let user: CertifiedUser | undefined;
     if (userId) {
@@ -2639,7 +2793,20 @@ class MasterDatabase {
       return { success: false, error: 'Compte utilisateur non identifié.' };
     }
 
-    const curr = this.currencies.get(currency) || this.currencies.get('CTR') || {
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return { success: false, error: 'Montant de récompense invalide.' };
+    }
+
+    if (missionId) {
+      const claimed = this.claimedReferralMissions.get(user.id) || new Set<string>();
+      if (claimed.has(missionId)) {
+        return { success: false, alreadyClaimed: true, error: 'Cette mission a déjà été réclamée pour ce cycle.' };
+      }
+    }
+
+    const safeCurrency = String(currency || 'CTR').toUpperCase();
+    const curr = this.currencies.get(safeCurrency) || this.currencies.get('CTR') || {
       id: 'CTR',
       code: 'CTR',
       name: 'Certified Points',
@@ -2651,14 +2818,36 @@ class MasterDatabase {
       status: 'active'
     };
 
-    const safeAmount = (!isNaN(Number(amount)) && Number(amount) > 0) ? Number(amount) : 50;
+    const safeAmount = numericAmount;
     const factor = Math.pow(10, (curr as any).decimals || 0);
     const amountMinor = Math.round(safeAmount * factor);
 
+    const safeFiatAmount = Number.isFinite(Number(fiatAmount)) && Number(fiatAmount) > 0 ? Number(fiatAmount) : 0;
+    const safeFiatCurrCode = String(fiatCurrency || 'FCFA').toUpperCase();
+    const fiatCurr = safeFiatAmount > 0 ? this.currencies.get(safeFiatCurrCode) : undefined;
+
+    this.touchFinancialState();
     const userMap = this.balances.get(user.id) || new Map<string, number>();
-    const currentMinor = userMap.get(curr.code) || 0;
-    userMap.set(curr.code, currentMinor + amountMinor);
-    this.balances.set(user.id, userMap);
+    if (!isInfiniteUser(user)) {
+      const currentMinor = userMap.get(curr.code) || 0;
+      userMap.set(curr.code, currentMinor + amountMinor);
+      if (safeFiatAmount > 0 && fiatCurr) {
+        const fiatFactor = Math.pow(10, fiatCurr.decimals || 0);
+        const fiatMinor = Math.round(safeFiatAmount * fiatFactor);
+        userMap.set(fiatCurr.code, (userMap.get(fiatCurr.code) || 0) + fiatMinor);
+      }
+      this.balances.set(user.id, userMap);
+    }
+
+    if (missionId) {
+      const claimed = this.claimedReferralMissions.get(user.id) || new Set<string>();
+      claimed.add(missionId);
+      this.claimedReferralMissions.set(user.id, claimed);
+    }
+
+    const bonusSummary = safeFiatAmount > 0 && fiatCurr
+      ? `+${safeAmount} ${curr.code} & +${safeFiatAmount.toLocaleString('fr-FR')} ${fiatCurr.code}`
+      : `+${safeAmount} ${curr.code}`;
 
     const txId = `tx_ref_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const tx: Transaction = {
@@ -2682,11 +2871,14 @@ class MasterDatabase {
       exchange_rate: 1.0,
       fee_amount: 0,
       fee_currency: curr.code,
-      memo: memo || `Prime de Parrainage : ${missionTitle} (+${safeAmount} ${curr.code})`,
+      memo: memo || `Prime de Parrainage : ${missionTitle} (${bonusSummary})`,
       receipt_hash: this.generateReceiptHash(txId, safeAmount, curr.code, SUPERADMIN_CODE, user.code),
       metadata: {
         reward_type: rewardType,
+        mission_id: missionId,
         mission_title: missionTitle,
+        fiat_bonus_amount: safeFiatAmount > 0 && fiatCurr ? safeFiatAmount : undefined,
+        fiat_bonus_currency: safeFiatAmount > 0 && fiatCurr ? fiatCurr.code : undefined,
         zero_fee_guarantee: '0.00% (Certified Referral Bonus)'
       },
       created_at: new Date().toISOString()
@@ -2699,7 +2891,7 @@ class MasterDatabase {
     this.logAudit(
       'REFERRAL_REWARD_CLAIMED',
       user.id,
-      `Referral reward of ${safeAmount} ${curr.code} credited to ${user.display_name} (${user.code}) for: ${missionTitle}`
+      `Referral reward of ${bonusSummary} credited to ${user.display_name} (${user.code}) for: ${missionTitle}`
     );
 
     return {

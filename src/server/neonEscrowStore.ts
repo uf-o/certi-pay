@@ -40,9 +40,12 @@ async function saveState(client:PoolClient,state:any,actor:string,event:string,o
  await client.query(`INSERT INTO public.certified_sync_events(revision,event_type,actor_user_id,entity_type,entity_id,payload) VALUES($1,$2,$3,'escrow_order',$4,$5::jsonb)`,[revision,event,actor,orderId,JSON.stringify(payload)]);
 }
 async function accountDelta(client:PoolClient,currency:string,delta:number){
- await client.query(`INSERT INTO public.certified_escrow_accounts(account_code,account_name,currency_code,balance_minor) VALUES('CERTI-PAY-ESCROW','CERTI-PAY ESCROW',$1,$2) ON CONFLICT(currency_code) DO UPDATE SET balance_minor=public.certified_escrow_accounts.balance_minor+$2,updated_at=now()`,[currency,delta]);
- const r=await client.query(`SELECT balance_minor,account_name FROM public.certified_escrow_accounts WHERE currency_code=$1`,[currency]);
- if(Number(r.rows[0]?.balance_minor)<0)throw new Error('Solde du compte technique escrow incohérent.');
+ if(delta>=0){
+  await client.query(`INSERT INTO public.certified_escrow_accounts(account_code,account_name,currency_code,balance_minor) VALUES('CERTI-PAY-ESCROW','CERTI-PAY ESCROW',$1,$2) ON CONFLICT(currency_code) DO UPDATE SET balance_minor=public.certified_escrow_accounts.balance_minor+$2,updated_at=now()`,[currency,delta]);
+ }else{
+  const upd=await client.query(`UPDATE public.certified_escrow_accounts SET balance_minor=balance_minor+$2,updated_at=now() WHERE currency_code=$1 AND balance_minor+$2>=0 RETURNING balance_minor`,[currency,delta]);
+  if(!upd.rows.length)throw new Error('Solde du compte technique escrow incohérent.');
+ }
 }
 function publicOrder(row:any,includePhone=false){return {id:row.id,seller_id:row.seller_id,seller_name:row.seller_name,seller_code:row.seller_code,buyer_id:row.buyer_id,buyer_name:row.buyer_name,buyer_code:row.buyer_code,currency_code:row.currency_code,app_amount:Number(row.app_amount),mobile_amount_xaf:Number(row.mobile_amount_xaf),provider:row.provider,status:row.status,buyer_paid_confirmed:row.buyer_paid_confirmed,seller_received_confirmed:row.seller_received_confirmed,expires_at:row.expires_at,created_at:row.created_at,dispute_reason:row.dispute_reason,...(includePhone?{seller_phone:row.seller_phone,seller_account_name:row.seller_account_name}:{})};}
 

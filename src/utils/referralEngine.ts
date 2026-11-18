@@ -73,7 +73,7 @@ export function generateDailyMissions(cycleDateStr: string = new Date().toISOStr
         amount: 10000,
         currency: 'FCFA'
       },
-      bonusBadge: '+5 000 FCFA CASH',
+      bonusBadge: '+10 000 FCFA CASH',
       type: 'invite_one',
       isCompleted: false,
       isClaimed: false,
@@ -167,43 +167,52 @@ export function getTierForFriends(count: number) {
   return REFERRAL_TIERS[0];
 }
 
+export function computeTierProgress(count: number): {
+  tier: 'bronze' | 'silver' | 'gold' | 'diamond';
+  tierProgress: number;
+  nextTierTarget: number;
+} {
+  if (count >= 25) {
+    return { tier: 'diamond', tierProgress: 100, nextTierTarget: 25 };
+  }
+  if (count >= 10) {
+    return {
+      tier: 'gold',
+      tierProgress: Math.min(100, Math.round(((count - 10) / 15) * 100)),
+      nextTierTarget: 25
+    };
+  }
+  if (count >= 3) {
+    return {
+      tier: 'silver',
+      tierProgress: Math.min(100, Math.round(((count - 3) / 7) * 100)),
+      nextTierTarget: 10
+    };
+  }
+  return {
+    tier: 'bronze',
+    tierProgress: Math.min(100, Math.round((count / 3) * 100)),
+    nextTierTarget: 3
+  };
+}
+
 /**
  * Creates initial default referral state for a user
  */
-export function createInitialReferralState(userId: string, userCode: string = 'CR-8842'): UserReferralState {
+export function createInitialReferralState(userId: string, userCode: string = ''): UserReferralState {
   const todayStr = new Date().toISOString().slice(0, 10);
-  const sampleFriends: ReferredFriend[] = [
-    {
-      id: 'f_1',
-      name: 'Yannick Noah M.',
-      code: 'CR-1044',
-      date: new Date(Date.now() - 36 * 3600 * 1000).toLocaleDateString('fr-FR'),
-      status: 'active_transactor',
-      rewardEarnedCtr: 100,
-      rewardEarnedFiat: '10 000 FCFA'
-    },
-    {
-      id: 'f_2',
-      name: 'Sarah Benali',
-      code: 'CR-2931',
-      date: new Date(Date.now() - 72 * 3600 * 1000).toLocaleDateString('fr-FR'),
-      status: 'verified',
-      rewardEarnedCtr: 50,
-      rewardEarnedFiat: '5 000 FCFA'
-    }
-  ];
 
   return {
     userId,
-    referralCode: userCode || `CR-${Math.floor(1000 + Math.random() * 9000)}`,
-    totalFriendsInvited: sampleFriends.length,
-    totalEarningsCtr: 150,
+    referralCode: userCode || '',
+    totalFriendsInvited: 0,
+    totalEarningsCtr: 0,
     tier: 'bronze',
-    tierProgress: 66,
+    tierProgress: 0,
     nextTierTarget: 3,
     lastDailyReset: todayStr,
     dailyMissions: generateDailyMissions(todayStr),
-    recentReferrals: sampleFriends
+    recentReferrals: []
   };
 }
 

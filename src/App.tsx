@@ -270,6 +270,11 @@ const AppContainer: React.FC = () => {
     return (
       <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
         <GoogleAuthModal isStandalonePage />
+        <OfficialAgrementModal
+          isOpen={showOfficialAgrementModal}
+          onClose={() => setShowOfficialAgrementModal(false)}
+          language={language}
+        />
         <ToastContainer />
       </div>
     );

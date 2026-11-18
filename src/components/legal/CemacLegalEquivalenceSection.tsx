@@ -186,30 +186,30 @@ export const CemacLegalEquivalenceSection: React.FC<Props> = ({ initialLang = 'f
   };
 
   return (
-    <div className="bg-white border border-[#E2E8F0] p-5 sm:p-6 space-y-5 text-[#0F172A] font-sans">
+    <div className="bg-white border border-[#E2E8F0] p-5 sm:p-7 space-y-6 text-[#0F172A] font-sans">
       {/* Header bar with Language Toggle and Copy */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[#E2E8F0] pb-4">
-        <div className="space-y-1">
-          <div className="text-[11px] font-mono font-bold uppercase tracking-widest text-[#2563EB] flex items-center gap-2">
-            <Scale className="w-3.5 h-3.5" />
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-[#E2E8F0] pb-5">
+        <div className="space-y-1.5 min-w-0">
+          <div className="text-xs font-mono font-bold uppercase tracking-wider text-[#2563EB] flex items-center gap-2">
+            <Scale className="w-4 h-4 shrink-0" />
             <span>
               {lang === 'fr'
                 ? 'Cadre légal CEMAC & Cameroun · 4 textes majeurs'
                 : 'CEMAC & Cameroon Legal Framework · 4 Key Statutes'}
             </span>
           </div>
-          <h4 className="text-base sm:text-lg font-display font-black text-[#0F172A] uppercase tracking-tight">
+          <h4 className="text-lg sm:text-xl font-sans font-bold text-[#0F172A] normal-case tracking-tight leading-snug">
             {data.title}
           </h4>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="inline-flex border border-[#CBD5E1] bg-[#F8FAFC] p-0.5 font-mono text-[11px] font-bold">
+          <div className="inline-flex border border-[#CBD5E1] bg-[#F8FAFC] p-0.5 font-mono text-xs font-bold">
             <button
               type="button"
               onClick={() => setLang('fr')}
-              className={`px-2.5 py-1 transition-colors cursor-pointer ${
-                lang === 'fr' ? 'bg-[#2563EB] text-white' : 'text-[#64748B] hover:text-[#0F172A]'
+              className={`min-h-[36px] px-3 py-1 transition-colors cursor-pointer ${
+                lang === 'fr' ? 'bg-[#2563EB] text-white' : 'text-[#475569] hover:text-[#0F172A]'
               }`}
             >
               FR
@@ -217,8 +217,8 @@ export const CemacLegalEquivalenceSection: React.FC<Props> = ({ initialLang = 'f
             <button
               type="button"
               onClick={() => setLang('en')}
-              className={`px-2.5 py-1 transition-colors cursor-pointer ${
-                lang === 'en' ? 'bg-[#2563EB] text-white' : 'text-[#64748B] hover:text-[#0F172A]'
+              className={`min-h-[36px] px-3 py-1 transition-colors cursor-pointer ${
+                lang === 'en' ? 'bg-[#2563EB] text-white' : 'text-[#475569] hover:text-[#0F172A]'
               }`}
             >
               EN
@@ -228,54 +228,54 @@ export const CemacLegalEquivalenceSection: React.FC<Props> = ({ initialLang = 'f
           <button
             type="button"
             onClick={handleCopyFull}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#F8FAFC] hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#2563EB] border border-[#CBD5E1] font-mono text-[11px] font-bold uppercase cursor-pointer transition-colors"
+            className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#F8FAFC] hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#2563EB] border border-[#CBD5E1] font-mono text-xs font-bold uppercase cursor-pointer transition-colors"
             title={lang === 'fr' ? 'Copier le texte juridique complet' : 'Copy full legal text'}
           >
-            {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-[#2563EB]" /> : <Copy className="w-3.5 h-3.5 text-[#2563EB]" />}
+            {copied ? <CheckCircle2 className="w-4 h-4 text-[#2563EB]" /> : <Copy className="w-4 h-4 text-[#2563EB]" />}
             <span>{copied ? (lang === 'fr' ? 'Copié' : 'Copied') : lang === 'fr' ? 'Copier' : 'Copy'}</span>
           </button>
         </div>
       </div>
 
       {/* Introduction */}
-      <p className="text-sm leading-relaxed text-[#334155] border-b border-[#F1F5F9] pb-4">
+      <p className="text-sm sm:text-[15px] leading-[1.7] text-[#1E293B] border-b border-[#F1F5F9] pb-5 max-w-[70ch]">
         {data.intro}
       </p>
 
       {/* 4 Statutes Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {data.statutes.map((statute, idx) => (
-          <div
+          <article
             key={idx}
-            className="bg-[#F8FAFC] border border-[#E2E8F0] p-4 sm:p-5 flex flex-col justify-between gap-3"
+            className="bg-[#F8FAFC] border border-[#E2E8F0] p-5 flex flex-col justify-between gap-4"
           >
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#64748B]">
-                <span className="font-bold text-[#2563EB]">0{statute.number}.</span>
+                <span className="font-bold text-[#2563EB] tabular-nums">0{statute.number}.</span>
                 <span className="uppercase tracking-wider">{statute.badge}</span>
               </div>
 
-              <h5 className="font-display font-black text-sm text-[#0F172A] leading-snug">
+              <h5 className="font-sans font-bold text-[15px] sm:text-base text-[#0F172A] normal-case tracking-tight leading-snug">
                 {statute.title}
               </h5>
 
-              <p className="text-xs text-[#475569] leading-relaxed">{statute.description}</p>
+              <p className="text-sm text-[#334155] leading-[1.65]">{statute.description}</p>
             </div>
 
-            <div className="space-y-2.5 pt-3 border-t border-[#E2E8F0]">
+            <div className="space-y-3 pt-3.5 border-t border-[#E2E8F0]">
               {statute.points.map((point, pIdx) => (
-                <div key={pIdx} className="text-xs leading-relaxed text-[#334155]">
-                  <strong className="text-[#0F172A] font-semibold">{point.label} : </strong>
+                <div key={pIdx} className="text-[13.5px] sm:text-sm leading-[1.65] text-[#334155]">
+                  <strong className="text-[#0F172A] font-semibold block mb-0.5">{point.label}</strong>
                   <span>{point.text}</span>
                 </div>
               ))}
             </div>
-          </div>
+          </article>
         ))}
       </div>
 
       {/* Statutory Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E2E8F0] text-xs text-[#64748B]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-[#E2E8F0] text-xs sm:text-[13px] text-[#64748B]">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium text-[#0F172A]">
           <span>{lang === 'fr' ? 'Parité stricte 1:1 garantie' : 'Strict 1:1 parity guaranteed'}</span>
           <span className="text-[#CBD5E1]">·</span>

@@ -8,7 +8,7 @@ interface ExpenseRecord {
 }
 
 export const ExpenseValidationPage: React.FC = () => {
-  const { currentUser, setShowGoogleAuthModal, addToast, formatCurrencyAmount, language } = useApp();
+  const { currentUser, setShowGoogleAuthModal, addToast, formatCurrencyAmount, authFetch, language } = useApp();
   const isFr = language === 'fr';
   const [expense, setExpense] = useState<ExpenseRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -29,7 +29,7 @@ export const ExpenseValidationPage: React.FC = () => {
     if (!expense || expense.status !== 'pending') return;
     setValidating(true);
     try {
-      const r=await fetch('/api/pay/claim-payment-link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,user_id:currentUser.id})});
+      const r=await authFetch('/api/pay/claim-payment-link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,user_id:currentUser.id})});
       const d=await r.json();
       if(!r.ok || !d.success) throw new Error(d.error||'Validation impossible.');
       setExpense(d.expense || {...expense,status:'validated',validated_by:currentUser.id,validated_at:new Date().toISOString()});

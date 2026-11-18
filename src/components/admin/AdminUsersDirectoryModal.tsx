@@ -192,7 +192,8 @@ export const AdminUsersDirectoryModal: React.FC<AdminUsersDirectoryModalProps> =
     ];
 
     const rows = filteredUsers.map((u) => {
-      const fcfaBal = (u.balances?.find((b) => b.currency_code === 'FCFA' || b.currency_code === 'XAF')?.balance_minor || 0) / 100;
+      const fcfaEntry = u.balances?.find((b) => b.currency_code === 'FCFA' || b.currency_code === 'XAF');
+      const fcfaBal = fcfaEntry?.available_balance ?? fcfaEntry?.balance_minor ?? 0;
       const usdBal = (u.balances?.find((b) => b.currency_code === 'USD')?.balance_minor || 0) / 100;
       const eurBal = (u.balances?.find((b) => b.currency_code === 'EUR')?.balance_minor || 0) / 100;
       const ctrBal = u.balances?.find((b) => b.currency_code === 'CTR')?.balance_minor || 0;
@@ -206,7 +207,7 @@ export const AdminUsersDirectoryModal: React.FC<AdminUsersDirectoryModalProps> =
         `"${u.is_superadmin ? 'SUPERADMIN' : u.role}"`,
         u.is_verified ? 'YES' : 'NO',
         `"${u.status}"`,
-        fcfaBal.toFixed(2),
+        fcfaBal.toFixed(0),
         usdBal.toFixed(2),
         eurBal.toFixed(2),
         ctrBal,
@@ -635,7 +636,8 @@ export const AdminUsersDirectoryModal: React.FC<AdminUsersDirectoryModalProps> =
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {filteredUsers.map((user) => {
-                  const fcfaBal = (user.balances?.find((b) => b.currency_code === 'FCFA' || b.currency_code === 'XAF')?.balance_minor || 0) / 100;
+                  const fcfaEntry = user.balances?.find((b) => b.currency_code === 'FCFA' || b.currency_code === 'XAF');
+                  const fcfaBal = fcfaEntry?.available_balance ?? fcfaEntry?.balance_minor ?? 0;
                   const ctrBal = user.balances?.find((b) => b.currency_code === 'CTR')?.balance_minor || 0;
                   const usdBal = (user.balances?.find((b) => b.currency_code === 'USD')?.balance_minor || 0) / 100;
                   const eurBal = (user.balances?.find((b) => b.currency_code === 'EUR')?.balance_minor || 0) / 100;

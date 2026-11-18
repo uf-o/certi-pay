@@ -499,10 +499,10 @@ export const MojaloopHub: React.FC = () => {
                         {isFr ? "Aucune carte générée sur votre profil." : "No cards generated yet on your profile."}
                       </div>
                       <button
-                        onClick={() => setPayTab('cards')}
+                        onClick={() => setPayTab('payment_link')}
                         className="px-3.5 py-2 bg-[#2563EB] text-white text-xs font-black uppercase cursor-pointer"
                       >
-                        {isFr ? "Générer une Carte Immédiate →" : "Generate Virtual Card →"}
+                        {isFr ? "Ouvrir Liens de Paiement →" : "Open Pay Links →"}
                       </button>
                     </div>
                   )

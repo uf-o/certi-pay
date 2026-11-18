@@ -1,5 +1,4 @@
 import express from 'express';
-import { Pool } from 'pg';
 import { applySecurityMiddleware } from './src/server/securityMiddleware.js';
 import { randomBytes, randomInt, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import path from 'path';
@@ -45,12 +44,6 @@ import {
   RafikiAdminClient,
   GnapSigner
 } from './src/server/interledger/index.js';
-import {
-  generateIso7812Pan,
-  verifyLuhn,
-  computeLuhnDetailed,
-  CARD_BRANDS_CONFIG
-} from './src/utils/iso7812CardGenerator.js';
 
 dotenv.config();
 
@@ -170,164 +163,6 @@ async function createServerApp() {
 
   app.use(express.json({ limit: '25mb' }));
   app.use(express.urlencoded({ extended: true, limit: '15mb' }));
-
-  // Certi-Pay private-loop virtual cards. These are internal identifiers, not Visa/Mastercard PANs.
-  // A licensed issuer must provision real network BINs and perform payment authorization.
-  const virtualCardsPool = process.env.DATABASE_URL
-    ? new Pool({ connectionString: process.env.DATABASE_URL, max: 3, connectionTimeoutMillis: 8000, ssl: { rejectUnauthorized: true } })
-    : null;
-  const ensureVirtualCardsTable = async () => {
-    if (!virtualCardsPool) throw new Error('DATABASE_URL is required for persistent virtual cards');
-    await virtualCardsPool.query(`
-      CREATE TABLE IF NOT EXISTS public.certi_pay_virtual_cards (
-        id text PRIMARY KEY,
-        user_id text NOT NULL,
-        card_type text NOT NULL CHECK (card_type IN ('reloadable','gift','single_use')),
-        card_number_hash text NOT NULL UNIQUE,
-        last4 char(4) NOT NULL,
-        expiry_month integer NOT NULL,
-        expiry_year integer NOT NULL,
-        security_code_hash text NOT NULL,
-        pin_hash text NOT NULL,
-        currency_code text NOT NULL DEFAULT 'XAF',
-        gift_amount numeric(18,2),
-        status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','frozen','consumed','expired','cancelled')),
-        created_at timestamptz NOT NULL DEFAULT now(),
-        expires_at timestamptz NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS certi_pay_virtual_cards_user_idx
-        ON public.certi_pay_virtual_cards(user_id, created_at DESC);
-    `);
-  };
-  const cardSecretHash = (value: string) =>
-    createHmac('sha256', SESSION_SIGNING_SECRET || process.env.DATABASE_URL || 'local-dev-card-secret').update(value).digest('hex');
-  const createPrivateLoopNumber = (cardType: 'reloadable' | 'gift' | 'single_use') => {
-    // Internal product prefixes only: 91=rechargeable, 92=gift, 93=single-use.
-    // These are NOT registered ISO IIN/BINs and must never be presented as external-network cards.
-    const productPrefix: Record<typeof cardType, string> = {
-      reloadable: '91',
-      gift: '92',
-      single_use: '93'
-    };
-    // 2-digit private product prefix + 13 cryptographically random account digits = 15 PAN body digits.
-    const body = productPrefix[cardType] + Array.from({ length: 13 }, () => String(randomInt(0, 10))).join('');
-    const digits = body.split('').map(Number);
-    let sum = 0;
-    // For a 15-digit body, double the rightmost body digit before deriving the final check digit.
-    for (let i = digits.length - 1, pos = 0; i >= 0; i--, pos++) {
-      let n = digits[i];
-      if (pos % 2 === 0) { n *= 2; if (n > 9) n -= 9; }
-      sum += n;
-    }
-    return body + String((10 - (sum % 10)) % 10);
-  };
-
-  app.get('/api/virtual-cards', async (req, res) => {
-    const userId = getSessionUserId(req);
-    if (!userId) return res.status(401).json({ error: 'Authentication required' });
-    try {
-      await ensureVirtualCardsTable();
-      const result = await virtualCardsPool!.query(
-        `SELECT id, card_type, last4, expiry_month, expiry_year, currency_code, gift_amount, status, created_at, expires_at
-         FROM public.certi_pay_virtual_cards WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
-        [userId]
-      );
-      return res.json({ cards: result.rows });
-    } catch (error) {
-      console.error('[Virtual Cards] List failed:', error);
-      return res.status(503).json({ error: 'Virtual cards require a configured persistent database' });
-    }
-  });
-
-  app.post('/api/virtual-cards/generate', async (req, res) => {
-    const userId = getSessionUserId(req);
-    if (!userId) return res.status(401).json({ error: 'Authentication required' });
-    const cardType = String(req.body?.cardType || '');
-    if (!['reloadable', 'gift', 'single_use'].includes(cardType)) {
-      return res.status(400).json({ error: 'Unsupported card type' });
-    }
-    const currencyCode = String(req.body?.currencyCode || 'XAF').toUpperCase();
-    if (!['XAF', 'XOF', 'EUR', 'USD', 'GBP'].includes(currencyCode)) {
-      return res.status(400).json({ error: 'Unsupported currency' });
-    }
-    const giftAmount = req.body?.giftAmount == null || req.body?.giftAmount === '' ? null : Number(req.body.giftAmount);
-    if (cardType === 'gift' && (!Number.isFinite(giftAmount) || giftAmount <= 0 || giftAmount > 100000000)) {
-      return res.status(400).json({ error: 'Gift cards require a positive fixed amount' });
-    }
-    if (cardType !== 'gift' && giftAmount !== null) {
-      return res.status(400).json({ error: 'Only gift cards can have a fixed amount' });
-    }
-    try {
-      await ensureVirtualCardsTable();
-      const now = new Date();
-      const expiresAt = new Date(now);
-      if (cardType === 'single_use') expiresAt.setHours(expiresAt.getHours() + 24);
-      else if (cardType === 'gift') expiresAt.setMonth(expiresAt.getMonth() + 3);
-      else expiresAt.setFullYear(expiresAt.getFullYear() + 2);
-      const expiryMonth = expiresAt.getMonth() + 1;
-      const expiryYear = expiresAt.getFullYear();
-      const pan = createPrivateLoopNumber(cardType as 'reloadable' | 'gift' | 'single_use');
-      const cvv = String(randomInt(0, 1000)).padStart(3, '0');
-      const pin = String(randomInt(0, 10000)).padStart(4, '0');
-      const id = 'cpc_' + randomBytes(12).toString('hex');
-      await virtualCardsPool!.query(
-        `INSERT INTO public.certi_pay_virtual_cards
-         (id, user_id, card_type, card_number_hash, last4, expiry_month, expiry_year, security_code_hash, pin_hash, currency_code, gift_amount, expires_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [id, userId, cardType, cardSecretHash(pan), pan.slice(-4), expiryMonth, expiryYear,
-         cardSecretHash(id + ':' + cvv), cardSecretHash(id + ':' + pin), currencyCode, giftAmount, expiresAt.toISOString()]
-      );
-      return res.status(201).json({
-        card: { id, cardType, cardNumber: pan, expiryMonth: String(expiryMonth).padStart(2, '0'),
-          expiryYear: String(expiryYear).slice(-2), cvv, pin, currencyCode, giftAmount,
-          status: 'active', expiresAt: expiresAt.toISOString(),
-          network: 'CERTI-PAY PRIVATE LOOP',
-          notice: 'Internal-only card identifier. Not a Visa/Mastercard PAN and not accepted on external card networks.' }
-      });
-    } catch (error) {
-      console.error('[Virtual Cards] Generation failed:', error);
-      return res.status(503).json({ error: 'Card generation unavailable. Configure DATABASE_URL and retry.' });
-    }
-  });
-
-
-  // Card lifecycle controls for the authenticated owner. Cancelled cards cannot be reactivated.
-  app.post('/api/virtual-cards/:id/status', async (req, res) => {
-    const userId = getSessionUserId(req);
-    if (!userId) return res.status(401).json({ error: 'Authentication required' });
-    const requestedStatus = String(req.body?.status || '');
-    if (!['active', 'frozen', 'cancelled'].includes(requestedStatus)) {
-      return res.status(400).json({ error: 'Unsupported card status' });
-    }
-    try {
-      await ensureVirtualCardsTable();
-      const current = await virtualCardsPool!.query(
-        'SELECT id, status, expires_at FROM public.certi_pay_virtual_cards WHERE id = $1 AND user_id = $2 LIMIT 1',
-        [req.params.id, userId]
-      );
-      if (!current.rowCount) return res.status(404).json({ error: 'Card not found' });
-      const card = current.rows[0];
-      if (['cancelled', 'consumed', 'expired'].includes(card.status)) {
-        return res.status(409).json({ error: 'This card is permanently inactive' });
-      }
-      if (new Date(card.expires_at).getTime() <= Date.now()) {
-        await virtualCardsPool!.query(
-          "UPDATE public.certi_pay_virtual_cards SET status = 'expired' WHERE id = $1 AND user_id = $2",
-          [req.params.id, userId]
-        );
-        return res.status(409).json({ error: 'This card has expired' });
-      }
-      await virtualCardsPool!.query(
-        'UPDATE public.certi_pay_virtual_cards SET status = $1 WHERE id = $2 AND user_id = $3',
-        [requestedStatus, req.params.id, userId]
-      );
-      return res.json({ id: req.params.id, status: requestedStatus });
-    } catch (error) {
-      console.error('[Virtual Cards] Status update failed:', error);
-      return res.status(503).json({ error: 'Could not update card status' });
-    }
-  });
-
 
   // W3C Web Payments Protocol & Payment Method Manifest Endpoint
   app.get('/payment-manifest.json', (req, res) => {
@@ -1778,7 +1613,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       '/api/pay/claim-payment-link', '/api/pay/transfer', '/api/pay/swap',
       '/api/pay/projects', '/api/pay/create-expense',
       '/api/pay/deposit-market-payout', '/api/pay/aid/receive-donation',
-      '/api/pay/referral/claim-reward',
+      '/api/pay/referral/claim-reward', '/api/pay/referral/status',
       '/api/pay/ilp/initiate-payout', '/api/pay/ilp/sync-account'
     ]);
     const privatePathPatterns = [
@@ -1897,7 +1732,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     const balances = masterDb.getUserBalances(user.id);
     const ctrBalance = balances.find(b => b.currency_code === 'CTR')?.balance_minor || 0;
     res.json({
-      user,
+      user: safeUserForClient(user),
       balances,
       ctr_points: ctrBalance,
       monetic_credit_xaf: masterDb.getMoneticCreditBalanceXaf(user.id),
@@ -2196,7 +2031,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
 
   app.post('/api/auth/pin-login', async (req, res) => {
     try {
-      const { pin, mode = 'login', display_name, secret_question_id, secret_answer } = req.body || {};
+      const { pin, mode = 'login', display_name, secret_question_id, secret_answer, referral_code } = req.body || {};
       if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) {
         return res.status(400).json({ success: false, error: 'Saisissez un code secret composé exactement de 4 chiffres.' });
       }
@@ -2342,7 +2177,10 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         (masterDb as any).setInitialUserBalance(user.id, 'EUR', 350000);
         (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 2500000);
         (masterDb as any).setInitialUserBalance(user.id, 'XAF', 2500000);
-        await (masterDb as any).persistFinancialState?.();
+        if (typeof referral_code === 'string' && referral_code.trim()) {
+          masterDb.recordSignupReferral(referral_code.trim(), user);
+        }
+        await masterDb.persistFinancialStateNow();
       } else {
         if (!user) return res.status(401).json({ success: false, error: 'Code incorrect ou compte introuvable.' });
         const [salt, storedHash] = String(user.pin_hash || '').split(':');
@@ -2578,7 +2416,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   // REFILL WALLET (+$1,000 USD & +100 CTR)
-  app.post('/api/pay/refill-wallet', (req, res) => {
+  app.post('/api/pay/refill-wallet', async (req, res) => {
     try {
       const userId = String(req.body?.user_id || getAuthUserId(req) || '');
       if (!userId) {
@@ -2589,6 +2427,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       if (!result.success) {
         return res.status(400).json(result);
       }
+
+      await masterDb.persistFinancialStateNow();
 
       res.json({
         success: true,
@@ -2606,7 +2446,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   // EXECUTE ATOMIC SWAP (ACID Database Mutation)
-  app.post('/api/pay/swap', (req, res) => {
+  app.post('/api/pay/swap', async (req, res) => {
     const userId = req.body.user_id || getAuthUserId(req);
     const { from_currency, to_currency, amount } = req.body;
     const result = masterDb.executeSwap({
@@ -2620,6 +2460,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       return res.status(400).json({ success: false, error: result.error });
     }
 
+    await masterDb.persistFinancialStateNow();
+
     res.json({
       success: true,
       transaction: result.transaction,
@@ -2629,7 +2471,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   // EXECUTE ATOMIC P2P TRANSFER
-  app.post('/api/pay/transfer', (req, res) => {
+  app.post('/api/pay/transfer', async (req, res) => {
     const senderId = req.body.sender_id || getAuthUserId(req);
     const { recipient_identifier, currency, amount, memo } = req.body;
     if (!recipient_identifier || !currency || amount === undefined) {
@@ -2648,50 +2490,14 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       return res.status(400).json({ success: false, error: result.error });
     }
 
+    await masterDb.persistFinancialStateNow();
+
     res.json({
       success: true,
       transaction: result.transaction,
       receipt: result.receipt,
       updated_balances: masterDb.getUserBalances(senderId)
     });
-  });
-
-  // ISO/IEC 7812 VIRTUAL CARDS REST API
-  app.get('/api/pay/cards/brands', (req, res) => {
-    res.json({ success: true, brands: CARD_BRANDS_CONFIG });
-  });
-
-  app.post('/api/pay/cards/generate-iso7812', (req, res) => {
-    try {
-      const { brand = 'visa', custom_account } = req.body || {};
-      const generated = generateIso7812Pan(brand, custom_account);
-      res.json({
-        success: true,
-        pan: generated.pan,
-        breakdown: generated.breakdown
-      });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Generation failed' });
-    }
-  });
-
-  app.post('/api/pay/cards/validate-luhn', (req, res) => {
-    try {
-      const { pan } = req.body || {};
-      if (!pan || typeof pan !== 'string') {
-        return res.status(400).json({ success: false, error: 'PAN is required' });
-      }
-      const detailed = computeLuhnDetailed(pan);
-      res.json({
-        success: true,
-        pan,
-        is_valid: detailed.isValid,
-        total_sum: detailed.totalSum,
-        steps: detailed.steps
-      });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message || 'Validation failed' });
-    }
   });
 
   // ==========================================
@@ -2998,7 +2804,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     res.json({ success:true, projects:result });
   });
 
-  app.post('/api/pay/projects/:projectId/claim-budget', (req, res) => {
+  app.post('/api/pay/projects/:projectId/claim-budget', async (req, res) => {
     try {
       const ownerUserId = String(req.body.user_id || getAuthUserId(req) || '');
       const amount = Number(req.body.amount);
@@ -3006,12 +2812,13 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       if (!ownerUserId) return res.status(401).json({success:false,error:'Connexion requise.'});
       const result = masterDb.claimProjectBudget({projectId:req.params.projectId,ownerUserId,amount,currency});
       if (!result.success) return res.status(400).json(result);
+      await masterDb.persistFinancialStateNow();
       res.json({success:true,budget:result.budget});
     } catch(err:any) { res.status(500).json({success:false,error:err.message}); }
   });
 
   // PROJECT BUDGET -> PAYMENT LINK -> PROVIDER VALIDATION
-  app.post('/api/pay/create-expense', (req, res) => {
+  app.post('/api/pay/create-expense', async (req, res) => {
     try {
       const userId = String(req.body.user_id || getAuthUserId(req) || '');
       const { project_id, amount, currency = 'USD', purpose, provider, category = 'OTHER' } = req.body || {};
@@ -3022,13 +2829,14 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         provider:String(provider||'').trim(), purpose:String(purpose||'').trim(), category:String(category)
       });
       if (!result.success || !result.link) return res.status(400).json({success:false,error:result.error});
+      await masterDb.persistFinancialStateNow();
       const paymentUrl = `https://certified.ai.studio/app?claim_link=${encodeURIComponent(result.link.token)}`;
       res.json({success:true,expense:{id:result.link.id,project_id,amount:result.link.amount,currency:result.link.currency,provider,purpose,category,status:'pending'},payment_url:paymentUrl,budget:masterDb.getProjectBudget(String(project_id))});
     } catch(err:any) { res.status(500).json({success:false,error:err.message || 'Erreur de création de paiement budget.'}); }
   });
 
   // CREATE PAYMENT LINK (sender-initiated transfer / recipient claims funds)
-  app.post('/api/pay/generate-payment-link', (req, res) => {
+  app.post('/api/pay/generate-payment-link', async (req, res) => {
     try {
       const senderId = String(req.body?.sender_id || getAuthUserId(req) || '');
       const amount = Number(req.body?.amount);
@@ -3040,7 +2848,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         ? masterDb.createMoneticPaymentLink(senderId)
         : masterDb.createPaymentLink({ senderId, amount, currency, memo });
       if (!result.success || !result.link) return res.status(400).json({ success: false, error: result.error || 'Impossible de générer le lien.' });
-      res.json({ success: true, link: result.link });
+      await masterDb.persistFinancialStateNow();
+      res.json({ success: true, link: result.link, updated_balances: masterDb.getUserBalances(result.link.sender_id) });
     } catch (err: any) {
       console.error('[Payment Link] Generation failed:', err);
       res.status(500).json({ success: false, error: err.message || 'Erreur lors de la génération du lien de paiement.' });
@@ -3105,8 +2914,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         });
       }
 
-      // Refresh FX rates before settlement; the database retains its last known matrix if offline.
-      await masterDb.refreshExchangeRatesFromProvider();
+      // Refresh FX rates asynchronously so offline/external timeouts never delay link claims.
+      void masterDb.refreshExchangeRatesFromProvider();
 
       const budgetLink = masterDb.getPaymentLink(token);
       const result = budgetLink?.memo?.startsWith('PROJECT_BUDGET|')
@@ -3125,6 +2934,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         expenseRecords.set(token, expense);
       }
 
+      await masterDb.persistFinancialStateNow();
+
       res.json({
         success: true,
         link: result.link,
@@ -3140,7 +2951,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   // PHASE 5 MARKET PAYOUT DEPOSIT (Certified-Market -> Certified-Pay bridge)
-  app.post('/api/pay/deposit-market-payout', (req, res) => {
+  app.post('/api/pay/deposit-market-payout', async (req, res) => {
     try {
       const userId = req.body.user_id || getAuthUserId(req);
       if (!userId) {
@@ -3164,6 +2975,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         return res.status(400).json({ success: false, error: result.error || 'Erreur lors du versement' });
       }
 
+      await masterDb.persistFinancialStateNow();
+
       const effectiveUserId = result.transaction?.recipient_user_id || userId;
       res.json({
         success: true,
@@ -3178,7 +2991,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   // 11TH TAB: PHILANTHROPIC AID & DONATION RECEPTION (Universal Solidary Endowment)
-  app.post('/api/pay/aid/receive-donation', (req, res) => {
+  app.post('/api/pay/aid/receive-donation', async (req, res) => {
     try {
       const sessionUserId = getAuthUserId(req);
       const userId = req.body.user_id || sessionUserId;
@@ -3213,6 +3026,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         });
       }
 
+      await masterDb.persistFinancialStateNow();
       const effectiveUserId = result.transaction?.recipient_user_id || userId;
       res.json({
         success: true,
@@ -3259,8 +3073,22 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     }
   });
 
+  // REFERRAL STATUS & ATTRIBUTION HISTORY
+  app.get('/api/pay/referral/status', (req, res) => {
+    try {
+      const userId = String(req.query.user_id || getAuthUserId(req) || '');
+      if (!userId) {
+        return res.status(401).json({ success: false, error: 'Connexion requise.' });
+      }
+      const status = masterDb.getReferralStatus(userId);
+      res.json(status);
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message || 'Internal server error' });
+    }
+  });
+
   // CLAIM REFERRAL DAILY MISSION OR INVITE BONUS
-  app.post('/api/pay/referral/claim-reward', (req, res) => {
+  app.post('/api/pay/referral/claim-reward', async (req, res) => {
     try {
       const sessionUserId = getAuthUserId(req);
       const userId = req.body.user_id || sessionUserId;
@@ -3268,19 +3096,39 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         return res.status(401).json({ success: false, error: 'Connexion requise pour réclamer une récompense de parrainage.' });
       }
 
-      const { reward_type = 'daily_mission', mission_title, currency = 'CTR', amount = 50, memo } = req.body;
+      const {
+        reward_type = 'daily_mission',
+        mission_id,
+        mission_title,
+        currency = 'CTR',
+        amount,
+        fiat_amount,
+        fiat_currency = 'FCFA',
+        memo
+      } = req.body || {};
+
+      const numericAmount = amount === undefined ? 50 : Number(amount);
+      if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+        return res.status(400).json({ success: false, error: 'Montant de récompense invalide.' });
+      }
+
       const result = masterDb.rewardReferralPayout({
         userId,
         rewardType: reward_type,
+        missionId: typeof mission_id === 'string' && mission_id.trim() ? mission_id.trim() : undefined,
         missionTitle: mission_title || 'Mission de Parrainage Quotidienne',
         currency,
-        amount: Number(amount) || 50,
+        amount: numericAmount,
+        fiatAmount: fiat_amount !== undefined ? Number(fiat_amount) : 0,
+        fiatCurrency: fiat_currency,
         memo
       });
 
       if (!result.success) {
-        return res.status(400).json({ success: false, error: result.error });
+        return res.status(result.alreadyClaimed ? 409 : 400).json({ success: false, error: result.error });
       }
+
+      await masterDb.persistFinancialStateNow();
 
       res.json({
         success: true,

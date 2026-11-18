@@ -49,6 +49,8 @@ export const CertifiedPayHub: React.FC = () => {
     setSelectedReceipt,
     setShowGoogleAuthModal,
     addToast,
+    authFetch,
+    refreshPayData,
     language
   } = useApp();
 
@@ -59,8 +61,8 @@ export const CertifiedPayHub: React.FC = () => {
     const legacyTab = payTab as string;
     if (['payout', 'refill', 'budget', 'merchants', 'aid', 'ilp', 'agent_guide', 'bills', 'mobile_money'].includes(legacyTab)) {
       setPayTab('transfer');
-    } else if (legacyTab === 'virtual_cards') {
-      setPayTab('principe');
+    } else if (['virtual_cards', 'cards', 'nexus_cards'].includes(legacyTab)) {
+      setPayTab('payment_link');
     } else if (['swan', 'offramp', 'guarantee', 'swan_guide'].includes(legacyTab)) {
       setPayTab('swap');
     }
@@ -92,31 +94,49 @@ export const CertifiedPayHub: React.FC = () => {
   const filteredTransactions = safeTransactions.filter(tx => {
     if (!tx) return false;
     const matchesType = historyFilter === 'ALL'
-      || (historyFilter === 'TRANSFER_P2P' && (tx.type === 'TRANSFER_P2P' || tx.type === 'MARKET_PAYOUT'))
+      || (historyFilter === 'TRANSFER_P2P' && (tx.type === 'TRANSFER_P2P' || tx.type === 'MARKET_PAYOUT' || tx.type === 'DONATION_RECEIVED'))
       || (historyFilter === 'SWAP' && tx.type === 'SWAP');
     const searchLower = (historySearch || '').trim().toLowerCase();
     if (!searchLower) return matchesType;
 
-    const idMatch = (tx.id || '').toLowerCase().includes(searchLower);
-    const descMatch = (tx.description || '').toLowerCase().includes(searchLower);
-    const recipMatch = (tx.recipient_identifier || '').toLowerCase().includes(searchLower);
-    const receiptMatch = (tx.receipt_number || '').toLowerCase().includes(searchLower);
+    const searchableFields = [
+      tx.id,
+      tx.memo,
+      tx.description,
+      tx.sender_display_name,
+      tx.sender_username,
+      tx.sender_code,
+      tx.recipient_display_name,
+      tx.recipient_username,
+      tx.recipient_code,
+      tx.recipient_identifier,
+      tx.receipt_number,
+      tx.invoice_number,
+      tx.receipt_hash,
+      tx.source_currency,
+      tx.destination_currency
+    ];
 
-    return matchesType && (idMatch || descMatch || recipMatch || receiptMatch);
+    const matchesSearch = searchableFields.some(val => String(val || '').toLowerCase().includes(searchLower));
+    return matchesType && matchesSearch;
   });
 
   const handleOpenReceipt = async (receiptId: string) => {
     if (!receiptId) return;
     try {
-      const res = await fetch(`/api/pay/receipts/${receiptId}`);
+      const requester = authFetch || fetch;
+      const res = await requester(`/api/pay/receipts/${encodeURIComponent(receiptId)}`);
       if (res.ok) {
         const data = await res.json();
         if (data && data.receipt) {
           setSelectedReceipt(data.receipt);
+          return;
         }
       }
+      addToast('error', isFr ? 'Reçu indisponible' : 'Receipt unavailable', isFr ? 'Impossible de charger ce reçu officiel.' : 'Could not load this official receipt.');
     } catch (err) {
       console.error('Error fetching receipt:', err);
+      addToast('error', isFr ? 'Erreur réseau' : 'Network error', isFr ? 'Impossible de récupérer le reçu.' : 'Could not fetch receipt.');
     }
   };
 
@@ -303,6 +323,20 @@ export const CertifiedPayHub: React.FC = () => {
                     </button>
                   </div>
                 </div>
+
+                <div className="pt-2 border-t border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span className="text-[11px] text-[#475569]">
+                    {isFr ? "Besoin de demander un montant précis à un client ou contact ?" : "Need to request a specific amount from a client or contact?"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPayTab('payment_link')}
+                    className="px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-black uppercase text-[10px] tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Link2 className="w-3.5 h-3.5 text-white" />
+                    <span>{isFr ? "Créer un lien de demande" : "Create Payment Request"}</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -334,12 +368,21 @@ export const CertifiedPayHub: React.FC = () => {
                       }`}
                     >
                       {f === 'ALL'
-                        ? (isFr ? 'Tous les flux P2P' : 'All P2P Flows')
+                        ? (isFr ? 'Tous les flux' : 'All Flows')
                         : f === 'TRANSFER_P2P'
-                        ? (isFr ? 'Virements P2P' : 'P2P Transfers')
-                        : (isFr ? 'Conversions Multi-Devises' : 'Currency Swaps')}
+                        ? (isFr ? 'Envois & Réceptions' : 'Sent & Received')
+                        : (isFr ? 'Conversions' : 'Swaps')}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => void refreshPayData()}
+                    className="px-3 py-1.5 text-xs font-black uppercase tracking-wider bg-white hover:bg-[#F8FAFC] text-[#2563EB] border border-[#2563EB]/30 cursor-pointer flex items-center gap-1"
+                    title={isFr ? 'Actualiser les transactions' : 'Refresh transactions'}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>{isFr ? 'Actualiser' : 'Refresh'}</span>
+                  </button>
                 </div>
               </div>
 
@@ -363,15 +406,38 @@ export const CertifiedPayHub: React.FC = () => {
                   </div>
                 ) : (
                   filteredTransactions.map(tx => {
-                    const isPositive = tx.recipient_id === currentUser?.id && tx.type !== 'SWAP';
-                    const originalAmount = Number(tx.amount ?? tx.source_amount ?? tx.destination_amount ?? 0);
-                    const originalCurrency = String(tx.currency_code ?? tx.source_currency ?? tx.destination_currency ?? 'USD').toUpperCase();
+                    const isPositive =
+                      (tx.recipient_user_id === currentUser?.id || tx.recipient_id === currentUser?.id) &&
+                      tx.type !== 'SWAP';
+                    const originalAmount = Number(
+                      isPositive
+                        ? (tx.destination_amount ?? tx.amount ?? tx.source_amount ?? 0)
+                        : (tx.amount ?? tx.source_amount ?? tx.destination_amount ?? 0)
+                    );
+                    const originalCurrency = String(
+                      isPositive
+                        ? (tx.destination_currency ?? tx.currency_code ?? tx.source_currency ?? 'USD')
+                        : (tx.currency_code ?? tx.source_currency ?? tx.destination_currency ?? 'USD')
+                    ).toUpperCase();
                     const convertedAmount = convertCurrency(originalAmount, originalCurrency, displayCurrency);
                     const displayAmount = formatCurrencyAmount(convertedAmount, displayCurrency);
+                    const receiptLookupId = tx.receipt_id || tx.id;
+                    const receiptRef = tx.receipt_number || tx.invoice_number || (tx.receipt_hash ? tx.receipt_hash.slice(0, 12) : '');
+                    const counterparty = isPositive
+                      ? (tx.sender_display_name || (tx.sender_username ? `@${tx.sender_username}` : tx.sender_code))
+                      : (tx.recipient_display_name || (tx.recipient_username ? `@${tx.recipient_username}` : tx.recipient_code));
+                    const titleText =
+                      tx.memo ||
+                      tx.description ||
+                      (tx.type === 'SWAP'
+                        ? (isFr ? 'Conversion de Devise' : 'Currency Swap')
+                        : isPositive
+                        ? (isFr ? `Reçu de ${counterparty || 'Membre'}` : `Received from ${counterparty || 'Member'}`)
+                        : (isFr ? `Envoyé à ${counterparty || 'Membre'}` : `Sent to ${counterparty || 'Member'}`));
                     return (
                       <div
                         key={tx.id || Math.random().toString()}
-                        onClick={() => tx.receipt_id && handleOpenReceipt(tx.receipt_id)}
+                        onClick={() => receiptLookupId && void handleOpenReceipt(receiptLookupId)}
                         className="p-4 hover:bg-[#F8FAFC] flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer"
                       >
                         <div className="flex items-center space-x-3">
@@ -380,14 +446,14 @@ export const CertifiedPayHub: React.FC = () => {
                               tx.type === 'SWAP'
                                 ? 'bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]'
                                 : isPositive
-                                ? 'bg-blue-50 text-blue-700 border-blue-300'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
                                 : 'bg-[#EFF6FF] text-[#2563EB] border-[#BFDBFE]'
                             }`}
                           >
                             {tx.type === 'SWAP' ? (
                               <Zap className="w-4 h-4 text-[#2563EB]" />
                             ) : isPositive ? (
-                              <ArrowDownLeft className="w-4 h-4 text-blue-600" />
+                              <ArrowDownLeft className="w-4 h-4 text-emerald-600" />
                             ) : (
                               <ArrowUpRight className="w-4 h-4 text-[#2563EB]" />
                             )}
@@ -395,19 +461,35 @@ export const CertifiedPayHub: React.FC = () => {
 
                           <div>
                             <div className="flex items-center space-x-2 flex-wrap">
-                              <h4 className="text-sm font-display font-black text-[#0F172A] uppercase tracking-tight">
-                                {tx.description || (tx.type === 'SWAP' ? 'Conversion de Devise' : 'Virement P2P')}
+                              <h4 className="text-sm font-display font-black text-[#0F172A] tracking-tight">
+                                {titleText}
                               </h4>
-                              <span className="text-[9px] uppercase bg-[#F1F5F9] text-[#2563EB] font-bold px-1.5 py-0.5 border border-[#E2E8F0]">
-                                {tx.type === 'SWAP' ? 'CONVERSION' : 'P2P DIRECT'}
+                              <span className={`text-[9px] uppercase font-bold px-1.5 py-0.5 border ${
+                                tx.type === 'SWAP'
+                                  ? 'bg-[#F1F5F9] text-[#2563EB] border-[#E2E8F0]'
+                                  : isPositive
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-[#F1F5F9] text-[#2563EB] border-[#E2E8F0]'
+                              }`}>
+                                {tx.type === 'SWAP'
+                                  ? 'CONVERSION'
+                                  : isPositive
+                                  ? (isFr ? 'REÇU' : 'RECEIVED')
+                                  : (isFr ? 'ENVOYÉ' : 'SENT')}
                               </span>
                             </div>
                             <div className="flex items-center space-x-2 text-[11px] text-[#64748B] mt-0.5 flex-wrap">
                               <span>{tx.created_at ? new Date(tx.created_at).toLocaleString(isFr ? 'fr-FR' : 'en-US') : 'Recent'}</span>
-                              {tx.receipt_number && (
+                              {counterparty && tx.type !== 'SWAP' && (
                                 <>
                                   <span>•</span>
-                                  <span className="text-[#2563EB] font-bold">{isFr ? "REÇU #" : "RECEIPT #"} {tx.receipt_number}</span>
+                                  <span>{isPositive ? (isFr ? 'De :' : 'From:') : (isFr ? 'À :' : 'To:')} {counterparty}</span>
+                                </>
+                              )}
+                              {receiptRef && (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-[#2563EB] font-bold">{isFr ? "REÇU #" : "RECEIPT #"} {receiptRef}</span>
                                 </>
                               )}
                             </div>
@@ -415,8 +497,8 @@ export const CertifiedPayHub: React.FC = () => {
                         </div>
 
                         <div className="text-left sm:text-right">
-                          <div className={`text-sm font-black ${isPositive ? 'text-blue-600' : 'text-[#0F172A]'}`}>
-                            {isPositive ? '+' : ''}{displayAmount}
+                          <div className={`text-sm font-black ${isPositive ? 'text-emerald-700' : 'text-[#0F172A]'}`}>
+                            {isPositive ? '+' : tx.type === 'SWAP' ? '' : '-'}{displayAmount}
                           </div>
                           <div className="text-[9px] text-[#64748B] mt-0.5">
                             {Number.isFinite(originalAmount) ? originalAmount.toLocaleString(isFr ? 'fr-FR' : 'en-US') : '0'} {originalCurrency}

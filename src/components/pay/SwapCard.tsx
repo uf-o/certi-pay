@@ -101,15 +101,16 @@ export const SwapCard: React.FC = () => {
   const [isExecuting, setIsExecuting] = useState(false);
 
   // Available balance for source currency
+  const ZERO_DECIMAL_CURRENCIES = ['CTR', 'FCFA', 'XAF', 'XOF', 'JPY'];
   const sourceBalanceObj = (balances || []).find(b => b?.currency_code === fromCurrency);
   const isInfinite = sourceBalanceObj?.balance_formatted === '∞' || sourceBalanceObj?.balance_formatted?.includes('999,999,999,999') || currentUser?.username === 'jcnseke' || (currentUser?.code || '').toUpperCase().trim() === 'CR-7777' || Boolean(currentUser?.is_infinite);
   const availableSourceBalance = isInfinite
     ? Infinity
     : sourceBalanceObj
-      ? (fromCurrency === 'CTR' || fromCurrency === 'FCFA' || fromCurrency === 'JPY')
+      ? (ZERO_DECIMAL_CURRENCIES.includes(fromCurrency)
         ? (sourceBalanceObj.balance_minor || 0)
-        : ((sourceBalanceObj.balance_minor || 0) / 100)
-      : (fromCurrency === 'FCFA' ? 2500000 : fromCurrency === 'CTR' ? 12450 : 4850);
+        : ((sourceBalanceObj.balance_minor || 0) / 100))
+      : 0;
 
   // Calculate swap quote
   const fetchQuote = async () => {
@@ -166,8 +167,9 @@ export const SwapCard: React.FC = () => {
   };
 
   const handleSetPercentage = (pct: number) => {
-    const isZeroDecimal = fromCurrency === 'CTR' || fromCurrency === 'FCFA' || fromCurrency === 'JPY';
-    const amt = isZeroDecimal ? Math.floor(availableSourceBalance * pct).toString() : (availableSourceBalance * pct).toFixed(2);
+    const isZeroDecimal = ZERO_DECIMAL_CURRENCIES.includes(fromCurrency);
+    const effectiveMax = isInfinite ? (isZeroDecimal ? 1000000 : 10000) : availableSourceBalance;
+    const amt = isZeroDecimal ? Math.floor(effectiveMax * pct).toString() : (effectiveMax * pct).toFixed(2);
     setInputAmount(amt);
   };
 
@@ -215,7 +217,10 @@ export const SwapCard: React.FC = () => {
         <div className="flex items-center justify-between text-xs text-[#64748B] uppercase">
           <span>{isFr ? "Vous Convertissez :" : "You Pay / Convert:"}</span>
           <span>
-            {isFr ? "Disponible :" : "Available:"} <button onClick={() => handleSetPercentage(1)} className="font-black text-[#2563EB] hover:underline cursor-pointer">{(availableSourceBalance || 0).toLocaleString()} {fromCurrency}</button>
+            {isFr ? "Disponible :" : "Available:"}{' '}
+            <button onClick={() => handleSetPercentage(1)} className="font-black text-[#2563EB] hover:underline cursor-pointer">
+              {isInfinite ? `∞ ${fromCurrency}` : `${(availableSourceBalance || 0).toLocaleString()} ${fromCurrency}`}
+            </button>
           </span>
         </div>
 
@@ -282,7 +287,7 @@ export const SwapCard: React.FC = () => {
             {isLoadingRate ? (
               <span className="text-[#94A3B8] animate-pulse text-lg">{isFr ? "Calcul du taux..." : "Calculating quote..."}</span>
             ) : calculatedOutput !== null && !isNaN(calculatedOutput) ? (
-              toCurrency === 'CTR' || toCurrency === 'FCFA' || toCurrency === 'JPY'
+              ZERO_DECIMAL_CURRENCIES.includes(toCurrency)
                 ? Math.round(calculatedOutput).toLocaleString()
                 : Number(calculatedOutput).toFixed(2)
             ) : (

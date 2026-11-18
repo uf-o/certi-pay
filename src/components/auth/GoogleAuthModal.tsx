@@ -72,8 +72,24 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isStandalonePa
   const [showPin, setShowPin] = useState(false);
   const [secretQuestionId, setSecretQuestionId] = useState('first_school');
   const [secretAnswerInput, setSecretAnswerInput] = useState('');
+  const [referralCodeInput, setReferralCodeInput] = useState(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        const urlRef = new URLSearchParams(window.location.search).get('ref');
+        if (urlRef && urlRef.trim()) return urlRef.trim().toUpperCase();
+        return (localStorage.getItem('certified_pending_referral_code') || '').trim().toUpperCase();
+      }
+    } catch (_) {}
+    return '';
+  });
   const [authError, setAuthError] = useState<string | null>(null);
   const [isCopiedCode, setIsCopiedCode] = useState(false);
+
+  useEffect(() => {
+    if (referralCodeInput && !currentUser) {
+      setAuthMode('signup');
+    }
+  }, [referralCodeInput, currentUser]);
 
   // Auto-detect registered security question when 4 digits are typed during login
   useEffect(() => {
@@ -300,7 +316,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isStandalonePa
           'signup',
           displayNameInput.trim(),
           secretQuestionId,
-          secretAnswerInput.trim()
+          secretAnswerInput.trim(),
+          referralCodeInput.trim().toUpperCase() || undefined
         );
         if (success) {
           setAuthError(null);
@@ -308,6 +325,7 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isStandalonePa
           setPinConfirmInput('');
           setDisplayNameInput('');
           setSecretAnswerInput('');
+          setReferralCodeInput('');
           setShowGoogleAuthModal(false);
         } else {
           setAuthError(
@@ -536,25 +554,45 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isStandalonePa
       {renderPendingClaimNotice()}
 
       <form onSubmit={handlePinSubmit} className="space-y-4">
-        {/* Step 1: Name (Signup only) */}
+        {/* Step 1: Name & Optional Referral Code (Signup only) */}
         {authMode === 'signup' && (
-          <div>
-            <label
-              htmlFor="auth-display-name"
-              className="block text-xs font-semibold text-[#334155] mb-1.5"
-            >
-              {isFr ? 'Nom complet ou nom d’utilisateur' : 'Full name or username'}
-            </label>
-            <input
-              id="auth-display-name"
-              type="text"
-              required
-              maxLength={80}
-              value={displayNameInput}
-              onChange={(e) => setDisplayNameInput(e.target.value)}
-              placeholder={isFr ? 'Ex : Alex Dupont' : 'Ex: Alex Doe'}
-              className="w-full px-3.5 py-2.5 bg-white border border-[#CBD5E1] text-[#0F172A] text-sm focus:outline-none focus:border-[#2563EB] transition-colors"
-            />
+          <div className="space-y-3">
+            <div>
+              <label
+                htmlFor="auth-display-name"
+                className="block text-xs font-semibold text-[#334155] mb-1.5"
+              >
+                {isFr ? 'Nom complet ou nom d’utilisateur' : 'Full name or username'}
+              </label>
+              <input
+                id="auth-display-name"
+                type="text"
+                required
+                maxLength={80}
+                value={displayNameInput}
+                onChange={(e) => setDisplayNameInput(e.target.value)}
+                placeholder={isFr ? 'Ex : Alex Dupont' : 'Ex: Alex Doe'}
+                className="w-full px-3.5 py-2.5 bg-white border border-[#CBD5E1] text-[#0F172A] text-sm focus:outline-none focus:border-[#2563EB] transition-colors"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="auth-referral-code"
+                className="block text-xs font-semibold text-[#334155] mb-1.5"
+              >
+                {isFr ? 'Code parrain (optionnel)' : 'Referral code (optional)'}
+              </label>
+              <input
+                id="auth-referral-code"
+                type="text"
+                maxLength={32}
+                value={referralCodeInput}
+                onChange={(e) => setReferralCodeInput(e.target.value.toUpperCase())}
+                placeholder="Ex : CR-8842"
+                className="w-full px-3.5 py-2 bg-white border border-[#CBD5E1] text-[#0F172A] text-xs font-mono focus:outline-none focus:border-[#2563EB] transition-colors"
+              />
+            </div>
           </div>
         )}
 

@@ -7,7 +7,7 @@ interface ProfessionalLink { id:string; user_id:string; professional_id:string; 
 interface ChatMessage { id:string; sender_id:string; recipient_id:string; body:string; created_at:string; }
 
 export const ProfessionalNetwork: React.FC = () => {
-  const { currentUser, allUsers, addToast, language } = useApp();
+  const { currentUser, allUsers, addToast, authFetch, language } = useApp();
   const isFr = language === 'fr';
   const [users, setUsers] = useState<CertifiedUser[]>(allUsers || []);
   const [links, setLinks] = useState<ProfessionalLink[]>([]);
@@ -16,12 +16,14 @@ export const ProfessionalNetwork: React.FC = () => {
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState('');
 
+  const requester = authFetch || fetch;
+
   const load = async () => {
     if (!currentUser) return;
     try {
       const [u, l] = await Promise.all([
-        fetch('/api/pay/users').then(r=>r.json()),
-        fetch(`/api/network/links?user_id=${currentUser.id}`).then(r=>r.json())
+        requester('/api/pay/users').then(r=>r.json()),
+        requester(`/api/network/links?user_id=${encodeURIComponent(currentUser.id)}`).then(r=>r.json())
       ]);
       if (Array.isArray(u.users)) setUsers(u.users);
       if (Array.isArray(l.links)) setLinks(l.links);
@@ -35,21 +37,45 @@ export const ProfessionalNetwork: React.FC = () => {
 
   const connect = async (user: CertifiedUser) => {
     if (!currentUser) return;
-    const r = await fetch('/api/network/professionals', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({user_id:currentUser.id, professional_id:user.id})});
-    const d=await r.json(); if(d.success){ setLinks(p=>[...p.filter(x=>x.id!==d.link.id),d.link]); addToast('success', isFr?'Professionnel ajouté':'Professional added', user.display_name); }
+    try {
+      const r = await requester('/api/network/professionals', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({user_id:currentUser.id, professional_id:user.id})});
+      const d = await r.json();
+      if (d.success && d.link) {
+        setLinks(p=>[...p.filter(x=>x.id!==d.link.id),d.link]);
+        addToast('success', isFr?'Professionnel ajouté':'Professional added', user.display_name);
+      } else {
+        addToast('error', isFr?'Erreur réseau':'Network error', d.error || (isFr?'Impossible de lier ce membre.':'Unable to link member.'));
+      }
+    } catch (err: any) {
+      addToast('error', isFr?'Erreur réseau':'Network error', err?.message || (isFr?'Connexion impossible.':'Connection failed.'));
+    }
   };
 
   const openChat = async (user: CertifiedUser) => {
     if (!currentUser) return;
     setSelected(user);
-    const d=await fetch(`/api/network/messages?user_id=${currentUser.id}&professional_id=${user.id}`).then(r=>r.json());
-    setMessages(d.messages||[]);
+    try {
+      const d = await requester(`/api/network/messages?user_id=${encodeURIComponent(currentUser.id)}&professional_id=${encodeURIComponent(user.id)}`).then(r=>r.json());
+      setMessages(d.messages||[]);
+    } catch {
+      addToast('error', isFr?'Erreur':'Error', isFr?'Impossible de charger la conversation.':'Unable to load conversation.');
+    }
   };
 
   const send = async () => {
     if (!currentUser || !selected || !draft.trim()) return;
-    const r=await fetch('/api/network/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sender_id:currentUser.id,recipient_id:selected.id,body:draft.trim()})});
-    const d=await r.json(); if(d.success){setMessages(p=>[...p,d.message]);setDraft('');}
+    try {
+      const r = await requester('/api/network/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sender_id:currentUser.id,recipient_id:selected.id,body:draft.trim()})});
+      const d = await r.json();
+      if (d.success && d.message) {
+        setMessages(p=>[...p,d.message]);
+        setDraft('');
+      } else {
+        addToast('error', isFr?'Envoi échoué':'Send failed', d.error || (isFr?'Message non envoyé.':'Message failed.'));
+      }
+    } catch (err: any) {
+      addToast('error', isFr?'Erreur réseau':'Network error', err?.message || (isFr?'Impossible d’envoyer le message.':'Failed to send message.'));
+    }
   };
 
   return <div className="space-y-6">

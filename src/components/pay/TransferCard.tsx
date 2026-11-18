@@ -29,47 +29,71 @@ const DEFAULT_CURRENCIES = [
 
 const FALLBACK_USERS: Record<string, CertifiedUser> = {
   '@elena.design': {
-    id: 'user_elena',
+    id: 'usr_elena',
     username: 'elena.design',
     display_name: 'Elena Rostova',
-    email: 'elena@studio.design',
-    code: 'CR-9921',
+    email: 'elena@designstudio.io',
+    code: 'CR-3910',
     is_verified: true,
     status: 'active',
     created_at: '2026-01-01',
     updated_at: '2026-01-01',
     role: 'CREATOR'
   },
-  'CR-9921': {
-    id: 'user_elena',
+  'CR-3910': {
+    id: 'usr_elena',
     username: 'elena.design',
     display_name: 'Elena Rostova',
-    email: 'elena@studio.design',
-    code: 'CR-9921',
+    email: 'elena@designstudio.io',
+    code: 'CR-3910',
     is_verified: true,
     status: 'active',
     created_at: '2026-01-01',
     updated_at: '2026-01-01',
     role: 'CREATOR'
   },
-  '@marcus.architect': {
-    id: 'user_marcus',
-    username: 'marcus.architect',
-    display_name: 'Marcus Vance',
-    email: 'marcus@brandcraft.agency',
-    code: 'CR-7741',
+  '@alex.creator': {
+    id: 'usr_alex',
+    username: 'alex.creator',
+    display_name: 'Alex Mercer',
+    email: 'alex@certified.io',
+    code: 'CR-8842',
     is_verified: true,
     status: 'active',
     created_at: '2026-01-01',
     updated_at: '2026-01-01',
     role: 'CREATOR'
   },
-  '@sophie.audio': {
-    id: 'user_sophie',
-    username: 'sophie.audio',
-    display_name: 'Sophie Laurent',
-    email: 'sophie@soundforge.studio',
-    code: 'CR-3312',
+  'CR-8842': {
+    id: 'usr_alex',
+    username: 'alex.creator',
+    display_name: 'Alex Mercer',
+    email: 'alex@certified.io',
+    code: 'CR-8842',
+    is_verified: true,
+    status: 'active',
+    created_at: '2026-01-01',
+    updated_at: '2026-01-01',
+    role: 'CREATOR'
+  },
+  '@marcus.sound': {
+    id: 'usr_marcus',
+    username: 'marcus.sound',
+    display_name: 'Marcus Sterling',
+    email: 'marcus@audiohouse.com',
+    code: 'CR-7721',
+    is_verified: true,
+    status: 'active',
+    created_at: '2026-01-01',
+    updated_at: '2026-01-01',
+    role: 'CREATOR'
+  },
+  'CR-7721': {
+    id: 'usr_marcus',
+    username: 'marcus.sound',
+    display_name: 'Marcus Sterling',
+    email: 'marcus@audiohouse.com',
+    code: 'CR-7721',
     is_verified: true,
     status: 'active',
     created_at: '2026-01-01',
@@ -80,7 +104,7 @@ const FALLBACK_USERS: Record<string, CertifiedUser> = {
 
 
 export const TransferCard: React.FC = () => {
-  const { currentUser, balances = [], currencies = [], executeTransfer, addToast, language, displayCurrency, setPayTab } = useApp();
+  const { currentUser, balances = [], currencies = [], executeTransfer, addToast, language, setPayTab } = useApp();
   const isFr = language === 'fr';
 
   const availableCurrencies = (currencies && currencies.length > 0) ? currencies : DEFAULT_CURRENCIES;
@@ -88,8 +112,8 @@ export const TransferCard: React.FC = () => {
   const [recipientQuery, setRecipientQuery] = useState('@elena.design');
   const [verifiedRecipient, setVerifiedRecipient] = useState<CertifiedUser | null>(FALLBACK_USERS['@elena.design']);
   const [isSearching, setIsSearching] = useState(false);
-  const [selectedCurrency, setSelectedCurrency] = useState(() => (displayCurrency === 'FCFA' ? 'FCFA' : 'FCFA'));
-  const [transferAmount, setTransferAmount] = useState(() => (displayCurrency === 'FCFA' ? '50000' : '250.00'));
+  const [selectedCurrency, setSelectedCurrency] = useState('FCFA');
+  const [transferAmount, setTransferAmount] = useState('50000');
   const [memo, setMemo] = useState(isFr ? 'Règlement sprint design créatif' : 'Creative design sprint milestone settlement');
   const [isExecuting, setIsExecuting] = useState(false);
 
@@ -138,17 +162,7 @@ export const TransferCard: React.FC = () => {
           if (matched) {
             setVerifiedRecipient(matched[1]);
           } else {
-            setVerifiedRecipient({
-              id: `usr_${payTo!.replace(/[^a-zA-Z0-9]/g, '_')}`,
-              username: payTo!.replace('@', ''),
-              display_name: payTo!,
-              code: payTo!.startsWith('CR-') ? payTo! : 'CR-VERIFIED',
-              is_verified: true,
-              status: 'active',
-              created_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-              role: 'CREATOR'
-            } as any);
+            setVerifiedRecipient(null);
           }
         })();
       }
@@ -170,14 +184,18 @@ export const TransferCard: React.FC = () => {
 
   // Available balance for chosen currency
   const balanceObj = (balances || []).find(b => b?.currency_code === selectedCurrency);
+  const currObj = availableCurrencies.find((c: any) => c.code === selectedCurrency);
+  const currDecimals = typeof (currObj as any)?.decimals === 'number'
+    ? (currObj as any).decimals
+    : (['CTR', 'FCFA', 'XAF', 'XOF', 'JPY'].includes(selectedCurrency) ? 0 : 2);
   const isInfinite = balanceObj?.balance_formatted === '∞' || balanceObj?.balance_formatted?.includes('999,999,999,999') || currentUser?.username === 'jcnseke' || (currentUser?.code || '').toUpperCase().trim() === 'CR-7777' || Boolean(currentUser?.is_infinite);
   const availableBal = isInfinite
     ? Infinity
     : balanceObj
-      ? (selectedCurrency === 'CTR' || selectedCurrency === 'FCFA' || selectedCurrency === 'JPY')
+      ? (currDecimals === 0
         ? (balanceObj.balance_minor || 0)
-        : ((balanceObj.balance_minor || 0) / 100)
-      : (selectedCurrency === 'FCFA' ? 2500000 : selectedCurrency === 'CTR' ? 12450 : 4850);
+        : ((balanceObj.balance_minor || 0) / Math.pow(10, currDecimals)))
+      : 0;
 
   // Search recipient
   const handleLookup = async () => {
@@ -229,9 +247,21 @@ export const TransferCard: React.FC = () => {
     handleLookup();
   }, [recipientQuery]);
 
+  const isSelfRecipient = Boolean(
+    currentUser &&
+    verifiedRecipient &&
+    (verifiedRecipient.id === currentUser.id ||
+      (verifiedRecipient.code && currentUser.code && verifiedRecipient.code.toUpperCase() === currentUser.code.toUpperCase()))
+  );
+
   const handleExecute = async () => {
     if (!verifiedRecipient) {
       addToast('error', isFr ? 'Destinataire Non Vérifié' : 'Unverified Recipient', isFr ? 'Veuillez saisir un nom d\'utilisateur ou un code valide.' : 'Please enter a valid username or code.');
+      return;
+    }
+
+    if (isSelfRecipient) {
+      addToast('error', isFr ? 'Action non autorisée' : 'Self-transfer blocked', isFr ? 'Vous ne pouvez pas effectuer un virement vers votre propre compte. Utilisez Échanger pour convertir vos devises.' : 'You cannot transfer funds to your own account. Use Swap instead.');
       return;
     }
 
@@ -294,10 +324,10 @@ export const TransferCard: React.FC = () => {
           </button>
         </div>
 
-        {/* Quick select demo recipients */}
+        {/* Quick select verified recipients */}
         <div className="flex flex-wrap items-center gap-1.5 pt-1">
           <span className="text-[10px] text-[#64748B] uppercase">{isFr ? "Sélection rapide :" : "Quick select:"}</span>
-          {['@elena.design', '@marcus.architect', '@sophie.audio', 'CR-9921'].map(id => (
+          {['@elena.design', '@alex.creator', '@marcus.sound', 'CR-3910'].map(id => (
             <button
               key={id}
               onClick={() => setRecipientQuery(id)}
@@ -401,11 +431,19 @@ export const TransferCard: React.FC = () => {
         </div>
       </div>
 
+      {isSelfRecipient && (
+        <div className="p-3 bg-amber-50 border border-amber-300 text-[11px] text-amber-900">
+          {isFr
+            ? 'Ce compte correspond à votre propre identifiant. Saisissez le @username ou le code CR-XXXX d’un autre membre.'
+            : 'This matches your own account. Enter another member’s @username or CR-XXXX code.'}
+        </div>
+      )}
+
       {/* Submit Button */}
       <button
         id="btn-execute-transfer"
         onClick={handleExecute}
-        disabled={isExecuting || !verifiedRecipient || Number(transferAmount) <= 0}
+        disabled={isExecuting || !verifiedRecipient || isSelfRecipient || Number(transferAmount) <= 0}
         className="w-full py-4 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-black text-xs uppercase tracking-wider flex items-center justify-center space-x-2 shadow-sm transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
       >
         <Send className="w-4 h-4 text-white" />
@@ -416,21 +454,21 @@ export const TransferCard: React.FC = () => {
         </span>
       </button>
 
-      {/* Direct Interledger & Rafiki Open Payments Bridge Callout */}
+      {/* Closed-loop Payment Link Alternative Callout */}
       <div className="p-3.5 bg-[#EFF6FF] border border-[#2563EB]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
         <div className="flex items-center space-x-2.5">
-          <Globe className="w-4 h-4 text-[#2563EB] shrink-0" />
+          <ShieldCheck className="w-4 h-4 text-[#2563EB] shrink-0" />
           <div className="text-[11px] text-[#1E3A8A]">
-            <span className="font-black uppercase block">{isFr ? "Envoyer vers un numéro Mobile Money externe ?" : "Send to an external Mobile Money account?"}</span>
-            <span>{isFr ? "Utilisez le Pont Interledger & Rafiki pour envoyer directement vers MTN MoMo ou Orange Money." : "Use the Interledger & Rafiki Bridge to pay out directly to MTN MoMo or Orange Money."}</span>
+            <span className="font-black uppercase block">{isFr ? "Le destinataire n'a pas encore de compte ?" : "Recipient not registered yet?"}</span>
+            <span>{isFr ? "Générez un Lien de Paiement 100% cashless à encaisser en un clic dès son inscription." : "Generate a 100% cashless Payment Link they can claim in one click upon sign-up."}</span>
           </div>
         </div>
         <button
           type="button"
-          onClick={() => setPayTab('ilp')}
+          onClick={() => setPayTab('payment_link')}
           className="px-3 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-black text-[10px] uppercase tracking-wider shrink-0 cursor-pointer shadow-xs"
         >
-          {isFr ? "Passerelle ILP →" : "ILP Bridge →"}
+          {isFr ? "Liens de Paiement →" : "Pay Links →"}
         </button>
       </div>
     </div>

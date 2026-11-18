@@ -14,7 +14,6 @@ import {
   QrCode,
   ArrowDownLeft,
   ArrowUpRight,
-  ExternalLink,
   MessageSquare,
   Wallet,
   Receipt,
@@ -60,8 +59,7 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
     balances = [],
     currencies = [],
     formatCurrencyAmount,
-    language,
-    setPayTab
+    language
   } = useApp() as any;
 
   const isFr = language === 'fr';
@@ -654,20 +652,6 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
                 >
                   <Share2 className="w-4 h-4" />
                   <span className="hidden xs:inline">{isFr ? 'Partager' : 'Share'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (setPayTab) {
-                      setPayTab('transfer');
-                    }
-                  }}
-                  className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase transition-all cursor-pointer flex items-center justify-center space-x-1"
-                  title={isFr ? "Ouvrir l’interface de règlement" : "Open payment interface"}
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  <span className="hidden sm:inline">{isFr ? 'Tester' : 'Test'}</span>
                 </button>
               </div>
             </div>

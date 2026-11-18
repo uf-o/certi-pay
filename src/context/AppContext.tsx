@@ -44,7 +44,8 @@ import {
   generateDailyMissions,
   createInitialReferralState,
   sendNativePushNotification,
-  getTierForFriends
+  getTierForFriends,
+  computeTierProgress
 } from '../utils/referralEngine.js';
 import { ensureProjectTeamFromBrief } from '../services/projectTeamsService.js';
 
@@ -112,9 +113,10 @@ interface AppContextType {
   currentUser: CertifiedUser | null;
   authInitialized: boolean;
   sessionToken: string;
+  authFetch: (url: string, options?: RequestInit) => Promise<Response>;
   loginWithGoogle: (email?: string, name?: string, avatarUrl?: string, adminPassword?: string, firebaseIdToken?: string) => Promise<boolean>;
   loginWithEmailPassword: (email: string, password: string, displayName?: string, mode?: 'login' | 'signup') => Promise<boolean>;
-  loginWithPin: (pin: string, mode?: 'login' | 'signup' | 'setup_secret', displayName?: string, secretQuestionId?: string, secretAnswer?: string) => Promise<boolean>;
+  loginWithPin: (pin: string, mode?: 'login' | 'signup' | 'setup_secret', displayName?: string, secretQuestionId?: string, secretAnswer?: string, referralCode?: string) => Promise<boolean>;
   switchUser: (userId: string, adminPassword?: string) => Promise<boolean>;
   createCustomUser: (userData: { display_name: string; email: string; code?: string; avatar_url?: string; role?: string }) => Promise<boolean>;
   logout: () => Promise<void>;
@@ -530,7 +532,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return formatCurrencyAmount(converted, target);
   }, [displayCurrency, convertAmountFromUsd, formatCurrencyAmount]);
 
-  const [payTab, setPayTab] = useState<'swap' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp'>('transfer');
+  const [payTab, setPayTab] = useState<AppContextType['payTab']>('transfer');
   const [moneticCreditXaf, setMoneticCreditXaf] = useState<number>(0);
   const [agentSalaryStatus, setAgentSalaryStatus] = useState<{ eligible: boolean; lastClaimedAt: string | null; nextEligibleAt: string | null } | null>(null);
   const [agentSalaryStatusError, setAgentSalaryStatusError] = useState<string | null>(null);
@@ -547,97 +549,123 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return [];
   });
 
-  // Referral System & 24h Daily Missions State
+  const getReferralStorageKey = (uid?: string) => `certified_referral_state_${uid || 'guest'}`;
+  const getNotificationsStorageKey = (uid?: string) => `certified_notifications_${uid || 'guest'}`;
+  const buildDefaultNotifications = (): AppNotification[] => [
+    {
+      id: 'notif_welcome_missions',
+      type: 'referral_missions_daily',
+      title: '🎁 3 Nouvelles Missions de Parrainage Disponibles !',
+      titleEn: '🎁 3 New Daily Referral Missions Available!',
+      body: 'Invitez vos proches aujourd’hui et débloquez jusqu’à 425 CTR & 37 500 FCFA de primes directes.',
+      bodyEn: 'Invite friends today to unlock up to 425 CTR & cash bonuses in instant rewards.',
+      timestamp: new Date().toISOString(),
+      read: false,
+      actionUrl: '/app?module=pay&tab=referral'
+    },
+    {
+      id: 'notif_welcome_zero_fee',
+      type: 'system',
+      title: '💎 Programme Parrainage 0% Frais Actif',
+      titleEn: '💎 Zero-Fee Referral Program Activated',
+      body: 'Partagez votre lien certifié. Vos amis utilisent votre code dès leur inscription.',
+      bodyEn: 'Share your certified invite link. Your friends can apply your code at sign-up.',
+      timestamp: new Date(Date.now() - 3600 * 1000).toISOString(),
+      read: true,
+      actionUrl: '/app?module=pay&tab=referral'
+    }
+  ];
+
+  // Referral System & 24h Daily Missions State (scoped per user ID)
   const [referralState, setReferralState] = useState<UserReferralState>(() => {
     try {
       if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('certified_referral_state');
+        const storedUid = localStorage.getItem(SESSION_USER_ID_KEY) || sessionStorage.getItem(SESSION_USER_ID_KEY) || 'guest';
+        const stored = localStorage.getItem(getReferralStorageKey(storedUid));
         if (stored) return JSON.parse(stored);
       }
     } catch (_) {}
-    return createInitialReferralState(currentUser?.id || 'usr_default', currentUser?.code || 'CR-8842');
+    return createInitialReferralState(currentUser?.id || 'guest', currentUser?.code || '');
   });
 
   const [dailyMissionsCountdown, setDailyMissionsCountdown] = useState<string>(() => {
     return getNextDailyReset().formattedRemaining;
   });
 
-  // Account Push Notifications State
+  // Account Push Notifications State (scoped per user ID)
   const [notifications, setNotifications] = useState<AppNotification[]>(() => {
     try {
       if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('certified_notifications');
+        const storedUid = localStorage.getItem(SESSION_USER_ID_KEY) || sessionStorage.getItem(SESSION_USER_ID_KEY) || 'guest';
+        const stored = localStorage.getItem(getNotificationsStorageKey(storedUid));
         if (stored) return JSON.parse(stored);
       }
     } catch (_) {}
-    return [
-      {
-        id: 'notif_welcome_missions',
-        type: 'referral_missions_daily',
-        title: '🎁 3 Nouvelles Missions de Parrainage Disponibles !',
-        titleEn: '🎁 3 New Daily Referral Missions Available!',
-        body: 'Invitez vos proches aujourd’hui et débloquez jusqu’à 425 CTR & 30 000 FCFA de primes directes.',
-        bodyEn: 'Invite friends today to unlock up to 425 CTR & $60 in instant rewards.',
-        timestamp: new Date().toISOString(),
-        read: false,
-        actionUrl: '/app?module=pay&tab=referral'
-      },
-      {
-        id: 'notif_welcome_zero_fee',
-        type: 'system',
-        title: '💎 Programme Parrainage 0% Frais Actif',
-        titleEn: '💎 Zero-Fee Referral Program Activated',
-        body: 'Partagez votre lien certifié. Vos amis reçoivent un avoir garanti dès leur arrivée.',
-        bodyEn: 'Share your certified invite link. Your friends receive a guaranteed settlement instantly.',
-        timestamp: new Date(Date.now() - 3600 * 1000).toISOString(),
-        read: true,
-        actionUrl: '/app?module=pay&tab=referral'
-      }
-    ];
+    return buildDefaultNotifications();
   });
 
   const [showNotificationCenter, setShowNotificationCenter] = useState<boolean>(false);
 
-  // 24h Countdown & Daily Reset Worker
+  // Switch user-scoped referral & notification state cleanly whenever the active account changes
+  useEffect(() => {
+    const uid = currentUser?.id || 'guest';
+    const userCode = currentUser?.code || '';
+    try {
+      const savedRef = localStorage.getItem(getReferralStorageKey(uid));
+      if (savedRef) {
+        const parsed = JSON.parse(savedRef);
+        setReferralState({
+          ...parsed,
+          userId: uid,
+          referralCode: userCode || parsed.referralCode || ''
+        });
+      } else {
+        setReferralState(createInitialReferralState(uid, userCode));
+      }
+    } catch (_) {
+      setReferralState(createInitialReferralState(uid, userCode));
+    }
+    try {
+      const savedNotifs = localStorage.getItem(getNotificationsStorageKey(uid));
+      setNotifications(savedNotifs ? JSON.parse(savedNotifs) : buildDefaultNotifications());
+    } catch (_) {
+      setNotifications(buildDefaultNotifications());
+    }
+  }, [currentUser?.id, currentUser?.code]);
+
+  const lastDailyResetRef = useRef<string>(referralState?.lastDailyReset || '');
+  lastDailyResetRef.current = referralState?.lastDailyReset || '';
+
+  // 24h Countdown & Daily Reset Worker (no side-effects inside React state updaters)
   useEffect(() => {
     const updateCountdown = () => {
       const { formattedRemaining } = getNextDailyReset();
       setDailyMissionsCountdown(formattedRemaining);
 
-      // Check if 24h day rollover occurred
       const todayStr = new Date().toISOString().slice(0, 10);
-      setReferralState(prev => {
-        if (!prev) return prev;
-        if (prev.lastDailyReset !== todayStr) {
-          const refreshedMissions = generateDailyMissions(todayStr);
-          const updatedState = {
-            ...prev,
-            lastDailyReset: todayStr,
-            dailyMissions: refreshedMissions
-          };
-          try {
-            localStorage.setItem('certified_referral_state', JSON.stringify(updatedState));
-          } catch (_) {}
+      if (lastDailyResetRef.current && lastDailyResetRef.current !== todayStr) {
+        lastDailyResetRef.current = todayStr;
+        const refreshedMissions = generateDailyMissions(todayStr);
+        setReferralState(prev => ({
+          ...prev,
+          lastDailyReset: todayStr,
+          dailyMissions: refreshedMissions
+        }));
 
-          // Push new 24h notification
-          const newNotif: AppNotification = {
-            id: `notif_daily_${Date.now()}`,
-            type: 'referral_missions_daily',
-            title: language === 'fr' ? '🎁 3 Nouvelles Missions de Parrainage Débloquées !' : '🎁 3 New Daily Referral Missions Unlocked!',
-            body: language === 'fr'
-              ? 'Le cycle de 24h s’est renouvelé. Venez accomplir vos 3 missions pour gagner vos primes en CTR et Cash.'
-              : 'Your 24h cycle has reset. Complete your 3 new missions to claim CTR & cash bonuses.',
-            timestamp: new Date().toISOString(),
-            read: false,
-            actionUrl: '/app?module=pay&tab=referral'
-          };
-          setNotifications(prevNotifs => [newNotif, ...prevNotifs]);
-          void sendNativePushNotification(newNotif.title, { body: newNotif.body });
-
-          return updatedState;
-        }
-        return prev;
-      });
+        const newNotif: AppNotification = {
+          id: `notif_daily_${Date.now()}`,
+          type: 'referral_missions_daily',
+          title: language === 'fr' ? '🎁 3 Nouvelles Missions de Parrainage Débloquées !' : '🎁 3 New Daily Referral Missions Unlocked!',
+          body: language === 'fr'
+            ? 'Le cycle de 24h s’est renouvelé. Venez accomplir vos 3 missions pour gagner vos primes en CTR et Cash.'
+            : 'Your 24h cycle has reset. Complete your 3 new missions to claim CTR & cash bonuses.',
+          timestamp: new Date().toISOString(),
+          read: false,
+          actionUrl: '/app?module=pay&tab=referral'
+        };
+        setNotifications(prevNotifs => [newNotif, ...prevNotifs]);
+        void sendNativePushNotification(newNotif.title, { body: newNotif.body });
+      }
     };
 
     updateCountdown();
@@ -645,23 +673,24 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return () => clearInterval(interval);
   }, [language]);
 
-  // Persist referral state locally. Firestore writes are opt-in because this app's
-  // free-tier database can exhaust its daily write quota and must not affect rendering.
+  // Persist user-scoped referral state & notifications locally
   useEffect(() => {
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('certified_referral_state', JSON.stringify(referralState));
+        const uid = currentUser?.id || 'guest';
+        localStorage.setItem(getReferralStorageKey(uid), JSON.stringify(referralState));
       } catch (_) {}
     }
-  }, [referralState]);
+  }, [referralState, currentUser?.id]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('certified_notifications', JSON.stringify(notifications));
+        const uid = currentUser?.id || 'guest';
+        localStorage.setItem(getNotificationsStorageKey(uid), JSON.stringify(notifications));
       } catch (_) {}
     }
-  }, [notifications]);
+  }, [notifications, currentUser?.id]);
 
   // Calculate total user portfolio value converted dynamically into any target currency (default: displayCurrency)
   const getTotalPortfolioInCurrency = useCallback((targetCurrency?: string): { total: number; formatted: string; totalUsd: number } => {
@@ -935,7 +964,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setModule(urlModule);
       }
       if (urlPayTab) {
-        if (!['swan', 'offramp', 'guarantee', 'swan_guide'].includes(urlPayTab)) {
+        if (['virtual_cards', 'cards', 'nexus_cards'].includes(urlPayTab as string)) {
+          setPayTab('payment_link');
+        } else if (!['swan', 'offramp', 'guarantee', 'swan_guide'].includes(urlPayTab)) {
           setPayTab(urlPayTab);
         } else {
           setPayTab('swap');
@@ -945,14 +976,41 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setMarketPhase(Number(urlPhase) as MarketPhase);
       }
 
+      // Check for P2P Payment Request URL (?pay_to=CR-XXXX&amount=...&currency=...&memo=...)
+      const payTo = urlParams.get('pay_to') || urlParams.get('recipient');
+      if (payTo) {
+        try {
+          sessionStorage.setItem('certified_pending_payment_request', JSON.stringify({
+            pay_to: payTo,
+            amount: urlParams.get('amount') || '',
+            currency: urlParams.get('currency') || 'FCFA',
+            memo: urlParams.get('memo') || ''
+          }));
+        } catch (_) {}
+        setModule('pay');
+        setPayTab('transfer');
+      }
+
       // Check for 1000$ payment claim link (?claim1000=pay1000_...)
       const claimToken = urlParams.get('claim1000') || urlParams.get('claim_link') || urlParams.get('claim');
       if (claimToken) {
         try {
           localStorage.setItem('certified_pending_claim_1000', claimToken);
         } catch (_) {}
+        setModule('pay');
         setPendingClaimToken(claimToken);
         fetchPaymentLinkDetails(claimToken);
+      }
+
+      // Check for referral invite link (?ref=CR-XXXX)
+      const refCode = urlParams.get('ref');
+      if (refCode && refCode.trim()) {
+        try {
+          localStorage.setItem('certified_pending_referral_code', refCode.trim().toUpperCase());
+        } catch (_) {}
+        if (!activeUserIdRef.current) {
+          setShowGoogleAuthModal(true);
+        }
       }
 
       if (action === 'confirm' || action === 'verified') {
@@ -1036,9 +1094,47 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (meRes.token) {
           setSessionToken(meRes.token);
           sessionTokenRef.current = meRes.token;
-          try {
-          } catch (_) {}
         }
+        // Sync authoritative referral stats & claimed missions from server
+        try {
+          const refRes = await authFetch(`/api/pay/referral/status?user_id=${encodeURIComponent(meRes.user.id)}`).then(r => r.json());
+          if (refRes?.success) {
+            const serverFriends: ReferredFriend[] = Array.isArray(refRes.recentReferrals) ? refRes.recentReferrals : [];
+            const claimedSet = new Set<string>(Array.isArray(refRes.claimedMissionIds) ? refRes.claimedMissionIds : []);
+            setReferralState(prev => {
+              const mergedCount = Math.max(prev.totalFriendsInvited || 0, Number(refRes.totalFriendsInvited) || 0, serverFriends.length);
+              const existingCodes = new Set(serverFriends.map(f => f.code));
+              const localOnly = (prev.recentReferrals || []).filter(f => f?.code && !existingCodes.has(f.code));
+              const mergedFriends = [...serverFriends, ...localOnly];
+              const tierCalc = computeTierProgress(mergedCount);
+              const updatedMissions = (prev.dailyMissions || []).map(m => {
+                const isServerClaimed = claimedSet.has(m.id) || m.isClaimed;
+                let count = m.currentCount;
+                if (m.type === 'invite_one') count = Math.min(m.targetCount, Math.max(count, mergedCount));
+                if (m.type === 'invite_three') count = Math.min(m.targetCount, Math.max(count, mergedCount));
+                if (isServerClaimed) count = m.targetCount;
+                return {
+                  ...m,
+                  currentCount: count,
+                  isCompleted: isServerClaimed || count >= m.targetCount,
+                  isClaimed: isServerClaimed
+                };
+              });
+              return {
+                ...prev,
+                userId: meRes.user.id,
+                referralCode: meRes.user.code || refRes.referralCode || prev.referralCode,
+                totalFriendsInvited: mergedCount,
+                totalEarningsCtr: Math.max(prev.totalEarningsCtr || 0, Number(refRes.totalEarningsCtr) || 0),
+                tier: tierCalc.tier,
+                tierProgress: tierCalc.tierProgress,
+                nextTierTarget: tierCalc.nextTierTarget,
+                dailyMissions: updatedMissions,
+                recentReferrals: mergedFriends
+              };
+            });
+          }
+        } catch (_) {}
       } else {
         // This refresh runs after authentication and may fail independently (for example,
         // when an ancillary /api/pay endpoint is temporarily unauthorized or unavailable).
@@ -1170,9 +1266,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     persistUserWorkspace({ marketView: view });
   };
 
-  const setPayTabAndPersist = (tab: 'swap' | 'payment_link' | 'principe' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'guarantee' | 'swan' | 'offramp') => {
+  const setPayTabAndPersist = (tab: AppContextType['payTab']) => {
     setPayTab(tab);
     persistUserWorkspace({ payTab: tab });
+    if (
+      activeUserIdRef.current &&
+      ['history', 'transfer', 'receive', 'payment_link', 'swap'].includes(tab)
+    ) {
+      void fetchPayDataForSession(activeUserIdRef.current);
+    }
   };
 
   const setSelectedCompanyAndPersist = (c: Company | null) => {
@@ -1268,13 +1370,27 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     mode: 'login' | 'signup' | 'setup_secret' = 'login',
     displayName?: string,
     secretQuestionId?: string,
-    secretAnswer?: string
+    secretAnswer?: string,
+    referralCode?: string
   ): Promise<boolean> => {
     try {
+      let effectiveReferralCode = referralCode?.trim().toUpperCase();
+      if (mode === 'signup' && !effectiveReferralCode && typeof window !== 'undefined') {
+        try {
+          effectiveReferralCode = (localStorage.getItem('certified_pending_referral_code') || '').trim().toUpperCase() || undefined;
+        } catch (_) {}
+      }
       const res = await fetch('/api/auth/pin-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin, mode, display_name: displayName, secret_question_id: secretQuestionId, secret_answer: secretAnswer })
+        body: JSON.stringify({
+          pin,
+          mode,
+          display_name: displayName,
+          secret_question_id: secretQuestionId,
+          secret_answer: secretAnswer,
+          referral_code: effectiveReferralCode
+        })
       });
       const responseText = await res.text();
       let data: any;
@@ -1293,6 +1409,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         return false;
       }
       if (data.success && data.user) {
+        if (mode === 'signup') {
+          try { localStorage.removeItem('certified_pending_referral_code'); } catch (_) {}
+        }
         setActiveUserId(data.user.id);
         activeUserIdRef.current = data.user.id;
         if (data.token) {
@@ -1986,7 +2105,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (data.success) {
         setBalances(data.updated_balances || []);
         if (data.transaction) {
-          setTransactions(prev => [data.transaction, ...prev]);
+          setTransactions(prev => [data.transaction, ...prev.filter(t => t.id !== data.transaction.id)]);
         }
         if (data.receipt) {
           setSelectedReceipt(data.receipt);
@@ -1997,7 +2116,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             localStorage.setItem(`certified_user_balances_${uid}`, JSON.stringify(data.updated_balances || []));
             if (data.transaction) {
               const currentTxs = JSON.parse(localStorage.getItem(`certified_user_txs_${uid}`) || '[]');
-              localStorage.setItem(`certified_user_txs_${uid}`, JSON.stringify([data.transaction, ...currentTxs]));
+              const deduped = [data.transaction, ...currentTxs.filter((t: any) => t?.id !== data.transaction.id)];
+              localStorage.setItem(`certified_user_txs_${uid}`, JSON.stringify(deduped));
             }
           } catch (_) {}
           void syncAccountToFirestore(uid, data.updated_balances || [], data.transaction);
@@ -2440,6 +2560,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           await fetchPayDataForSession(targetUserId);
         }
 
+        // Immediately append claimed transaction into ledger history state
+        if (data.transaction && data.alreadyClaimed !== true) {
+          setTransactions(prev => [data.transaction, ...prev.filter(t => t.id !== data.transaction.id)]);
+          try {
+            const currentTxs = JSON.parse(localStorage.getItem(`certified_user_txs_${targetUserId}`) || '[]');
+            const deduped = [data.transaction, ...currentTxs.filter((t: any) => t?.id !== data.transaction.id)];
+            localStorage.setItem(`certified_user_txs_${targetUserId}`, JSON.stringify(deduped));
+          } catch (_) {}
+        }
+
         // A repeat visit is intentionally silent: no second credit, reward popup, or history entry.
         if (data.alreadyClaimed === true) {
           try {
@@ -2546,21 +2676,39 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [language, authFetch, addToast]);
 
   const claimReferralDailyMission = useCallback(async (missionId: string): Promise<boolean> => {
+    const uid = currentUser?.id || activeUserIdRef.current;
+    if (!uid) {
+      addToast(
+        'info',
+        language === 'fr' ? 'Connexion requise' : 'Sign in required',
+        language === 'fr'
+          ? 'Connectez-vous ou créez votre compte pour réclamer vos récompenses de parrainage.'
+          : 'Sign in or create an account to claim your referral rewards.'
+      );
+      setShowGoogleAuthModal(true);
+      return false;
+    }
+
     const mission = referralState.dailyMissions.find(m => m.id === missionId);
     if (!mission || !mission.isCompleted || mission.isClaimed) {
       return false;
     }
 
     try {
+      const fiatAmt = mission.rewardFiat?.amount || 0;
+      const fiatCurr = mission.rewardFiat?.currency || 'FCFA';
       const res = await authFetch('/api/pay/referral/claim-reward', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          user_id: currentUser?.id || activeUserIdRef.current,
+          user_id: uid,
           reward_type: 'daily_mission',
+          mission_id: mission.id,
           mission_title: mission.title,
           currency: 'CTR',
           amount: mission.rewardCtr,
+          fiat_amount: fiatAmt,
+          fiat_currency: fiatCurr,
           memo: `Récompense Mission de Parrainage : ${mission.title}`
         })
       });
@@ -2568,8 +2716,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (data.success) {
         if (data.updated_balances) {
           setBalances(data.updated_balances);
+          try {
+            localStorage.setItem(`certified_user_balances_${uid}`, JSON.stringify(data.updated_balances));
+          } catch (_) {}
         } else {
           setBalances(prev => prev.map(b => b.currency_code === 'CTR' ? { ...b, available_balance: (b.available_balance || 0) + mission.rewardCtr } : b));
+        }
+
+        if (data.transaction) {
+          setTransactions(prev => [data.transaction, ...prev.filter(t => t.id !== data.transaction.id)]);
+          try {
+            const existingTxs = JSON.parse(localStorage.getItem(`certified_user_txs_${uid}`) || '[]');
+            const deduped = [data.transaction, ...existingTxs.filter((t: any) => t?.id !== data.transaction.id)];
+            localStorage.setItem(`certified_user_txs_${uid}`, JSON.stringify(deduped));
+          } catch (_) {}
         }
 
         // Mark mission as claimed
@@ -2591,12 +2751,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           });
         } catch (_) {}
 
+        const rewardSummary = fiatAmt > 0
+          ? `+${mission.rewardCtr} CTR & +${fiatAmt.toLocaleString('fr-FR')} ${fiatCurr}`
+          : `+${mission.rewardCtr} CTR`;
         addToast(
           'success',
           language === 'fr' ? 'Récompense Réclamée !' : 'Reward Claimed!',
           language === 'fr'
-            ? `+${mission.rewardCtr} CTR ont été crédités avec succès sur votre solde Pay Hub.`
-            : `+${mission.rewardCtr} CTR successfully credited to your Pay Hub balance.`
+            ? `${rewardSummary} ont été crédités avec succès sur votre solde Pay Hub.`
+            : `${rewardSummary} successfully credited to your Pay Hub balance.`
         );
 
         if (data.receipt) {
@@ -2615,6 +2778,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [referralState, currentUser?.id, authFetch, language, addToast]);
 
   const simulateFriendReferral = useCallback(async (friendName?: string) => {
+    const uid = currentUser?.id || activeUserIdRef.current;
+    if (!uid) {
+      addToast(
+        'info',
+        language === 'fr' ? 'Connexion requise' : 'Sign in required',
+        language === 'fr'
+          ? 'Connectez-vous pour tester l’inscription d’un filleul sur votre compte.'
+          : 'Sign in to test friend onboarding on your account.'
+      );
+      setShowGoogleAuthModal(true);
+      return;
+    }
+
     const friendId = `f_${Date.now()}`;
     const defaultName = friendName || `Ami Créateur ${Math.floor(100 + Math.random() * 900)}`;
     const friendCode = `CR-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -2631,7 +2807,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
     setReferralState(prev => {
       const newTotal = prev.totalFriendsInvited + 1;
-      const newTierObj = getTierForFriends(newTotal);
+      const tierCalc = computeTierProgress(newTotal);
 
       // Advance Mission 2 and Mission 3
       const updatedMissions = prev.dailyMissions.map(m => {
@@ -2649,7 +2825,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       return {
         ...prev,
         totalFriendsInvited: newTotal,
-        tier: newTierObj.tier,
+        tier: tierCalc.tier,
+        tierProgress: tierCalc.tierProgress,
+        nextTierTarget: tierCalc.nextTierTarget,
         dailyMissions: updatedMissions,
         recentReferrals: [newFriend, ...prev.recentReferrals]
       };
@@ -2662,7 +2840,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         ? `${defaultName} (${friendCode}) a rejoint votre réseau Certified. Vos missions ont progressé !`
         : `${defaultName} (${friendCode}) joined via your link. Missions updated!`
     );
-  }, [language, addToast]);
+  }, [currentUser?.id, language, addToast]);
 
   const recordShareAction = useCallback(() => {
     setReferralState(prev => {
@@ -2736,6 +2914,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         allUsers,
         currentUser,
         sessionToken,
+        authFetch,
         loginWithGoogle,
         loginWithEmailPassword,
     loginWithPin,

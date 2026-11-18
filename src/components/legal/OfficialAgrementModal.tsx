@@ -96,10 +96,12 @@ Fait et délivré pour servir et valoir titre légal d'autorisation d'exercice.`
   return (
     <div
       id="modal-official-agrement"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-sm overflow-y-auto animate-fadeIn"
+      className="fixed inset-0 z-[80] flex items-center justify-center p-2 sm:p-5 bg-slate-950/80 backdrop-blur-sm overflow-y-auto animate-fadeIn"
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
         className="relative w-full max-w-4xl bg-white border-2 border-[#2563EB] shadow-2xl my-auto text-[#0F172A] font-sans overflow-hidden"
         onClick={e => e.stopPropagation()}
       >

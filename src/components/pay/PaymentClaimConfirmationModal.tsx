@@ -37,7 +37,11 @@ export const PaymentClaimConfirmationModal: React.FC = () => {
     ? formatCurrencyAmount(claimedReward.amount, claimedReward.currency)
     : `${claimedReward.amount.toLocaleString(isFr ? 'fr-FR' : 'en-US')} ${claimedReward.currency}`;
 
-  const usdBalance = balances.find((b: any) => b.currency_code === 'USD')?.balance_formatted || '1,000.00';
+  const claimedCurr = (claimedReward.currency || 'USD').toUpperCase();
+  const matchedBalance = balances.find((b: any) => b.currency_code === claimedCurr);
+  const currentBalanceFormatted = matchedBalance?.balance_formatted
+    ? `${matchedBalance.balance_formatted} ${claimedCurr}`
+    : formattedClaimedAmount;
 
   const handleGoToPayHub = () => {
     setShowClaimRewardModal(false);
@@ -175,10 +179,12 @@ export const PaymentClaimConfirmationModal: React.FC = () => {
           <div className="bg-white border border-[#E2E8F0] p-3 flex items-center justify-between text-xs">
             <div className="flex items-center space-x-2 text-[#64748B]">
               <Wallet className="w-4 h-4 text-[#2563EB]" />
-              <span className="font-bold uppercase tracking-wider">{isFr ? 'Solde USD Disponible :' : 'Available USD Balance:'}</span>
+              <span className="font-bold uppercase tracking-wider">
+                {isFr ? `Solde ${claimedCurr} Disponible :` : `Available ${claimedCurr} Balance:`}
+              </span>
             </div>
             <div className="font-display font-black text-[#0F172A] text-base">
-              ${usdBalance} USD
+              {currentBalanceFormatted}
             </div>
           </div>
         </div>

@@ -1,9 +1,11 @@
 import React,{useCallback,useEffect,useState} from 'react';
+import { useApp } from '../../context/AppContext.js';
 type Order={id:string;seller_id:string;seller_name:string;buyer_id?:string;buyer_name?:string;currency_code:string;app_amount:number;mobile_amount_xaf:number;provider:string;status:string;buyer_paid_confirmed:boolean;seller_received_confirmed:boolean;expires_at:string;seller_phone?:string;seller_account_name?:string;dispute_reason?:string;proofs?:any[]};
 export const PayoutEscrowHub:React.FC<{language?:string;currentUserId?:string}>=({language='fr',currentUserId=''})=>{
+ const { authFetch } = useApp();
  const fr=language==='fr';const [orders,setOrders]=useState<Order[]>([]);const [selected,setSelected]=useState<Order|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');
  const [currency,setCurrency]=useState('XAF'),[amount,setAmount]=useState(''),[mobileAmount,setMobileAmount]=useState(''),[provider,setProvider]=useState('MTN_MOMO'),[phone,setPhone]=useState(''),[accountName,setAccountName]=useState(''),[duration,setDuration]=useState('30');
- const api=async(path:string,method='GET',body?:any)=>{const r=await fetch('/api/pay/escrow'+path,{method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||'Erreur serveur');return d;};
+ const api=async(path:string,method='GET',body?:any)=>{const requester=authFetch||fetch;const r=await requester('/api/pay/escrow'+path,{method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||'Erreur serveur');return d;};
  const load=useCallback(async()=>{try{const d=await api('/orders');setOrders(d.orders||[]);if(selected){const x=await api('/orders/'+selected.id);setSelected(x.order);}}catch(e:any){setError(e.message);}},[selected?.id]);
  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),15000);return()=>window.clearInterval(timer);},[load]);
  const act=async(fn:()=>Promise<any>,msg:string)=>{setBusy(true);setError('');setNotice('');try{await fn();setNotice(msg);await load();}catch(e:any){setError(e.message);}finally{setBusy(false);}};

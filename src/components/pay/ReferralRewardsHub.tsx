@@ -54,11 +54,12 @@ export const ReferralRewardsHub: React.FC = () => {
   const [isSimulatingInvite, setIsSimulatingInvite] = useState(false);
   const [simulatedFriendName, setSimulatedFriendName] = useState('');
   const [showSimulateModal, setShowSimulateModal] = useState(false);
+  const [claimingMissionId, setClaimingMissionId] = useState<string | null>(null);
 
-  const referralCode = currentUser?.code || referralState?.referralCode || 'CR-8842';
+  const referralCode = currentUser?.code || referralState?.referralCode || '';
   const referralUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}${window.location.pathname}?ref=${referralCode}`
-    : `https://certified.app/?ref=${referralCode}`;
+    ? `${window.location.origin}${window.location.pathname}${referralCode ? `?ref=${encodeURIComponent(referralCode)}` : ''}`
+    : `https://certified.app/${referralCode ? `?ref=${encodeURIComponent(referralCode)}` : ''}`;
 
   const currentTier = getTierForFriends(referralState?.totalFriendsInvited || 0);
 
@@ -82,18 +83,33 @@ export const ReferralRewardsHub: React.FC = () => {
         isFr ? 'Partagez-le avec vos amis pour débloquer vos 3 missions du jour.' : 'Share it with your friends to complete today\'s 3 missions.'
       );
       if (recordShareAction) recordShareAction();
-    } catch (_) {}
+    } catch (_) {
+      addToast('error', isFr ? 'Copie impossible' : 'Copy failed', referralUrl);
+    }
   };
 
   const copyReferralCode = async () => {
+    if (!referralCode) {
+      setShowGoogleAuthModal(true);
+      return;
+    }
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(referralCode);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = referralCode;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
       }
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 2500);
       addToast('success', isFr ? 'Code Copié !' : 'Code Copied!', `${referralCode}`);
-    } catch (_) {}
+    } catch (_) {
+      addToast('error', isFr ? 'Copie impossible' : 'Copy failed', referralCode);
+    }
   };
 
   const handleShareNative = async () => {
@@ -162,7 +178,9 @@ export const ReferralRewardsHub: React.FC = () => {
     );
   };
 
-  const ctrBalance = balances?.find((b: any) => b.currency_code === 'CTR')?.available_balance?.toLocaleString('fr-FR') || '12,450';
+  const ctrBalance = Number(
+    balances?.find((b: any) => b.currency_code === 'CTR')?.available_balance ?? 0
+  ).toLocaleString('fr-FR');
 
   return (
     <div id="referral-rewards-hub-container" className="space-y-6 font-mono">
@@ -232,7 +250,7 @@ export const ReferralRewardsHub: React.FC = () => {
                 +{referralState?.totalEarningsCtr || 0} CTR
               </div>
               <div className="text-[9px] text-slate-300 font-bold">
-                ≈ {((referralState?.totalEarningsCtr || 0) * 100).toLocaleString('fr-FR')} FCFA
+                ≈ {((referralState?.totalEarningsCtr || 0) * 1000).toLocaleString('fr-FR')} FCFA
               </div>
             </div>
 
@@ -495,11 +513,25 @@ export const ReferralRewardsHub: React.FC = () => {
                     </div>
                   ) : canClaim ? (
                     <button
-                      onClick={() => claimReferralDailyMission(mission.id)}
-                      className="w-full py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-md flex items-center justify-center space-x-1.5 animate-pulse"
+                      disabled={claimingMissionId === mission.id}
+                      onClick={async () => {
+                        setClaimingMissionId(mission.id);
+                        try {
+                          await claimReferralDailyMission(mission.id);
+                        } finally {
+                          setClaimingMissionId(null);
+                        }
+                      }}
+                      className="w-full py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-black uppercase tracking-wider transition-all cursor-pointer shadow-md flex items-center justify-center space-x-1.5"
                     >
                       <Gift className="w-4 h-4" />
-                      <span>{isFr ? `Réclamer (+${mission.rewardCtr} CTR)` : `Claim (+${mission.rewardCtr} CTR)`}</span>
+                      <span>
+                        {claimingMissionId === mission.id
+                          ? (isFr ? 'Crédit en cours...' : 'Claiming...')
+                          : isFr
+                          ? `Réclamer (+${mission.rewardCtr} CTR${mission.rewardFiat ? ` + ${mission.rewardFiat.amount.toLocaleString('fr-FR')} ${mission.rewardFiat.currency}` : ''})`
+                          : `Claim (+${mission.rewardCtr} CTR${mission.rewardFiat ? ` + ${mission.rewardFiat.amount.toLocaleString('en-US')} ${mission.rewardFiat.currency}` : ''})`}
+                      </span>
                     </button>
                   ) : mission.type === 'share' ? (
                     <button

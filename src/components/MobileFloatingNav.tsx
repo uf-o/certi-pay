@@ -27,7 +27,7 @@ export const MobileFloatingNav: React.FC = () => {
     },
     {
       id: 'payment_link',
-      label: isFr ? 'Lien Pay' : 'Pay Link',
+      label: isFr ? 'Liens Pay' : 'Pay Links',
       badge: isFr ? 'LIENS' : 'LINKS',
       icon: Link2
     },
@@ -79,7 +79,7 @@ export const MobileFloatingNav: React.FC = () => {
                       ? "Consulter la Décision d'Agrément Officiel N° 2026/FINTECH/CP-0091-AG & références légales"
                       : "View Official Licensing Decision N° 2026/FINTECH/CP-0091-AG & legal references")
                   : tab.id === 'payment_link'
-                    ? (isFr ? "Interface des liens de paiement" : "Payment links interface")
+                    ? (isFr ? "Interface des liens de paiement" : "Pay Links interface")
                     : tab.label
               }
               className={`flex-1 min-w-0 relative flex flex-col items-center justify-center min-h-[44px] py-1 px-0.5 sm:px-1 border transition-all cursor-pointer overflow-hidden ${
@@ -92,7 +92,7 @@ export const MobileFloatingNav: React.FC = () => {
                 <Icon className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-[#2563EB]'}`} />
                 <span
                   className={`font-display font-bold uppercase leading-none whitespace-nowrap tracking-tight ${
-                    tab.id === 'principe' || tab.id === 'transfer'
+                    tab.id === 'principe' || tab.id === 'transfer' || tab.id === 'payment_link'
                       ? 'text-[7.5px] sm:text-[9.5px]'
                       : 'text-[8px] sm:text-[10px]'
                   }`}
