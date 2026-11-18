@@ -87,9 +87,9 @@ export const LegalJustificatifModal: React.FC<LegalJustificatifModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="legal-modal-title"
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 font-mono overflow-y-auto animate-in fade-in duration-150"
+      className="certi-legal-overlay fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 font-mono overflow-y-auto animate-in fade-in duration-150"
     >
-      <div className="bg-white border-2 border-[#2563EB] shadow-2xl max-w-3xl w-full overflow-hidden my-4 sm:my-8 max-h-[92vh] flex flex-col">
+      <div className="certi-legal-panel bg-white border-2 border-[#2563EB] shadow-2xl max-w-3xl w-full overflow-hidden my-4 sm:my-8 max-h-[92vh] flex flex-col">
         {/* Header */}
         <div className="bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#0F172A] text-white p-4 sm:p-6 relative border-b-2 border-[#2563EB] shrink-0">
           <button
@@ -124,7 +124,7 @@ export const LegalJustificatifModal: React.FC<LegalJustificatifModalProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-3.5 sm:p-6 space-y-5 text-xs overflow-y-auto flex-1 text-[#0F172A]">
+        <div className="certi-legal-content p-3.5 sm:p-6 space-y-5 text-xs overflow-y-auto flex-1 text-[#0F172A]">
           {/* Main Official Declaration Callout */}
           <div className="p-4 sm:p-5 bg-gradient-to-br from-[#EFF6FF] to-[#DBEAFE]/40 border-2 border-[#2563EB] shadow-xs relative">
             <div className="flex items-center justify-between gap-2 mb-2">
