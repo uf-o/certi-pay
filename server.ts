@@ -614,23 +614,54 @@ async function createServerApp() {
         ambassadorContext
       ].join('\n');
 
-      const transcript = messages.map((item: any) =>
-        (item.role === 'assistant' ? 'Assistant' : 'User') + ': ' + item.content
-      ).join('\n\n');
-      const prompt = supportPolicy + '\n\nRespond in ' + language + '.\n\nConversation:\n' + transcript + '\n\nAssistant:';
+      const normalizedTurns: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+      for (const item of messages) {
+        const role: 'user' | 'model' = item.role === 'assistant' ? 'model' : 'user';
+        // Gemini multi-turn contents must begin with a user turn (skip leading welcome assistant message).
+        if (normalizedTurns.length === 0 && role === 'model') continue;
+        const prev = normalizedTurns[normalizedTurns.length - 1];
+        if (prev && prev.role === role) {
+          prev.parts.push({ text: item.content });
+        } else {
+          normalizedTurns.push({ role, parts: [{ text: item.content }] });
+        }
+      }
 
-      const response = await ai.models.generateContent({
+      if (!normalizedTurns.length || normalizedTurns[normalizedTurns.length - 1].role !== 'user') {
+        return res.status(400).json({ error: 'Écrivez une question pour commencer.' });
+      }
+
+      const invokeAssistantModel = () => ai!.models.generateContent({
         model: 'gemini-4-hydrogen',
-        contents: prompt
+        config: {
+          systemInstruction: `${supportPolicy}\n\nRespond strictly in ${language}. Keep answers well-structured, concise, and actionable.`
+        },
+        contents: normalizedTurns
       });
+
+      let response;
+      try {
+        response = await invokeAssistantModel();
+      } catch (firstError: any) {
+        const transientStatus = Number(firstError?.status || firstError?.statusCode || 0);
+        if (transientStatus === 429 || transientStatus === 503) {
+          await new Promise(resolve => setTimeout(resolve, 600));
+          response = await invokeAssistantModel();
+        } else {
+          throw firstError;
+        }
+      }
       const answer = String(response.text || '').trim();
       if (!answer) {
         return res.status(502).json({ error: 'Je n’ai pas pu préparer de réponse. Réessayez avec une autre formulation.' });
       }
       return res.json({ answer });
-    } catch (error) {
-      console.error('[CERTIFIED PAY Assistant] Chat request failed:', error);
-      return res.status(500).json({ error: 'Une erreur est survenue. Réessayez dans un instant.' });
+    } catch (error: any) {
+      const statusCode = Number(error?.status || error?.statusCode || 500);
+      console.error('[CERTIFIED PAY Assistant] Chat request failed:', statusCode, error?.message || error);
+      return res.status(statusCode >= 400 && statusCode < 600 ? statusCode : 500).json({
+        error: 'Une erreur est survenue avec l’assistant. Réessayez dans un instant.'
+      });
     }
   });
 
@@ -2197,11 +2228,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         if (!created) return res.status(409).json({ success: false, error: 'Ce code ou cet identifiant est déjà attribué. Choisissez un autre code secret.' });
 
         (masterDb as any).users.set(user.id, user);
-        (masterDb as any).setInitialUserBalance(user.id, 'USD', 500000);
-        (masterDb as any).setInitialUserBalance(user.id, 'CTR', 15000);
-        (masterDb as any).setInitialUserBalance(user.id, 'EUR', 350000);
-        (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 2500000);
-        (masterDb as any).setInitialUserBalance(user.id, 'XAF', 2500000);
+        (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 50000);
         if (typeof referral_code === 'string' && referral_code.trim()) {
           masterDb.recordSignupReferral(referral_code.trim(), user);
         }
@@ -2279,11 +2306,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       // Rehydrate the new account's initial wallet on a fresh server instance
       // if its financial snapshot has not completed yet. Existing balances are never reset.
       if (masterDb.getUserBalances(user.id).length === 0) {
-        (masterDb as any).setInitialUserBalance(user.id, 'USD', 500000);
-        (masterDb as any).setInitialUserBalance(user.id, 'CTR', 15000);
-        (masterDb as any).setInitialUserBalance(user.id, 'EUR', 350000);
-        (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 2500000);
-        (masterDb as any).setInitialUserBalance(user.id, 'XAF', 2500000);
+        (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 50000);
         await (masterDb as any).persistFinancialState?.();
       }
       const balances = masterDb.getUserBalances(user.id);

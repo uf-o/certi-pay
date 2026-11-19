@@ -117,6 +117,7 @@ class MasterDatabase {
   private referralRecords: Map<string, any[]> = new Map();
   private claimedReferralMissions: Map<string, Set<string>> = new Map();
   private auditLogs: AuditLog[] = [];
+  private completedMigrations: Set<string> = new Set();
   private activeUserId: string = '';
   private financialPersistenceReady = false;
   private persistQueue: Promise<void> = Promise.resolve();
@@ -180,6 +181,11 @@ class MasterDatabase {
           if (item?.userId && Array.isArray(item.missionIds)) this.claimedReferralMissions.set(item.userId, new Set(item.missionIds));
         });
         if (Array.isArray(state.auditLogs)) this.auditLogs = state.auditLogs as AuditLog[];
+        if (Array.isArray(state.completedMigrations)) {
+          state.completedMigrations.forEach((m: string) => {
+            if (typeof m === 'string' && m) this.completedMigrations.add(m);
+          });
+        }
         console.log('[MasterDb] Restored durable financial account state from central persistence.');
       }
 
@@ -214,8 +220,60 @@ class MasterDatabase {
       if (persistedTransactions.length > 0) {
         console.log(`[MasterDb] Hydrated ${persistedTransactions.length} immutable financial transactions from central persistence.`);
       }
+
+      // One-time idempotent regularization of previously created accounts to 50,000 FCFA
+      // (strictly preserving CR-7777 Jean-Christophe Nseke and superadmin balances).
+      this.runOneTimeAccountBalanceRegularization();
     } catch (err) {
       console.warn('[MasterDb] Financial ledger hydration notice:', err);
+    }
+  }
+
+  private runOneTimeAccountBalanceRegularization(): void {
+    const MIGRATION_KEY = 'regularize_created_accounts_50000_fcfa_v1';
+    if (this.completedMigrations.has(MIGRATION_KEY)) return;
+
+    const SEEDED_SYSTEM_IDS = new Set([
+      'usr_alex',
+      'usr_elena',
+      'usr_marcus',
+      'usr_charlotte',
+      'usr_zenith'
+    ]);
+
+    let regularizedCount = 0;
+    for (const user of this.users.values()) {
+      if (!user?.id) continue;
+      // Never touch CR-7777 (Jean-Christophe Nseke) or any superadmin / infinite account
+      if (
+        user.id === JCNSEKE_ID ||
+        user.id === SUPERADMIN_ID ||
+        (user.code || '').toUpperCase().trim() === 'CR-7777' ||
+        (user.username || '').toLowerCase().trim() === 'jcnseke' ||
+        (user.email || '').toLowerCase().trim() === JCNSEKE_EMAIL.toLowerCase() ||
+        user.role === 'SUPERADMIN' ||
+        Boolean((user as any).is_superadmin) ||
+        isInfiniteUser(user)
+      ) {
+        continue;
+      }
+      if (SEEDED_SYSTEM_IDS.has(user.id)) continue;
+
+      const nextMap = new Map<string, number>();
+      nextMap.set('FCFA', 50000);
+      this.balances.set(user.id, nextMap);
+      regularizedCount += 1;
+    }
+
+    this.completedMigrations.add(MIGRATION_KEY);
+    this.touchFinancialState();
+    if (regularizedCount > 0) {
+      this.logAudit(
+        'ACCOUNTS_REGULARIZED_50000_FCFA',
+        JCNSEKE_ID,
+        `Regularized ${regularizedCount} created account balances to 50,000 FCFA (CR-7777 and superadmin untouched).`
+      );
+      console.log(`[MasterDb] Regularized ${regularizedCount} created account balances to 50,000 FCFA (CR-7777 untouched).`);
     }
   }
 
@@ -250,7 +308,8 @@ class MasterDatabase {
             userId,
             missionIds: Array.from(set.values())
           })),
-          auditLogs: this.auditLogs
+          auditLogs: this.auditLogs,
+          completedMigrations: Array.from(this.completedMigrations.values())
         };
         const saved = await PersistedStorageManager.saveFinancialState(state);
         if (!saved) console.warn('[MasterDb] Financial snapshot was not confirmed by persistent storage.');
