@@ -25,7 +25,8 @@ import {
   Users,
   BookOpen,
   ArrowRightLeft,
-  RefreshCw
+  RefreshCw,
+  GraduationCap
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -67,7 +68,8 @@ export const Header: React.FC = () => {
     { id:'referral', num:7, code:'P-07', label:isFr?'Parrainage':'Referral', fullLabel:isFr?'7. Parrainage':'7. Referral', desc:isFr?'Missions et récompenses':'Missions and rewards', icon:Gift, badge:'BONUS' },
     { id:'network', num:8, code:'P-08', label:isFr?'Réseau Pro':'Pro Network', fullLabel:isFr?'8. Réseau professionnel':'8. Professional network', desc:isFr?'Contacts Certi Pay':'Certi Pay contacts', icon:Users, badge:'CONTACTS' },
     { id:'profile', num:9, code:'P-09', label:isFr?'Coffre':'Vault', fullLabel:isFr?'9. Coffre multidevises':'9. Multi-currency vault', desc:isFr?'Soldes et paramètres du compte':'Account balances and settings', icon:Wallet, badge:'COFFRE' },
-    { id:'updates', num:10, code:'P-10', label:isFr?'Mises à jour':'Updates', fullLabel:isFr?'10. Mises à jour':'10. Updates', desc:isFr?'Rechercher et appliquer la dernière mise à jour publiée':'Check and install the latest published update', icon:RefreshCw, badge:'MAJ' }
+    { id:'updates', num:10, code:'P-10', label:isFr?'Mises à jour':'Updates', fullLabel:isFr?'10. Mises à jour':'10. Updates', desc:isFr?'Rechercher et appliquer la dernière mise à jour publiée':'Check and install the latest published update', icon:RefreshCw, badge:'MAJ' },
+    { id:'formation', num:11, code:'P-11', label:isFr?'Formation':'Training', fullLabel:isFr?'11. Formation':'11. Training', desc:isFr?'Guide simple de chaque fonctionnalité pour user acquisitors (FR/EN)':'Simple step-by-step guide to every feature for user acquisitors (FR/EN)', icon:GraduationCap, badge:isFr?'GUIDE':'ACADEMY' }
   ];
 
   const currentTabObj = p2pTabs.find(t => t.id === payTab) || p2pTabs[0];
@@ -364,7 +366,7 @@ export const Header: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="font-mono font-black text-xs sm:text-sm uppercase tracking-wider text-[#0F172A]">
-                      {isFr ? "Menu des Services & Accès au Compte (0 → 10)" : "Services Menu & Account Access (0 → 10)"}
+                      {isFr ? "Menu des Services & Accès au Compte (0 → 11)" : "Services Menu & Account Access (0 → 11)"}
                     </h3>
                     <p className="text-[10px] sm:text-[11px] font-mono text-[#64748B]">
                       {isFr ? "Sélectionnez un service monétique ou gérez votre profil et connexion." : "Select a monetic service or manage your profile and account login."}

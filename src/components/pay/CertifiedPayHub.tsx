@@ -6,6 +6,7 @@ import { TransferCard } from './TransferCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
 import { ReferralRewardsHub } from './ReferralRewardsHub.js';
 import { CertiPayPrincipleHub } from './CertiPayPrincipleHub.js';
+import { FormationHub } from './FormationHub.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import { sanitizeEmailForDisplay } from '../../utils/sanitizeEmail.js';
 import { useAppUpdate } from '../../hooks/useAppUpdate.js';
@@ -614,6 +615,12 @@ export const CertifiedPayHub: React.FC = () => {
                     : 'Update app'}
                 </span>
               </button>
+            </div>
+          )}
+
+          {payTab === 'formation' && (
+            <div className="py-2">
+              <FormationHub />
             </div>
           )}
 
