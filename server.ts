@@ -4005,6 +4005,76 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     });
   });
 
+  // Deterministic build/publish version snapshot for automatic PWA & desktop update detection
+  const getAppVersionSnapshot = () => {
+    const distPath = path.join(process.cwd(), 'dist');
+    const distIndex = path.join(distPath, 'index.html');
+    const distConnexion = path.join(distPath, 'connexion.html');
+    const swPath = path.join(process.cwd(), 'public', 'sw.js');
+
+    if (fs.existsSync(distIndex)) {
+      try {
+        const htmlContent = fs.readFileSync(distIndex, 'utf8');
+        const connexionContent = fs.existsSync(distConnexion) ? fs.readFileSync(distConnexion, 'utf8') : '';
+        const assetsDir = path.join(distPath, 'assets');
+        const assetFiles = fs.existsSync(assetsDir) ? fs.readdirSync(assetsDir).sort() : [];
+        const swContent = fs.existsSync(swPath) ? fs.readFileSync(swPath, 'utf8') : '';
+        const entryMatch = htmlContent.match(/src="(\/assets\/[^"]+\.js)"/);
+        const digest = createHash('sha256')
+          .update(htmlContent)
+          .update(connexionContent)
+          .update(assetFiles.join(','))
+          .update(swContent)
+          .digest('hex')
+          .slice(0, 12);
+
+        return {
+          version: `pub-${digest}`,
+          clientEntry: entryMatch ? entryMatch[1] : null,
+          builtAt: fs.statSync(distIndex).mtime.toISOString(),
+          mode: 'production'
+        };
+      } catch (_) {
+        // Fallback below if files are transiently unavailable during build
+      }
+    }
+
+    const devTargets = [
+      path.join(process.cwd(), 'index.html'),
+      path.join(process.cwd(), 'src', 'App.tsx'),
+      path.join(process.cwd(), 'src', 'main.tsx'),
+      swPath
+    ];
+    const hash = createHash('sha256');
+    let latestMtime = 0;
+    for (const file of devTargets) {
+      try {
+        const stat = fs.statSync(file);
+        hash.update(`${file}:${stat.size}:${Math.floor(stat.mtimeMs)}`);
+        if (stat.mtimeMs > latestMtime) latestMtime = stat.mtimeMs;
+      } catch (_) {}
+    }
+    return {
+      version: `dev-${hash.digest('hex').slice(0, 12)}`,
+      clientEntry: null,
+      builtAt: latestMtime ? new Date(latestMtime).toISOString() : new Date().toISOString(),
+      mode: 'development'
+    };
+  };
+
+  app.get('/api/app-version', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    const snapshot = getAppVersionSnapshot();
+    res.json({
+      ok: true,
+      ...snapshot,
+      source: 'google-ai-studio',
+      checkedAt: new Date().toISOString()
+    });
+  });
+
   // Minimal runtime health endpoint for AI Studio/preview diagnostics.
   app.get('/api/health', (req, res) => {
     res.json({ ok: true, service: 'certified', timestamp: new Date().toISOString() });
@@ -4075,8 +4145,22 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     });
     app.use(vite.middlewares);
   } else if (hasBuiltClient) {
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, {
+      setHeaders: (res, filePath) => {
+        if (
+          filePath.endsWith('.html') ||
+          filePath.endsWith('sw.js') ||
+          filePath.endsWith('manifest.json')
+        ) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+      }
+    }));
     app.get('*', (req, res) => {
+      if (req.path.startsWith('/assets/') || /\.(js|mjs|css|map|png|svg|ico|json|webmanifest)$/i.test(req.path)) {
+        return res.status(404).end();
+      }
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

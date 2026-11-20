@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { LegalJustificatifModal } from './components/legal/LegalJustificatifModal.js';
 import { OfficialAgrementModal } from './components/legal/OfficialAgrementModal.js';
+import { AppUpdatePrompt } from './components/AppUpdatePrompt.js';
 
 const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useApp();
@@ -192,21 +193,35 @@ class CertifiedErrorBoundary extends React.Component<
   render() {
     if (!this.state.hasError) return this.props.children;
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6 font-mono">
-        <div className="w-full max-w-xl bg-white border border-[#CBD5E1] p-6 space-y-4">
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6 font-sans">
+        <div className="w-full max-w-md bg-white border border-[#CBD5E1] p-6 space-y-4 shadow-sm">
           <div className="flex items-center gap-3">
             <OfficialCertificationBadge size="sm" />
             <div>
-              <h1 className="font-display font-black uppercase">CERTIFIED PAY — MODE DE RÉCUPÉRATION</h1>
-              <p className="text-[11px] font-mono text-[#64748B]">Une erreur runtime a été isolée.</p>
+              <div className="text-[11px] font-mono font-bold uppercase tracking-widest text-[#2563EB]">CERTIFIED PAY</div>
+              <h1 className="font-display font-bold text-base text-[#0F172A]">
+                Un petit bug sans incidence s’est produit
+              </h1>
             </div>
           </div>
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-3 text-xs font-mono text-red-700 break-words">
-            {this.state.message}
-          </div>
-          <div className="flex gap-2">
-            <button onClick={() => this.setState({hasError:false,message:''})} className="px-4 py-2 bg-[#2563EB] text-white text-xs font-mono font-black uppercase">Réessayer</button>
-            <button onClick={() => window.location.reload()} className="px-4 py-2 border border-[#CBD5E1] text-xs font-mono font-black uppercase">Recharger</button>
+          <p className="text-sm text-[#475569] leading-relaxed">
+            Aucune donnée ni solde n’est affecté. Essayez simplement de rafraîchir la page pour continuer normalement.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="flex-1 px-4 py-2.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-mono font-bold uppercase tracking-wider cursor-pointer transition-colors"
+            >
+              Rafraîchir la page
+            </button>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, message: '' })}
+              className="px-4 py-2.5 border border-[#CBD5E1] hover:bg-[#F8FAFC] text-[#0F172A] text-xs font-mono font-bold uppercase tracking-wider cursor-pointer transition-colors"
+            >
+              Réessayer
+            </button>
           </div>
         </div>
       </div>
@@ -275,6 +290,7 @@ const AppContainer: React.FC = () => {
           onClose={() => setShowOfficialAgrementModal(false)}
           language={language}
         />
+        <AppUpdatePrompt />
         <ToastContainer />
       </div>
     );
@@ -318,6 +334,7 @@ const AppContainer: React.FC = () => {
         />
       )}
       <MobileFloatingNav />
+      <AppUpdatePrompt />
       <SupportChat />
       <AppFooter />
     </div>

@@ -8,6 +8,7 @@ import { ReferralRewardsHub } from './ReferralRewardsHub.js';
 import { CertiPayPrincipleHub } from './CertiPayPrincipleHub.js';
 import { OfficialCertificationBadge } from '../OfficialCertificationBadge.js';
 import { sanitizeEmailForDisplay } from '../../utils/sanitizeEmail.js';
+import { useAppUpdate } from '../../hooks/useAppUpdate.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
 import {
   Zap,
@@ -55,6 +56,11 @@ export const CertifiedPayHub: React.FC = () => {
   } = useApp();
 
   const isFr = language === 'fr';
+  const {
+    isUpdating: isUpdatingApp,
+    statusText: updateStatusText,
+    applyAppUpdate
+  } = useAppUpdate();
 
   // Redirect previously saved retired tabs, keeping all active Neero-grade hubs.
   useEffect(() => {
@@ -574,6 +580,40 @@ export const CertifiedPayHub: React.FC = () => {
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+
+          {payTab === 'updates' && (
+            <div className="max-w-md mx-auto bg-white border border-[#E2E8F0] p-6 sm:p-8 shadow-sm text-center space-y-5">
+              <div className="space-y-1.5">
+                <h2 className="text-xl font-display font-black text-[#0F172A] uppercase tracking-tight">
+                  {isFr ? 'Mises à jour' : 'Updates'}
+                </h2>
+                {isUpdatingApp && updateStatusText && (
+                  <p className="text-xs font-mono text-[#2563EB] font-semibold">
+                    {updateStatusText}
+                  </p>
+                )}
+              </div>
+
+              <button
+                id="btn-update-installed-app"
+                type="button"
+                onClick={() => void applyAppUpdate()}
+                disabled={isUpdatingApp}
+                className="w-full py-3.5 px-5 bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-70 text-white font-mono font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs"
+              >
+                <RefreshCw className={`w-4 h-4 ${isUpdatingApp ? 'animate-spin' : ''}`} />
+                <span>
+                  {isUpdatingApp
+                    ? isFr
+                      ? 'Mise à jour en cours…'
+                      : 'Updating app…'
+                    : isFr
+                    ? "Mettre l'appli à jour"
+                    : 'Update app'}
+                </span>
+              </button>
             </div>
           )}
 

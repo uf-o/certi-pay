@@ -1,9 +1,6 @@
 // Service Worker for CERTIFIED PWA
-const CACHE_NAME = 'certified-pwa-v3';
+const CACHE_NAME = 'certified-pwa-v5';
 const STATIC_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
   '/favicon.svg',
   '/favicon.png',
   '/apple-touch-icon.png',
@@ -30,43 +27,76 @@ self.addEventListener('activate', (event) => {
           .filter((name) => name !== CACHE_NAME)
           .map((name) => caches.delete(name))
       );
-    })
+    }).then(() => self.clients.claim())
   );
-  self.clients.claim();
+});
+
+self.addEventListener('message', (event) => {
+  const data = event?.data;
+  if (!data) return;
+
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  } else if (data.type === 'PURGE_CACHES') {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+    );
+  }
 });
 
 self.addEventListener('fetch', (event) => {
-  // Only handle GET requests and exclude backend APIs or chrome extensions
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
 
-  // Exclude API routes and external services
-  if (url.pathname.startsWith('/api') || url.hostname.includes('googleapis.com')) {
+  // Never intercept API calls, external domains, or hashed Vite JS/CSS bundles
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api') ||
+    url.pathname.startsWith('/assets/') ||
+    url.pathname === '/sw.js'
+  ) {
+    return;
+  }
+
+  // Network-first for HTML pages and manifest so clients never boot stale builds
+  if (
+    event.request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname === '/manifest.json'
+  ) {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.ok) {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+          }
+          return networkResponse;
+        })
+        .catch(() =>
+          caches.match(event.request).then((cached) =>
+            cached ||
+            caches.match('/index.html') ||
+            new Response('<!doctype html><html lang="fr"><body style="font-family:system-ui,sans-serif;padding:24px;text-align:center;"><h3>Un petit bug sans incidence s’est produit</h3><p>Veuillez simplement rafraîchir la page.</p><button onclick="window.location.reload()">Rafraîchir</button></body></html>', {
+              headers: { 'Content-Type': 'text/html; charset=utf-8' }
+            })
+          )
+        )
+    );
     return;
   }
 
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(event.request)
-        .then((networkResponse) => {
-          if (!networkResponse || networkResponse.status !== 200 || networkResponse.type !== 'basic') {
-            return networkResponse;
-          }
+      if (cachedResponse) return cachedResponse;
+      return fetch(event.request).then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
           const responseToCache = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
-          return networkResponse;
-        })
-        .catch(() => {
-          // If offline and requesting navigation, return index.html
-          if (event.request.mode === 'navigate') {
-            return caches.match('/index.html');
-          }
-        });
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache)).catch(() => {});
+        }
+        return networkResponse;
+      });
     })
   );
 });

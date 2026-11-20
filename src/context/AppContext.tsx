@@ -174,8 +174,8 @@ interface AppContextType {
   convertCurrency: (amount: number, fromCurrency: string, toCurrency?: string) => number;
   formatCurrencyAmount: (amount: number, currencyCode?: string) => string;
   getTotalPortfolioInCurrency: (targetCurrency?: string) => { total: number; formatted: string; totalUsd: number };
-  payTab: 'swap' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill';
-  setPayTab: (tab: 'swap' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill') => void;
+  payTab: 'swap' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill';
+  setPayTab: (tab: 'swap' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill') => void;
   showPayHubTour: boolean;
   setShowPayHubTour: (show: boolean) => void;
   balances: UserBalance[];
@@ -542,7 +542,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         const storedUid = localStorage.getItem(SESSION_USER_ID_KEY) || sessionStorage.getItem(SESSION_USER_ID_KEY);
         if (storedUid) {
           const cached = localStorage.getItem(`certified_user_balances_${storedUid}`);
-          if (cached) return JSON.parse(cached);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (Array.isArray(parsed)) return parsed;
+          }
         }
       }
     } catch (_) {}
@@ -598,7 +601,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (typeof window !== 'undefined') {
         const storedUid = localStorage.getItem(SESSION_USER_ID_KEY) || sessionStorage.getItem(SESSION_USER_ID_KEY) || 'guest';
         const stored = localStorage.getItem(getNotificationsStorageKey(storedUid));
-        if (stored) return JSON.parse(stored);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) return parsed;
+        }
       }
     } catch (_) {}
     return buildDefaultNotifications();
@@ -747,7 +753,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         const storedUid = localStorage.getItem(SESSION_USER_ID_KEY) || sessionStorage.getItem(SESSION_USER_ID_KEY);
         if (storedUid) {
           const cached = localStorage.getItem(`certified_user_txs_${storedUid}`);
-          if (cached) return JSON.parse(cached);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (Array.isArray(parsed)) return parsed;
+          }
         }
       }
     } catch (_) {}
@@ -785,6 +794,26 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   activeUserIdRef.current = activeUserId;
   const sessionTokenRef = useRef(sessionToken);
   sessionTokenRef.current = sessionToken;
+  const isPageUnloadingRef = useRef(false);
+  const marketLoadedRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const markUnloading = () => {
+      isPageUnloadingRef.current = true;
+    };
+    const markVisible = () => {
+      isPageUnloadingRef.current = false;
+    };
+    window.addEventListener('beforeunload', markUnloading);
+    window.addEventListener('pagehide', markUnloading);
+    window.addEventListener('pageshow', markVisible);
+    return () => {
+      window.removeEventListener('beforeunload', markUnloading);
+      window.removeEventListener('pagehide', markUnloading);
+      window.removeEventListener('pageshow', markVisible);
+    };
+  }, []);
 
   // Authenticated fetch supports both HttpOnly cookies and a signed bearer fallback.
   const authFetch = useCallback(async (url: string, options?: RequestInit): Promise<Response> => {
@@ -810,6 +839,48 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
     return response;
   }, []);
+
+  // Resilient JSON fetcher with transient network retry and abort/navigation safety
+  const safeFetchJson = useCallback(async (
+    url: string,
+    opts?: { authenticated?: boolean; signal?: AbortSignal; retries?: number }
+  ): Promise<any | null> => {
+    const maxRetries = opts?.retries ?? 1;
+    const requester = opts?.authenticated ? authFetch : fetch;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      if (isPageUnloadingRef.current || opts?.signal?.aborted) {
+        return null;
+      }
+      try {
+        const res = await requester(url, {
+          signal: opts?.signal,
+          credentials: 'same-origin'
+        });
+        if (res.status === 401 || res.status === 403) {
+          return null;
+        }
+        if (!res.ok) {
+          if (attempt < maxRetries && res.status >= 500) {
+            await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
+            continue;
+          }
+          return null;
+        }
+        return await res.json();
+      } catch (err: any) {
+        if (isPageUnloadingRef.current || opts?.signal?.aborted || err?.name === 'AbortError') {
+          return null;
+        }
+        if (attempt < maxRetries) {
+          await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
+          continue;
+        }
+        return null;
+      }
+    }
+    return null;
+  }, [authFetch]);
 
   // Translations dictionary
   const t = (key: string, defaultText?: string): string => {
@@ -943,12 +1014,36 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   // Initial data/session check. Wait for the server to confirm whether an existing
   // HttpOnly session is valid before redirecting guests to the dedicated login page.
   useEffect(() => {
-    fetchMarketData();
-    void fetchPayDataForSession(activeUserId).finally(() => setAuthInitialized(true));
-    fetchUserDossiers(activeUserId);
+    const controller = new AbortController();
+    const authSafetyTimer = window.setTimeout(() => setAuthInitialized(true), 8000);
+    void fetchPayDataForSession(activeUserId, controller.signal).finally(() => {
+      window.clearTimeout(authSafetyTimer);
+      setAuthInitialized(true);
+    });
+    if (activeUserId) {
+      void fetchUserDossiers(activeUserId);
+    }
     loadUserWorkspace(activeUserId);
     handleDeepUrlParams();
+    return () => {
+      controller.abort();
+      window.clearTimeout(authSafetyTimer);
+    };
   }, []);
+
+  // Load heavy market catalog only once a user session is active (never abort mid-redirect on /connexion.html)
+  useEffect(() => {
+    if (!currentUser?.id) {
+      marketLoadedRef.current = false;
+      return;
+    }
+    if (marketLoadedRef.current) return;
+    const controller = new AbortController();
+    void fetchMarketData(controller.signal).then((loaded) => {
+      if (loaded) marketLoadedRef.current = true;
+    });
+    return () => controller.abort();
+  }, [currentUser?.id]);
 
   // Deep Link and URL Parameter Handler
   const handleDeepUrlParams = () => {
@@ -1024,32 +1119,47 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   // Fetch Public Catalog Data
-  const fetchMarketData = async () => {
+  const fetchMarketData = async (signal?: AbortSignal): Promise<boolean> => {
+    if (isPageUnloadingRef.current || signal?.aborted) return false;
     try {
-      const [secRes, countRes, catRes, skillRes, taskRes, probRes, missRes, compRes] = await Promise.all([
-        fetch('/api/market/sectors').then(r => r.json()),
-        fetch('/api/market/countries').then(r => r.json()),
-        fetch('/api/market/skill-categories').then(r => r.json()),
-        fetch('/api/market/creative-skills').then(r => r.json()),
-        fetch('/api/market/creative-tasks').then(r => r.json()),
-        fetch('/api/market/problems').then(r => r.json()),
-        fetch('/api/market/missions').then(r => r.json()),
-        fetch('/api/market/companies').then(r => r.json())
+      const results = await Promise.allSettled([
+        safeFetchJson('/api/market/sectors', { signal }),
+        safeFetchJson('/api/market/countries', { signal }),
+        safeFetchJson('/api/market/skill-categories', { signal }),
+        safeFetchJson('/api/market/creative-skills', { signal }),
+        safeFetchJson('/api/market/creative-tasks', { signal }),
+        safeFetchJson('/api/market/problems', { signal }),
+        safeFetchJson('/api/market/missions', { signal }),
+        safeFetchJson('/api/market/companies', { signal })
       ]);
 
-      if (secRes.sectors) setSectors(secRes.sectors);
-      if (countRes.countries) setCountries(countRes.countries);
-      if (catRes.categories) setSkillCategories(catRes.categories);
-      if (skillRes.skills) {
+      if (isPageUnloadingRef.current || signal?.aborted) return false;
+
+      const valueAt = (idx: number) =>
+        results[idx]?.status === 'fulfilled' ? results[idx].value : null;
+
+      const secRes = valueAt(0);
+      const countRes = valueAt(1);
+      const catRes = valueAt(2);
+      const skillRes = valueAt(3);
+      const taskRes = valueAt(4);
+      const probRes = valueAt(5);
+      const missRes = valueAt(6);
+      const compRes = valueAt(7);
+
+      if (secRes?.sectors) setSectors(secRes.sectors);
+      if (countRes?.countries) setCountries(countRes.countries);
+      if (catRes?.categories) setSkillCategories(catRes.categories);
+      if (skillRes?.skills) {
         setSkills(skillRes.skills);
         if (!selectedSkill && skillRes.skills.length > 0) {
           setSelectedSkill(skillRes.skills[0]);
         }
       }
-      if (taskRes.tasks) setTasks(taskRes.tasks);
-      if (probRes.problems) setProblems(probRes.problems);
-      if (missRes.missions) setMissions(missRes.missions);
-      if (Array.isArray(compRes.companies)) {
+      if (taskRes?.tasks) setTasks(taskRes.tasks);
+      if (probRes?.problems) setProblems(probRes.problems);
+      if (missRes?.missions) setMissions(missRes.missions);
+      if (compRes && Array.isArray(compRes.companies)) {
         // The server is authoritative. Persist [] too, so an old browser cache
         // can never repopulate a catalog that was intentionally cleared.
         setCompanies(compRes.companies);
@@ -1065,22 +1175,48 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           setSelectedCompany(null);
         }
       }
+      return Boolean(secRes || countRes || skillRes || compRes);
     } catch (err) {
-      console.error('Error loading market master catalog:', err);
+      if (!isPageUnloadingRef.current && !signal?.aborted) {
+        console.warn('Market master catalog sync notice:', err);
+      }
+      return false;
     }
   };
 
   // Fetch User-Specific Financial & Profile Data
-  const fetchPayDataForSession = async (targetUserId: string) => {
+  const fetchPayDataForSession = async (targetUserId: string, signal?: AbortSignal) => {
+    if (isPageUnloadingRef.current || signal?.aborted) return;
     try {
-      const [meRes, currsRes, txsRes, usersRes] = await Promise.all([
-        authFetch('/api/pay/me').then(r => r.json()),
-        fetch('/api/pay/currencies').then(r => r.json()),
-        authFetch(`/api/pay/history?user_id=${targetUserId}`).then(r => r.json()),
-        authFetch('/api/pay/users').then(r => r.json())
+      const [meAttempt, currsAttempt] = await Promise.allSettled([
+        safeFetchJson('/api/pay/me', { authenticated: true, signal }),
+        safeFetchJson('/api/pay/currencies', { signal })
       ]);
 
-      if (meRes.user) {
+      if (isPageUnloadingRef.current || signal?.aborted) return;
+
+      const meRes = meAttempt.status === 'fulfilled' ? meAttempt.value : null;
+      const currsRes = currsAttempt.status === 'fulfilled' ? currsAttempt.value : null;
+
+      if (currsRes?.currencies) setCurrencies(currsRes.currencies);
+
+      const resolvedUserId = meRes?.user?.id || targetUserId;
+      if (!resolvedUserId) {
+        setIsCrossEnvConnected(true);
+        return;
+      }
+
+      const [txsAttempt, usersAttempt] = await Promise.allSettled([
+        safeFetchJson(`/api/pay/history?user_id=${encodeURIComponent(resolvedUserId)}`, { authenticated: true, signal }),
+        safeFetchJson('/api/pay/users', { authenticated: true, signal })
+      ]);
+
+      if (isPageUnloadingRef.current || signal?.aborted) return;
+
+      const txsRes = txsAttempt.status === 'fulfilled' ? txsAttempt.value : null;
+      const usersRes = usersAttempt.status === 'fulfilled' ? usersAttempt.value : null;
+
+      if (meRes?.user) {
         setCurrentUser(meRes.user);
         setBalances(meRes.balances || []);
         setMoneticCreditXaf(Number(meRes.monetic_credit_xaf) || 0);
@@ -1097,7 +1233,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         }
         // Sync authoritative referral stats & claimed missions from server
         try {
-          const refRes = await authFetch(`/api/pay/referral/status?user_id=${encodeURIComponent(meRes.user.id)}`).then(r => r.json());
+          const refRes = await safeFetchJson(
+            `/api/pay/referral/status?user_id=${encodeURIComponent(meRes.user.id)}`,
+            { authenticated: true, signal }
+          );
           if (refRes?.success) {
             const serverFriends: ReferredFriend[] = Array.isArray(refRes.recentReferrals) ? refRes.recentReferrals : [];
             const claimedSet = new Set<string>(Array.isArray(refRes.claimedMissionIds) ? refRes.claimedMissionIds : []);
@@ -1135,7 +1274,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             });
           }
         } catch (_) {}
-      } else {
+      } else if (targetUserId) {
         // This refresh runs after authentication and may fail independently (for example,
         // when an ancillary /api/pay endpoint is temporarily unauthorized or unavailable).
         // Do not undo a successful login or reopen the auth screen just because this
@@ -1143,21 +1282,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         // the authoritative initial profile; only logout/session validation clears it.
         console.warn('[Auth] Profile refresh returned no user; preserving the authenticated session profile.');
       }
-      if (currsRes.currencies) setCurrencies(currsRes.currencies);
-      if (txsRes.transactions) {
+      if (txsRes?.transactions) {
         setTransactions(txsRes.transactions);
-        if (targetUserId) {
+        if (resolvedUserId) {
           try {
-            localStorage.setItem(`certified_user_txs_${targetUserId}`, JSON.stringify(txsRes.transactions));
+            localStorage.setItem(`certified_user_txs_${resolvedUserId}`, JSON.stringify(txsRes.transactions));
           } catch (_) {}
         }
       }
-      if (usersRes.users) setAllUsers(usersRes.users);
+      if (usersRes?.users) setAllUsers(usersRes.users);
       setLastSyncTime(new Date().toLocaleTimeString());
       setIsCrossEnvConnected(true);
     } catch (err) {
-      console.error('Error loading session financial data:', err);
-      setIsCrossEnvConnected(false);
+      if (!isPageUnloadingRef.current && !signal?.aborted) {
+        console.warn('Session financial sync notice:', err);
+        setIsCrossEnvConnected(false);
+      }
     }
   };
 
@@ -1960,14 +2100,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const fetchUserDossiers = async (targetUserId?: string) => {
     try {
       const uid = targetUserId || activeUserIdRef.current;
-      const res = await authFetch(`/api/market/user-dossiers?user_id=${uid}`);
-      const data = await res.json();
-      if (data.success && Array.isArray(data.dossiers)) {
+      if (!uid) return;
+      const data = await safeFetchJson(`/api/market/user-dossiers?user_id=${encodeURIComponent(uid)}`, {
+        authenticated: true
+      });
+      if (data?.success && Array.isArray(data.dossiers)) {
         setUserDossiers(data.dossiers);
         persistUserWorkspace({ userDossiers: data.dossiers });
       }
     } catch (err) {
-      console.warn('Error fetching user dossiers:', err);
+      if (!isPageUnloadingRef.current) {
+        console.warn('Error fetching user dossiers:', err);
+      }
     }
   };
 
