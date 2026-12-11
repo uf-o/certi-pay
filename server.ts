@@ -1698,6 +1698,48 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   // ==========================================
 
 
+  // Authenticated Web Push subscriptions and account-scoped delivery.
+  const pushActor = (req: express.Request) => getAuthUserId(req);
+  const pushPayload = (title: string, body: string, type: string, orderId?: string) => ({
+    title, body, type, orderId: orderId || null,
+    tag: orderId ? 'escrow-' + orderId : type,
+    url: orderId ? '/app?module=pay&tab=payout' : '/app?module=pay',
+    icon: '/icon-192.png', badge: '/favicon.png'
+  });
+  const safePushToUser = async (userId: string, payload: Record<string, unknown>) => {
+    try { return await NeonPushStore.sendToUser(userId, payload); }
+    catch (error: any) { console.warn('[WebPush] Non-blocking delivery error:', error?.message || error); return { sent: 0, disabled: true }; }
+  };
+  const safePushToUsers = async (userIds: string[], payload: Record<string, unknown>) => {
+    try { return await NeonPushStore.sendToUsers(userIds, payload); }
+    catch (error: any) { console.warn('[WebPush] Non-blocking delivery error:', error?.message || error); return 0; }
+  };
+  const notifyEscrowParticipants = async (order: any, title: string, body: string, type: string) => {
+    if (!order) return;
+    await safePushToUsers([order.seller_id, order.buyer_id].filter(Boolean), pushPayload(title, body, type, order.id));
+  };
+  app.get('/api/notifications/vapid-public-key', (_req, res) => {
+    const key = NeonPushStore.publicKey();
+    if (!key) return res.status(503).json({ success: false, error: 'Notifications push non configurées sur le serveur.' });
+    return res.json({ success: true, publicKey: key });
+  });
+  app.post('/api/notifications/subscribe', async (req, res) => {
+    const userId = pushActor(req);
+    if (!userId) return res.status(401).json({ success: false, error: 'Connexion requise.' });
+    try { await NeonPushStore.save(userId, req.body?.subscription); return res.status(201).json({ success: true }); }
+    catch (error: any) { return res.status(400).json({ success: false, error: error.message || 'Abonnement invalide.' }); }
+  });
+  app.post('/api/notifications/unsubscribe', async (req, res) => {
+    const userId = pushActor(req);
+    if (!userId) return res.status(401).json({ success: false, error: 'Connexion requise.' });
+    try {
+      const endpoint = String(req.body?.endpoint || '');
+      if (!endpoint || endpoint.length > 4096) return res.status(400).json({ success: false, error: 'Endpoint invalide.' });
+      await NeonPushStore.remove(userId, endpoint);
+      return res.json({ success: true });
+    } catch (error: any) { return res.status(400).json({ success: false, error: 'Désactivation impossible.' }); }
+  });
+
   // ==========================================
   // MOBILE MONEY P2P ESCROW — NEON AUTHORITATIVE LEDGER
   // ==========================================
@@ -1734,11 +1776,11 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     catch(error:any){ return res.status(400).json({error:error.message||'Lecture impossible.'}); }
   });
   app.post('/api/pay/escrow/orders/:id/join', async (req,res) => {
-    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const user=masterDb.getUser(userId); if(!user)return res.status(401).json({error:'Compte introuvable.'}); const order=await NeonEscrowStore.joinOrder(req.params.id,userId,user.display_name,user.code); await NeonPushStore.sendToUser(order.seller_id,pushPayload('Votre offre a été acceptée','Un utilisateur a accepté votre offre de retrait. Consultez les détails et poursuivez l’échange.','escrow_matched',order.id)); return res.json({success:true,order}); }
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const user=masterDb.getUser(userId); if(!user)return res.status(401).json({error:'Compte introuvable.'}); const order=await NeonEscrowStore.joinOrder(req.params.id,userId,user.display_name,user.code); await safePushToUser(order.seller_id,pushPayload('Votre offre a été acceptée','Un utilisateur a accepté votre offre de retrait. Consultez les détails et poursuivez l’échange.','escrow_matched',order.id)); return res.json({success:true,order}); }
     catch(error:any){return res.status(400).json({error:error.message||'Impossible de rejoindre cet ordre.'});}
   });
   app.post('/api/pay/escrow/orders/:id/proofs', async (req,res) => {
-    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const {file_name,mime_type,data_base64,transaction_reference,note}=req.body||{}; if(typeof data_base64!=='string'||data_base64.length>7_000_000)return res.status(413).json({error:'Preuve trop volumineuse (maximum 5 Mo).'}); const proof=await NeonEscrowStore.addProof({orderId:req.params.id,userId,fileName:String(file_name||'preuve').slice(0,180),mimeType:String(mime_type||'application/octet-stream'),dataBase64:data_base64,transactionReference:String(transaction_reference||'').slice(0,120),note:String(note||'').slice(0,500)}); const order=await NeonEscrowStore.getOrder(req.params.id,userId); await NeonPushStore.sendToUsers([order?.seller_id,order?.buyer_id].filter((id:any)=>id&&id!==userId),pushPayload('Nouvelle preuve Mobile Money','Une preuve de paiement a été ajoutée à votre échange.','escrow_proof',req.params.id)); return res.status(201).json({success:true,proof});}
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const {file_name,mime_type,data_base64,transaction_reference,note}=req.body||{}; if(typeof data_base64!=='string'||data_base64.length>7_000_000)return res.status(413).json({error:'Preuve trop volumineuse (maximum 5 Mo).'}); const proof=await NeonEscrowStore.addProof({orderId:req.params.id,userId,fileName:String(file_name||'preuve').slice(0,180),mimeType:String(mime_type||'application/octet-stream'),dataBase64:data_base64,transactionReference:String(transaction_reference||'').slice(0,120),note:String(note||'').slice(0,500)}); const order=await NeonEscrowStore.getOrder(req.params.id,userId); await safePushToUsers([order?.seller_id,order?.buyer_id].filter((id:any)=>id&&id!==userId),pushPayload('Nouvelle preuve Mobile Money','Une preuve de paiement a été ajoutée à votre échange.','escrow_proof',req.params.id)); return res.status(201).json({success:true,proof});}
     catch(error:any){return res.status(400).json({error:error.message||'Enregistrement de la preuve impossible.'});}
   });
   app.post('/api/pay/escrow/orders/:id/confirm', async (req,res) => {
@@ -1750,7 +1792,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     catch(error:any){return res.status(400).json({error:error.message||'Ouverture du litige impossible.'});}
   });
   app.post('/api/pay/escrow/orders/:id/cancel', async (req,res) => {
-    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const order=await NeonEscrowStore.cancelOpenOrder(req.params.id,userId); await masterDb.refreshFinancialBalancesFromNeon(); await NeonPushStore.sendToUser(userId,pushPayload('Offre annulée','Votre offre a été annulée et les fonds réservés ont été restitués.','escrow_cancelled',order.id)); return res.json({success:true,order});}
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const order=await NeonEscrowStore.cancelOpenOrder(req.params.id,userId); await masterDb.refreshFinancialBalancesFromNeon(); await safePushToUser(userId,pushPayload('Offre annulée','Votre offre a été annulée et les fonds réservés ont été restitués.','escrow_cancelled',order.id)); return res.json({success:true,order});}
     catch(error:any){return res.status(400).json({error:error.message||'Annulation impossible.'});}
   });
   app.post('/api/pay/escrow/orders/:id/resolve', async (req,res) => {
@@ -3373,7 +3415,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const actionUrl = typeof req.body?.action_url === 'string' && req.body.action_url.startsWith('/') ? req.body.action_url : '/app';
       const notification = { id: 'notif_' + Date.now(), type, title, body, timestamp: new Date().toISOString(), read: false, action_url: actionUrl };
       const users = masterDb.getAllUsers().map((user: any) => user.id).filter(Boolean);
-      const sent = await NeonPushStore.sendToUsers(users, { title, body, type, url: actionUrl, icon: '/icon-192.png', badge: '/favicon.png' });
+      const sent = await safePushToUsers(users, { title, body, type, url: actionUrl, icon: '/icon-192.png', badge: '/favicon.png' });
       return res.json({ success: true, notification, sent, message: 'Diffusion Web Push effectuée.' });
     } catch (err: any) {
       console.error('Error broadcasting notification:', err);
