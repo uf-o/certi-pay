@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext.js';
 import { SwapCard } from './SwapCard.js';
+import { PayoutEscrowHub } from './PayoutEscrowHub.js';
 import { PaymentLinkCard } from './PaymentLinkCard.js';
 import { TransferCard } from './TransferCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
@@ -66,7 +67,7 @@ export const CertifiedPayHub: React.FC = () => {
   // Redirect previously saved retired tabs, keeping all active Neero-grade hubs.
   useEffect(() => {
     const legacyTab = payTab as string;
-    if (['payout', 'refill', 'budget', 'merchants', 'aid', 'ilp', 'agent_guide', 'bills', 'mobile_money'].includes(legacyTab)) {
+    if (['refill', 'budget', 'merchants', 'aid', 'ilp', 'agent_guide', 'bills', 'mobile_money'].includes(legacyTab)) {
       setPayTab('transfer');
     } else if (['virtual_cards', 'cards', 'nexus_cards'].includes(legacyTab)) {
       setPayTab('payment_link');
@@ -219,6 +220,12 @@ export const CertifiedPayHub: React.FC = () => {
 
         {/* Tab Views with Error Boundary */}
         <ErrorBoundary fallbackTitle={isFr ? "Erreur dans cette vue" : "Error in this view"}>
+          {payTab === 'payout' && (
+            <div className="py-2">
+              <PayoutEscrowHub language={language} currentUserId={currentUser?.id || ''} />
+            </div>
+          )}
+
           {payTab === 'transfer' && (
             <div className="py-2">
               <TransferCard />
