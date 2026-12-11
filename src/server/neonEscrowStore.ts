@@ -72,7 +72,7 @@ export class NeonEscrowStore{
  static async joinOrder(id:string,buyerId:string,buyerName:string,buyerCode:string){await this.expireOrders();const r=await requirePool().query(`UPDATE public.certified_escrow_orders SET buyer_id=$2,buyer_name=$3,buyer_code=$4,status='MATCHED',updated_at=now() WHERE id=$1 AND status='OPEN' AND seller_id<>$2 AND expires_at>now() RETURNING *`,[id,buyerId,buyerName,buyerCode]);if(!r.rows.length)throw new Error('Ordre indisponible, expiré ou déjà accepté.');return publicOrder(r.rows[0],true);}
  static async addProof(p:{orderId:string;userId:string;fileName:string;mimeType:string;dataBase64:string;transactionReference:string;note:string}){
   const db=requirePool();await ensureSchema(db);const clean=p.dataBase64.replace(/^data:[^;]+;base64,/,'');const content=Buffer.from(clean,'base64');
-  const reference=String(p.transactionReference||'').trim();
+  const reference=String(p.transactionReference||'').trim().toUpperCase().replace(/\s+/g,'');
   if(!reference)throw new Error('La référence du SMS Mobile Money est obligatoire.');
   if(!content.length||content.length>5*1024*1024)throw new Error('La preuve doit faire moins de 5 Mo.');
   if(!['image/jpeg','image/png','image/webp','application/pdf'].includes(p.mimeType))throw new Error('Format accepté : JPG, PNG, WEBP ou PDF.');
