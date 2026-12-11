@@ -99,8 +99,10 @@ export async function saveP2PPushSubscription(userId:string,subscription:any) {
   const db=getNeonEscrowPool();await ensurePushSchema(db);
   const endpoint=String(subscription?.endpoint||''),p256dh=String(subscription?.keys?.p256dh||''),auth=String(subscription?.keys?.auth||'');
   if(!endpoint.startsWith('https://')||!isTrustedPushEndpoint(endpoint)||!p256dh||!auth)throw new Error('Abonnement de notification invalide.');
-  await db.query(`INSERT INTO public.certified_p2p_push_subscriptions(user_id,endpoint,p256dh,auth)
-    VALUES($1,$2,$3,$4) ON CONFLICT(endpoint) DO UPDATE SET user_id=EXCLUDED.user_id,p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,updated_at=now()`,[userId,endpoint,p256dh,auth]);
+  const saved=await db.query(`INSERT INTO public.certified_p2p_push_subscriptions(user_id,endpoint,p256dh,auth)
+    VALUES($1,$2,$3,$4) ON CONFLICT(endpoint) DO UPDATE SET p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,updated_at=now()
+    WHERE public.certified_p2p_push_subscriptions.user_id=EXCLUDED.user_id RETURNING id`,[userId,endpoint,p256dh,auth]);
+  if(!saved.rows.length)throw new Error('Cet abonnement de notification appartient déjà à un autre compte.');
   return {success:true};
 }
 
@@ -111,7 +113,7 @@ export async function sendP2PPushToUser(userId:string,payload:{title:string;body
     try {
       const endpoint=new URL(row.endpoint),body=encryptWebPush({keys:{p256dh:row.p256dh,auth:row.auth}},{title:payload.title,body:payload.body,url:payload.url||'/app?module=pay&tab=p2p',tag:payload.tag||'certipay-p2p',icon:'/icon-192.png',badge:'/favicon.svg'});
       const authorization=vapidJwt(endpoint.origin,config);
-      const response=await fetch(endpoint.toString(),{method:'POST',headers:{Authorization:'vapid t='+authorization+', k='+config.public_key,'Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm','TTL':'60','Urgency':'normal'},body,signal:AbortSignal.timeout(10000)});
+      const response=await fetch(endpoint.toString(),{method:'POST',redirect:'error',headers:{Authorization:'vapid t='+authorization+', k='+config.public_key,'Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm','TTL':'60','Urgency':'normal'},body,signal:AbortSignal.timeout(10000)});
       if(response.status===404||response.status===410){await db.query('DELETE FROM public.certified_p2p_push_subscriptions WHERE id=$1',[row.id]);return false;}
       if(!response.ok)throw new Error('Push endpoint returned '+response.status);
       return true;
