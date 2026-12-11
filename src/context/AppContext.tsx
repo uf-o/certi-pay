@@ -982,7 +982,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (data.postStudioAsset) setPostStudioAsset(data.postStudioAsset);
         if (data.userDossiers) setUserDossiers(data.userDossiers);
         if (data.payTab) {
-          if (data.payTab === 'payout') {\n            setPayTab('p2p');\n          } else if (['swan', 'offramp', 'guarantee', 'swan_guide'].includes(data.payTab)) {
+          if (data.payTab === 'payout') {
+            setPayTab('p2p');
+          } else if (['swan', 'offramp', 'guarantee', 'swan_guide'].includes(data.payTab)) {
             setPayTab('swap');
           } else {
             setPayTab(data.payTab);
