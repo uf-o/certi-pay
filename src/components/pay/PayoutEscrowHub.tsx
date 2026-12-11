@@ -26,7 +26,7 @@ export const PayoutEscrowHub:React.FC<{language?:string;currentUserId?:string}>=
  const [totalAmount,setTotalAmount]=useState(''),[mobileTotal,setMobileTotal]=useState(''),[minAmount,setMinAmount]=useState('1000'),[maxAmount,setMaxAmount]=useState('50000');
  const [providers,setProviders]=useState<Provider[]>(['MTN_MOMO']),[phone,setPhone]=useState(''),[accountName,setAccountName]=useState(''),[duration,setDuration]=useState('30'),[reserveMode,setReserveMode]=useState<'ADVANCE'|'PER_REQUEST'>('PER_REQUEST');
  const [proofFile,setProofFile]=useState<File|null>(null),[transactionReference,setTransactionReference]=useState('');
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[step,setStep]=useState(1),[pushEnabled,setPushEnabled]=useState(false),[pushBusy,setPushBusy]=useState(false),[bridgeToken,setBridgeToken]=useState(''),[bridgeTarget,setBridgeTarget]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[step,setStep]=useState(1),[pushEnabled,setPushEnabled]=useState(false),[pushUnread,setPushUnread]=useState(0),[pushBusy,setPushBusy]=useState(false),[bridgeToken,setBridgeToken]=useState(''),[bridgeTarget,setBridgeTarget]=useState('');
  const userFacingError=(message:string)=>/séquestre|escrow|fonds bloqués|litige/i.test(message)?(fr?'Le service de protection est momentanément indisponible. Réessayez dans un instant.':'The protection service is temporarily unavailable. Please try again shortly.'):message;
  const api=useCallback(async(path:string,method='GET',body?:any)=>{
    const requester=authFetch||fetch;const response=await requester('/api/pay/p2p'+path,{method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
@@ -45,6 +45,18 @@ export const PayoutEscrowHub:React.FC<{language?:string;currentUserId?:string}>=
  },[api,escrowApi,selected?.id]);
  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),15000);return()=>window.clearInterval(timer);},[load]);
  useEffect(()=>{if(!('serviceWorker'in navigator))return;void navigator.serviceWorker.ready.then(registration=>registration.pushManager.getSubscription()).then(subscription=>setPushEnabled(Boolean(subscription))).catch(()=>{});},[]);
+ useEffect(()=>{
+   if(!('serviceWorker'in navigator))return;
+   const onPushMessage=(event:MessageEvent)=>{
+     if(event.data?.type!=='CERTIPAY_P2P_PUSH')return;
+     const payload=event.data.payload||{};
+     setNotice([payload.title,payload.body].filter(Boolean).join(' — '));
+     setPushUnread(count=>count+1);setTab('exchanges');void load();
+     try{const target=new URL(payload.url||'',window.location.origin);const orderId=target.searchParams.get('order');if(orderId)void escrowApi('/orders/'+encodeURIComponent(orderId)).then((d:any)=>setSelected(d.order)).catch(()=>{});}catch{}
+   };
+   navigator.serviceWorker.addEventListener('message',onPushMessage);
+   return()=>navigator.serviceWorker.removeEventListener('message',onPushMessage);
+ },[load,escrowApi]);
  useEffect(()=>{
    const params=new URLSearchParams(window.location.search);
    const view=params.get('view');if(view==='requests'||view==='exchanges')setTab('exchanges');
@@ -133,7 +145,7 @@ export const PayoutEscrowHub:React.FC<{language?:string;currentUserId?:string}>=
   {error&&<div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{error}<button className="float-right" onClick={()=>setError('')}><XCircle className="w-4 h-4"/></button></div>}
   {notice&&<div role="status" className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 text-sm">{notice}</div>}
   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-   {([{id:'direct',label:fr?'Échanges en direct':'Direct exchanges',count:offers.filter(o=>o.offer_format==='SINGLE').length},{id:'long',label:fr?'Offres long terme':'Long-term offers',count:offers.filter(o=>o.offer_format==='LONG_TERM').length},{id:'publish',label:fr?'Publier une offre':'Publish offer',count:0},{id:'exchanges',label:fr?'Mes échanges':'My exchanges',count:pendingRequests.length},{id:'invest',label:fr?'Certi-Invest & Push':'Certi-Invest & Push',count:0}] as const).map(x=><button key={x.id} onClick={()=>setTab(x.id)} className={'min-h-[52px] rounded-lg border px-2 py-2 text-xs font-semibold flex items-center justify-center gap-1.5 '+(tab===x.id?'bg-[#2563EB] border-[#2563EB] text-white':'bg-white border-[#E2E8F0] text-[#475569] hover:border-blue-300')}>{x.label}{x.count>0&&<span className={'rounded-full px-1.5 py-0.5 text-[10px] '+(tab===x.id?'bg-white text-blue-700':'bg-blue-50 text-blue-700')}>{x.count}</span>}</button>)}
+   {([{id:'direct',label:fr?'Échanges en direct':'Direct exchanges',count:offers.filter(o=>o.offer_format==='SINGLE').length},{id:'long',label:fr?'Offres long terme':'Long-term offers',count:offers.filter(o=>o.offer_format==='LONG_TERM').length},{id:'publish',label:fr?'Publier une offre':'Publish offer',count:0},{id:'exchanges',label:fr?'Mes échanges':'My exchanges',count:pendingRequests.length+pushUnread},{id:'invest',label:fr?'Certi-Invest & Push':'Certi-Invest & Push',count:0}] as const).map(x=><button key={x.id} onClick={()=>{setTab(x.id);if(x.id==='exchanges')setPushUnread(0);}} className={'min-h-[52px] rounded-lg border px-2 py-2 text-xs font-semibold flex items-center justify-center gap-1.5 '+(tab===x.id?'bg-[#2563EB] border-[#2563EB] text-white':'bg-white border-[#E2E8F0] text-[#475569] hover:border-blue-300')}>{x.label}{x.count>0&&<span className={'rounded-full px-1.5 py-0.5 text-[10px] '+(tab===x.id?'bg-white text-blue-700':'bg-blue-50 text-blue-700')}>{x.count}</span>}</button>)}
   </div>
 
   {(tab==='direct'||tab==='long')&&<section className="space-y-4">
