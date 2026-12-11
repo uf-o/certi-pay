@@ -10,7 +10,7 @@ async function ensureMarketSchema(db: Pool | PoolClient) {
     id text PRIMARY KEY, owner_id text NOT NULL, owner_name text NOT NULL, owner_code text NOT NULL,
     direction text NOT NULL CHECK(direction IN ('SELL_CERTI','BUY_CERTI')),
     offer_format text NOT NULL CHECK(offer_format IN ('SINGLE','LONG_TERM')),
-    currency_code text NOT NULL, total_minor bigint NOT NULL CHECK(total_minor > 0),
+    currency_code text NOT NULL, currency_decimals integer NOT NULL DEFAULT 0, total_minor bigint NOT NULL CHECK(total_minor > 0),
     total_amount numeric(20,6) NOT NULL, remaining_minor bigint NOT NULL CHECK(remaining_minor >= 0),
     reserved_remaining_minor bigint NOT NULL DEFAULT 0 CHECK(reserved_remaining_minor >= 0),
     mobile_total_xaf bigint NOT NULL CHECK(mobile_total_xaf > 0), min_tranche_minor bigint NOT NULL,
@@ -20,7 +20,7 @@ async function ensureMarketSchema(db: Pool | PoolClient) {
     status text NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN','CLOSED')),
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
   )`);
-  await db.query(`CREATE INDEX IF NOT EXISTS certified_p2p_offers_open_idx ON public.certified_p2p_offers(status,created_at DESC)`);
+  await db.query(`ALTER TABLE public.certified_p2p_offers ADD COLUMN IF NOT EXISTS currency_decimals integer NOT NULL DEFAULT 0`);\n  await db.query(`CREATE INDEX IF NOT EXISTS certified_p2p_offers_open_idx ON public.certified_p2p_offers(status,created_at DESC)`);
   await db.query(`CREATE TABLE IF NOT EXISTS public.certified_p2p_offer_requests (
     id text PRIMARY KEY, offer_id text NOT NULL REFERENCES public.certified_p2p_offers(id),
     requester_id text NOT NULL, requester_name text NOT NULL, requester_code text NOT NULL,
@@ -35,7 +35,7 @@ async function ensureMarketSchema(db: Pool | PoolClient) {
 }
 
 export class NeonP2PMarketStore {
-  static async createOffer(p: {ownerId:string;ownerName:string;ownerCode:string;direction:P2PDirection;format:'SINGLE'|'LONG_TERM';currency:string;totalMinor:number;totalAmount:number;mobileTotalXaf:number;minMinor:number;maxMinor:number;providers:P2PProvider[];phone:string;accountName:string;durationMinutes:number;reserveMode:'ADVANCE'|'PER_REQUEST'}) {
+  static async createOffer(p: {ownerId:string;ownerName:string;ownerCode:string;direction:P2PDirection;format:'SINGLE'|'LONG_TERM';currency:string;currencyDecimals:number;totalMinor:number;totalAmount:number;mobileTotalXaf:number;minMinor:number;maxMinor:number;providers:P2PProvider[];phone:string;accountName:string;durationMinutes:number;reserveMode:'ADVANCE'|'PER_REQUEST'}) {
     const db=getNeonEscrowPool(); await ensureMarketSchema(db); const c=await db.connect(); const id='p2p_'+randomUUID();
     try {
       await c.query('BEGIN'); let reserved=0;
@@ -47,7 +47,7 @@ export class NeonP2PMarketStore {
       const q=await c.query(`INSERT INTO public.certified_p2p_offers
         (id,owner_id,owner_name,owner_code,direction,offer_format,currency_code,total_minor,total_amount,remaining_minor,reserved_remaining_minor,mobile_total_xaf,min_tranche_minor,max_tranche_minor,providers,mobile_phone,mobile_account_name,duration_minutes,reserve_mode)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$8,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
-        [id,p.ownerId,p.ownerName,p.ownerCode,p.direction,p.format,p.currency,p.totalMinor,p.totalAmount,reserved,p.mobileTotalXaf,p.minMinor,p.maxMinor,p.providers,p.phone,p.accountName,p.durationMinutes,p.reserveMode]);
+        [id,p.ownerId,p.ownerName,p.ownerCode,p.direction,p.format,p.currency,p.currencyDecimals,p.totalMinor,p.totalAmount,reserved,p.mobileTotalXaf,p.minMinor,p.maxMinor,p.providers,p.phone,p.accountName,p.durationMinutes,p.reserveMode]);
       if(reserved) await c.query(`INSERT INTO public.certified_escrow_ledger(order_id,entry_type,currency_code,amount_minor,actor_user_id,details) VALUES($1,'RESERVE',$2,$3,$4,$5::jsonb)`,
         [id,p.currency,reserved,p.ownerId,JSON.stringify({from:'USER_WALLET',to:'CERTI-PAY-ESCROW',kind:'LONG_TERM_OFFER'})]);
       await c.query('COMMIT'); return q.rows[0];
@@ -56,7 +56,7 @@ export class NeonP2PMarketStore {
 
   static async listOffers(userId:string) {
     const db=getNeonEscrowPool(); await ensureMarketSchema(db);
-    const q=await db.query(`SELECT o.id,o.owner_id,o.owner_name,o.owner_code,o.direction,o.offer_format,o.currency_code,o.total_minor,o.total_amount,o.remaining_minor,o.mobile_total_xaf,o.min_tranche_minor,o.max_tranche_minor,o.providers,o.duration_minutes,o.reserve_mode,o.created_at,
+    const q=await db.query(`SELECT o.id,o.owner_id,o.owner_name,o.owner_code,o.direction,o.offer_format,o.currency_code,o.currency_decimals,o.total_minor,o.total_amount,o.remaining_minor,o.mobile_total_xaf,o.min_tranche_minor,o.max_tranche_minor,o.providers,o.duration_minutes,o.reserve_mode,o.created_at,
       (SELECT COUNT(*)::int FROM public.certified_escrow_orders x WHERE x.status='COMPLETED' AND (x.seller_id=o.owner_id OR x.buyer_id=o.owner_id)) AS completed_trades,
       (SELECT COUNT(*)::int FROM public.certified_escrow_orders x WHERE x.seller_id=o.owner_id OR x.buyer_id=o.owner_id) AS total_trades
       FROM public.certified_p2p_offers o WHERE o.status='OPEN' AND o.remaining_minor>0
