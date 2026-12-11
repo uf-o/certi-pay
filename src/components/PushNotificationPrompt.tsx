@@ -10,7 +10,7 @@ function toUint8Array(base64: string) {
 }
 
 export const PushNotificationPrompt: React.FC = () => {
-  const { currentUser, sessionToken } = useApp();
+  const { currentUser, sessionToken, authFetch } = useApp();
   const [enabled, setEnabled] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState('');
@@ -19,13 +19,34 @@ export const PushNotificationPrompt: React.FC = () => {
     let active = true;
     if (!currentUser?.id || !('serviceWorker' in navigator) || !('PushManager' in window)) {
       setEnabled(false);
-      return;
+      return () => { active = false; };
     }
-    navigator.serviceWorker.ready.then(registration => registration.pushManager.getSubscription())
-      .then(subscription => { if (active) setEnabled(Boolean(subscription)); })
-      .catch(() => {});
+    void (async () => {
+      try {
+        const registration = await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        if (!active) return;
+        setEnabled(Boolean(subscription));
+        // A browser subscription is device-scoped. Rebind it to the currently
+        // authenticated account so account switching cannot leave it attached
+        // to a previous user's notifications.
+        if (subscription) {
+          const response = await authFetch('/api/notifications/subscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subscription: subscription.toJSON() })
+          });
+          if (active && !response.ok) {
+            setEnabled(false);
+            setMessage('Impossible de rattacher cet appareil au compte connecté.');
+          }
+        }
+      } catch (_) {
+        if (active) setEnabled(false);
+      }
+    })();
     return () => { active = false; };
-  }, [currentUser?.id]);
+  }, [currentUser?.id, authFetch]);
 
   const activate = async () => {
     if (!currentUser?.id || busy) return;
