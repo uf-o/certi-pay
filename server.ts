@@ -1724,10 +1724,18 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   // MOBILE MONEY P2P ESCROW — NEON AUTHORITATIVE LEDGER
   // ==========================================
   const escrowActor = (req: express.Request) => getAuthUserId(req);
-  const escrowExpiryTimer = setInterval(() => { void NeonEscrowStore.expireOrders().catch(error => console.error('[Escrow] expiry worker failed:', error)); }, 30_000);
+  const notifyExpiredEscrowOrders = async () => {
+    const expired = await NeonEscrowStore.expireOrders();
+    for (const order of expired) {
+      for (const id of new Set([order.seller_id, order.buyer_id].filter(Boolean))) {
+        void sendP2PPushToUser(id,{title:'Vérification nécessaire pour votre échange',body:'Le délai est arrivé à son terme. Votre montant reste protégé pendant que notre équipe vérifie les justificatifs.',url:'/app?module=pay&tab=p2p&view=exchanges&order='+encodeURIComponent(order.id),tag:'p2p-expired-'+order.id}).catch(e=>console.warn('[P2P Push]',e));
+      }
+    }
+  };
+  const escrowExpiryTimer = setInterval(() => { void notifyExpiredEscrowOrders().catch(error => console.error('[Escrow] expiry worker failed:', error)); }, 30_000);
   escrowExpiryTimer.unref?.();
   app.get('/api/pay/escrow/orders', async (req, res) => {
-    try { const userId = escrowActor(req); if (!userId) return res.status(401).json({ error: 'Connexion requise.' }); const orders=await NeonEscrowStore.listOrders(userId); await masterDb.refreshFinancialBalancesFromNeon(); return res.json({ orders }); }
+    try { const userId = escrowActor(req); if (!userId) return res.status(401).json({ error: 'Connexion requise.' }); await notifyExpiredEscrowOrders(); const orders=await NeonEscrowStore.listOrders(userId); await masterDb.refreshFinancialBalancesFromNeon(); return res.json({ orders }); }
     catch (error: any) { console.error('[Escrow] list failed:', error); return res.status(503).json({ error: error.message || 'Séquestre indisponible.' }); }
   });
   app.post('/api/pay/escrow/orders', async (req, res) => {
