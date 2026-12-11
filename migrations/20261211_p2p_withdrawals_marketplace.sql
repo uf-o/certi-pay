@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS public.certified_p2p_offers (
   direction text NOT NULL CHECK(direction IN ('SELL_CERTI','BUY_CERTI')),
   offer_format text NOT NULL CHECK(offer_format IN ('SINGLE','LONG_TERM')),
   currency_code text NOT NULL,
+  currency_decimals integer NOT NULL DEFAULT 0,
   total_minor bigint NOT NULL CHECK(total_minor > 0),
   total_amount numeric(20,6) NOT NULL,
   remaining_minor bigint NOT NULL CHECK(remaining_minor >= 0),
