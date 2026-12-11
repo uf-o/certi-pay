@@ -23,6 +23,7 @@ import {
 import { LegalJustificatifModal } from './components/legal/LegalJustificatifModal.js';
 import { OfficialAgrementModal } from './components/legal/OfficialAgrementModal.js';
 import { AppUpdatePrompt } from './components/AppUpdatePrompt.js';
+import { PushNotificationPrompt } from './components/PushNotificationPrompt.js';
 
 const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useApp();
@@ -74,6 +75,7 @@ const MainContent: React.FC = () => {
   return (
     <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 relative">
       <div className="relative z-10">
+        <PushNotificationPrompt />
         <CertifiedPayHub />
       </div>
     </main>
