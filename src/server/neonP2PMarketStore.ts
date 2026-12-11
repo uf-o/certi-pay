@@ -5,7 +5,10 @@ import { ensureNeonEscrowSchema, getNeonEscrowPool, getNeonEscrowState, adjustNe
 export type P2PDirection = 'SELL_CERTI' | 'BUY_CERTI';
 export type P2PProvider = 'MTN_MOMO' | 'ORANGE_MONEY';
 
+let marketSchemaReady:Promise<void>|null=null;
 async function ensureMarketSchema(db: Pool | PoolClient) {
+  if(marketSchemaReady){await marketSchemaReady;return;}
+  marketSchemaReady=(async()=>{
   await ensureNeonEscrowSchema(db);
   await db.query(`CREATE TABLE IF NOT EXISTS public.certified_p2p_offers (
     id text PRIMARY KEY, owner_id text NOT NULL, owner_name text NOT NULL, owner_code text NOT NULL,
@@ -38,6 +41,8 @@ async function ensureMarketSchema(db: Pool | PoolClient) {
     amount_minor bigint NOT NULL CHECK(amount_minor > 0), created_at timestamptz NOT NULL DEFAULT now()
   )`);
   await db.query(`CREATE INDEX IF NOT EXISTS certified_p2p_requests_offer_idx ON public.certified_p2p_offer_requests(offer_id,status,created_at DESC)`);
+  })().catch(error=>{marketSchemaReady=null;throw error;});
+  await marketSchemaReady;
 }
 
 export class NeonP2PMarketStore {
