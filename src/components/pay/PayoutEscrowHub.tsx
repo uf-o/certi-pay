@@ -34,8 +34,8 @@ export const PayoutEscrowHub:React.FC<{language?:string;currentUserId?:string}>=
  },[authFetch,fr]);
  const escrowApi=useCallback(async(path:string,method='GET',body?:any)=>{
    const requester=authFetch||fetch;const response=await requester('/api/pay/escrow'+path,{method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
-   const data=await response.json();if(!response.ok)throw new Error(data.error||'Une erreur est survenue.');return data;
- },[authFetch]);
+   const data=await response.json();if(!response.ok)throw new Error(userFacingError(data.error||'Une erreur est survenue.'));return data;
+ },[authFetch,fr]);
  const load=useCallback(async()=>{
    try{
      const [o,r,e]=await Promise.all([api('/offers'),api('/requests'),escrowApi('/orders')]);
