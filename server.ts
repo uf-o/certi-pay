@@ -1834,16 +1834,13 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const provider=String(req.body?.provider||'').toUpperCase() as 'MTN_MOMO'|'ORANGE_MONEY';
       const result=await NeonP2PMarketStore.requestOffer({offerId:req.params.id,requesterId:userId,requesterName:user.display_name,requesterCode:user.code,amountMinor,amount:normalizedAmount,provider,phone:String(req.body?.mobile_phone||'').trim(),accountName:String(req.body?.mobile_account_name||'').trim()});
       if(result.offer.offer_format==='SINGLE') {
-        try {
-          const matched=await NeonP2PMarketStore.acceptRequest(result.request.id,result.owner_id);
-          await masterDb.refreshFinancialBalancesFromNeon();
-          const url='/app?module=pay&tab=p2p&view=exchanges&order='+encodeURIComponent(matched.order.id);
-          for(const id of new Set([matched.buyer_id,matched.seller_id]))void sendP2PPushToUser(id,{title:'Échange protégé prêt',body:'Le montant est mis en sécurité. Vous pouvez poursuivre votre échange Mobile Money.',url,tag:'p2p-match-'+matched.order.id}).catch(e=>console.warn('[P2P Push]',e));
-          return res.status(201).json({success:true,request:result.request,order:matched.order});
-        } catch(error) {
-          await NeonP2PMarketStore.declineRequest(result.request.id,result.owner_id).catch(()=>{});
-          throw error;
-        }
+        let matched:any;
+        try { matched=await NeonP2PMarketStore.acceptRequest(result.request.id,result.owner_id); }
+        catch(error) { await NeonP2PMarketStore.declineRequest(result.request.id,result.owner_id).catch(()=>{}); throw error; }
+        await masterDb.refreshFinancialBalancesFromNeon();
+        const url='/app?module=pay&tab=p2p&view=exchanges&order='+encodeURIComponent(matched.order.id);
+        for(const id of new Set([matched.buyer_id,matched.seller_id]))void sendP2PPushToUser(id,{title:'Échange protégé prêt',body:'Le montant est mis en sécurité. Vous pouvez poursuivre votre échange Mobile Money.',url,tag:'p2p-match-'+matched.order.id}).catch(e=>console.warn('[P2P Push]',e));
+        return res.status(201).json({success:true,request:result.request,order:matched.order});
       }
       void sendP2PPushToUser(result.owner_id,{title:'Nouvelle demande d’échange',body:user.display_name+' souhaite échanger '+normalizedAmount.toLocaleString('fr-FR')+' '+offer.currency_code+'. Appuyez pour accepter et démarrer !',url:'/app?module=pay&tab=p2p&view=requests',tag:'p2p-request-'+result.request.id}).catch(e=>console.warn('[P2P Push]',e));
       return res.status(201).json({success:true,request:result.request});
