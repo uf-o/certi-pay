@@ -1,6 +1,6 @@
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import React,{useCallback,useEffect,useState} from 'react';
 import { useApp } from '../../context/AppContext.js';
-import { ArrowLeftRight, Bell, CheckCircle2, ExternalLink, Loader2, RefreshCw, ShieldCheck, Upload, Wallet, XCircle } from 'lucide-react';
+import { Bell, CheckCircle2, ExternalLink, Loader2, RefreshCw, ShieldCheck, Upload, Wallet, XCircle } from 'lucide-react';
 
 type Provider='MTN_MOMO'|'ORANGE_MONEY';
 type Offer={id:string;owner_id:string;owner_name:string;owner_code:string;direction:'SELL_CERTI'|'BUY_CERTI';offer_format:'SINGLE'|'LONG_TERM';currency_code:string;currency_decimals:number;total_minor:number;total_amount:number;remaining_minor:number;mobile_total_xaf:number;min_tranche_minor:number;max_tranche_minor:number;providers:Provider[];duration_minutes:number;reserve_mode:'ADVANCE'|'PER_REQUEST';completed_trades:number;total_trades:number};
@@ -43,6 +43,7 @@ export const PayoutEscrowHub:React.FC<{language?:string;currentUserId?:string}>=
    }catch(err:any){setError(err.message);}
  },[api,escrowApi,selected?.id]);
  useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),15000);return()=>window.clearInterval(timer);},[load]);
+ useEffect(()=>{if(!('serviceWorker'in navigator))return;void navigator.serviceWorker.ready.then(registration=>registration.pushManager.getSubscription()).then(subscription=>setPushEnabled(Boolean(subscription))).catch(()=>{});},[]);
  useEffect(()=>{
    const params=new URLSearchParams(window.location.search);
    const view=params.get('view');if(view==='requests'||view==='exchanges')setTab('exchanges');
