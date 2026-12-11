@@ -126,7 +126,11 @@ self.addEventListener('push', (event) => {
     data: { url: payload.url || '/app?module=pay&tab=p2p' },
     vibrate: [100, 50, 100]
   };
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil((async () => {
+    const clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clientsList) client.postMessage({ type: 'CERTIPAY_P2P_PUSH', payload });
+    await self.registration.showNotification(title, options);
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {
