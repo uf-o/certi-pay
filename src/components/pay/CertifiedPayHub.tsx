@@ -73,7 +73,9 @@ export const CertifiedPayHub: React.FC = () => {
   // Redirect previously saved retired tabs, keeping all active Neero-grade hubs.
   useEffect(() => {
     const legacyTab = payTab as string;
-    if (legacyTab === 'payout') {\n      setPayTab('p2p');\n    } else if (['refill', 'budget', 'merchants', 'aid', 'ilp', 'agent_guide', 'bills', 'mobile_money'].includes(legacyTab)) {
+    if (legacyTab === 'payout') {
+      setPayTab('p2p');
+    } else if (['refill', 'budget', 'merchants', 'aid', 'ilp', 'agent_guide', 'bills', 'mobile_money'].includes(legacyTab)) {
       setPayTab('transfer');
     } else if (['virtual_cards', 'cards', 'nexus_cards'].includes(legacyTab)) {
       setPayTab('gimac');
