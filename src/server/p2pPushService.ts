@@ -4,7 +4,10 @@ import { getNeonEscrowPool } from './neonEscrowStore.js';
 
 type VapidConfig={public_key:string;private_key:string;subject:string};
 
+let pushSchemaReady:Promise<void>|null=null;
 async function ensurePushSchema(db:Pool|PoolClient) {
+  if(pushSchemaReady){await pushSchemaReady;return;}
+  pushSchemaReady=(async()=>{
   await db.query(`CREATE TABLE IF NOT EXISTS public.certified_p2p_push_config (
     singleton_id integer PRIMARY KEY DEFAULT 1 CHECK(singleton_id=1),
     public_key text NOT NULL, private_key text NOT NULL, subject text NOT NULL,
@@ -16,6 +19,8 @@ async function ensurePushSchema(db:Pool|PoolClient) {
     updated_at timestamptz NOT NULL DEFAULT now()
   )`);
   await db.query(`CREATE INDEX IF NOT EXISTS certified_p2p_push_user_idx ON public.certified_p2p_push_subscriptions(user_id)`);
+  })().catch(error=>{pushSchemaReady=null;throw error;});
+  await pushSchemaReady;
 }
 
 function generateVapidConfig() {
