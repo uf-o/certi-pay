@@ -106,7 +106,7 @@ export async function sendP2PPushToUser(userId:string,payload:{title:string;body
     try {
       const endpoint=new URL(row.endpoint),body=encryptWebPush({keys:{p256dh:row.p256dh,auth:row.auth}},{title:payload.title,body:payload.body,url:payload.url||'/app?module=pay&tab=p2p',tag:payload.tag||'certipay-p2p',icon:'/icon-192.png',badge:'/favicon.svg'});
       const authorization=vapidJwt(endpoint.origin,config);
-      const response=await fetch(endpoint.toString(),{method:'POST',headers:{Authorization:'vapid t='+authorization+', k='+config.public_key,'Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm','TTL':'60','Urgency':'normal'},body});
+      const response=await fetch(endpoint.toString(),{method:'POST',headers:{Authorization:'vapid t='+authorization+', k='+config.public_key,'Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm','TTL':'60','Urgency':'normal'},body,signal:AbortSignal.timeout(10000)});
       if(response.status===404||response.status===410){await db.query('DELETE FROM public.certified_p2p_push_subscriptions WHERE id=$1',[row.id]);return false;}
       if(!response.ok)throw new Error('Push endpoint returned '+response.status);
       return true;
