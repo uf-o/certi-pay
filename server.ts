@@ -1813,8 +1813,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       if(format==='SINGLE'&&(minAmount!==totalAmount||maxAmount!==totalAmount))return res.status(400).json({error:'Une offre simple correspond à un seul échange.'});
       const decimals=Number(curr.decimals)||0,scale=Math.pow(10,decimals);
       const totalMinor=Math.round(totalAmount*scale),minMinor=Math.round(minAmount*scale),maxMinor=Math.round(maxAmount*scale);
-      if(!Number.isSafeInteger(totalMinor)||!Number.isSafeInteger(minMinor)||!Number.isSafeInteger(maxMinor))return res.status(400).json({error:'Montant trop élevé.'});
-      const offer=await NeonP2PMarketStore.createOffer({ownerId:userId,ownerName:user.display_name,ownerCode:user.code,direction,format,currency,currencyDecimals:decimals,totalMinor,totalAmount,mobileTotalXaf,minMinor,maxMinor,providers,phone,accountName,durationMinutes:duration,reserveMode:direction==='SELL_CERTI'?reserveMode:'PER_REQUEST'});
+      if(!Number.isSafeInteger(totalMinor)||totalMinor<=0||!Number.isSafeInteger(minMinor)||minMinor<=0||!Number.isSafeInteger(maxMinor)||maxMinor<minMinor||maxMinor>totalMinor)return res.status(400).json({error:'Montant ou tranche invalide.'});
+      const normalizedTotalAmount=totalMinor/scale;
+      const offer=await NeonP2PMarketStore.createOffer({ownerId:userId,ownerName:user.display_name,ownerCode:user.code,direction,format,currency,currencyDecimals:decimals,totalMinor,totalAmount:normalizedTotalAmount,mobileTotalXaf,minMinor,maxMinor,providers,phone,accountName,durationMinutes:duration,reserveMode:direction==='SELL_CERTI'?reserveMode:'PER_REQUEST'});
       await masterDb.refreshFinancialBalancesFromNeon();
       return res.status(201).json({success:true,offer});
     } catch(error:any){console.error('[P2P] Offer creation failed:',error);return res.status(400).json({error:error.message||'Publication impossible.'});}
@@ -1827,8 +1828,10 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       if(!offer)return res.status(404).json({error:'Offre indisponible.'});
       const curr=masterDb.getCurrencies().find((x:any)=>x.code===offer.currency_code);const decimals=Number(curr?.decimals)||0;
       const amount=Number(req.body?.amount),amountMinor=Math.round(amount*Math.pow(10,decimals));
+      if(!Number.isFinite(amount)||amount<=0||!Number.isSafeInteger(amountMinor)||amountMinor<=0)return res.status(400).json({error:'Montant demandé invalide.'});
+      const normalizedAmount=amountMinor/Math.pow(10,decimals);
       const provider=String(req.body?.provider||'').toUpperCase() as 'MTN_MOMO'|'ORANGE_MONEY';
-      const result=await NeonP2PMarketStore.requestOffer({offerId:req.params.id,requesterId:userId,requesterName:user.display_name,requesterCode:user.code,amountMinor,amount,provider,phone:String(req.body?.mobile_phone||'').trim(),accountName:String(req.body?.mobile_account_name||'').trim()});
+      const result=await NeonP2PMarketStore.requestOffer({offerId:req.params.id,requesterId:userId,requesterName:user.display_name,requesterCode:user.code,amountMinor,amount:normalizedAmount,provider,phone:String(req.body?.mobile_phone||'').trim(),accountName:String(req.body?.mobile_account_name||'').trim()});
       void sendP2PPushToUser(result.owner_id,{title:'Nouvelle demande d’échange',body:user.display_name+' souhaite échanger '+amount.toLocaleString('fr-FR')+' '+offer.currency_code+'. Appuyez pour examiner la demande.',url:'/app?module=pay&tab=p2p&view=requests',tag:'p2p-request-'+result.request.id}).catch(e=>console.warn('[P2P Push]',e));
       return res.status(201).json({success:true,request:result.request});
     } catch(error:any){return res.status(400).json({error:error.message||'Demande impossible.'});}
