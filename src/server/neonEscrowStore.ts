@@ -60,11 +60,11 @@ export class NeonEscrowStore{
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  }
  static async expireOrders(){
-  const db=requirePool();await ensureSchema(db);const c=await db.connect();
+  const db=requirePool();await ensureSchema(db);const c=await db.connect();const expiredMatched:any[]=[];
   try{await c.query('BEGIN');const due=await c.query(`SELECT * FROM public.certified_escrow_orders WHERE status IN('OPEN','MATCHED') AND expires_at<=now() FOR UPDATE`);
    for(const o of due.rows){if(o.status==='OPEN'){const state=await lockState(c);adjustState(state,o.seller_id,o.currency_code,Number(o.app_amount_minor));await accountDelta(c,o.currency_code,-Number(o.app_amount_minor));await c.query(`UPDATE public.certified_escrow_orders SET status='CANCELLED',updated_at=now(),closed_at=now() WHERE id=$1`,[o.id]);await c.query(`INSERT INTO public.certified_escrow_ledger(order_id,entry_type,currency_code,amount_minor,details) VALUES($1,'EXPIRE',$2,$3,$4::jsonb)`,[o.id,o.currency_code,o.app_amount_minor,JSON.stringify({reason:'unmatched_timeout',from:'CERTI-PAY-ESCROW',escrow_account_name:'CERTI-PAY ESCROW',to:o.seller_id})]);await saveState(c,state,'system','escrow_expired_refunded',o.id,{reason:'unmatched_timeout',from:'CERTI-PAY-ESCROW',escrow_account_name:'CERTI-PAY ESCROW',to:o.seller_id});}
-   else{await c.query(`UPDATE public.certified_escrow_orders SET status='DISPUTED',dispute_reason='Délai dépassé après acceptation; fonds conservés en séquestre.',updated_at=now() WHERE id=$1`,[o.id]);await c.query(`INSERT INTO public.certified_escrow_ledger(order_id,entry_type,currency_code,amount_minor,details) VALUES($1,'DISPUTE',$2,$3,'{"reason":"matched_timeout"}')`,[o.id,o.currency_code,o.app_amount_minor]);}}
-   await c.query('COMMIT');
+   else{expiredMatched.push({id:o.id,seller_id:o.seller_id,buyer_id:o.buyer_id});await c.query(`UPDATE public.certified_escrow_orders SET status='DISPUTED',dispute_reason='Délai dépassé après acceptation; fonds conservés en séquestre.',updated_at=now() WHERE id=$1`,[o.id]);await c.query(`INSERT INTO public.certified_escrow_ledger(order_id,entry_type,currency_code,amount_minor,details) VALUES($1,'DISPUTE',$2,$3,'{"reason":"matched_timeout"}')`,[o.id,o.currency_code,o.app_amount_minor]);}}
+   await c.query('COMMIT');return expiredMatched;
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  }
  static async listOrders(userId:string){await this.expireOrders();const r=await requirePool().query(`SELECT * FROM public.certified_escrow_orders WHERE status='OPEN' OR seller_id=$1 OR buyer_id=$1 ORDER BY created_at DESC LIMIT 100`,[userId]);return r.rows.map((o:any)=>publicOrder(o));}
