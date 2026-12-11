@@ -38,6 +38,8 @@ import { SectorIntelligenceWatchEngine } from './src/server/sectorWatchEngine.js
 import { NeonFinancialStore } from './src/server/neonFinancialStore.js';
 import { NeonAuthStore } from './src/server/neonAuthStore.js';
 import { NeonEscrowStore } from './src/server/neonEscrowStore.js';
+import { NeonP2PMarketStore } from './src/server/neonP2PMarketStore.js';
+import { getP2PVapidPublicKey, saveP2PPushSubscription, sendP2PPushToUser } from './src/server/p2pPushService.js';
 import {
   OpenPaymentsPayoutService,
   RafikiWebhookHandler,
@@ -1778,6 +1780,87 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     catch(error:any){return res.status(400).json({error:error.message||'Résolution impossible.'});}
   });
 
+
+  // P2P OFFER MARKETPLACE — direct and long-term tranche offers
+  app.get('/api/pay/p2p/offers', async (req,res) => {
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); return res.json({offers:await NeonP2PMarketStore.listOffers(userId)}); }
+    catch(error:any){return res.status(503).json({error:error.message||'Offres indisponibles.'});}
+  });
+  app.post('/api/pay/p2p/offers', async (req,res) => {
+    try {
+      const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'});
+      if(isInfiniteUser(userId))return res.status(400).json({error:'Les comptes à solde illimité ne publient pas d’offres P2P.'});
+      const user=masterDb.getUser(userId); if(!user)return res.status(401).json({error:'Compte introuvable.'});
+      const direction=String(req.body?.direction||'') as 'SELL_CERTI'|'BUY_CERTI';
+      const format=String(req.body?.format||'SINGLE') as 'SINGLE'|'LONG_TERM';
+      const currency=String(req.body?.currency||'XAF').toUpperCase();
+      const totalAmount=Number(req.body?.total_amount),mobileTotalXaf=Math.floor(Number(req.body?.mobile_total_xaf));
+      const minAmount=Number(req.body?.min_amount||totalAmount),maxAmount=Number(req.body?.max_amount||totalAmount);
+      const providers=Array.isArray(req.body?.providers)?req.body.providers.map((x:any)=>String(x).toUpperCase()):[];
+      const phone=String(req.body?.mobile_phone||'').trim(),accountName=String(req.body?.mobile_account_name||'').trim().slice(0,100);
+      const duration=Math.max(10,Math.min(120,Math.floor(Number(req.body?.duration_minutes)||30)));
+      const reserveMode=String(req.body?.reserve_mode||'PER_REQUEST') as 'ADVANCE'|'PER_REQUEST';
+      const curr=masterDb.getCurrencies().find((x:any)=>x.code===currency);
+      if(!['SELL_CERTI','BUY_CERTI'].includes(direction)||!['SINGLE','LONG_TERM'].includes(format)||!curr||!Number.isFinite(totalAmount)||totalAmount<=0||!Number.isSafeInteger(mobileTotalXaf)||mobileTotalXaf<=0||!Number.isFinite(minAmount)||!Number.isFinite(maxAmount)||minAmount<=0||maxAmount<minAmount||maxAmount>totalAmount||!providers.length||providers.some((x:string)=>!['MTN_MOMO','ORANGE_MONEY'].includes(x))||new Set(providers).size!==providers.length||!/^\+?[0-9 ]{8,18}$/.test(phone)||!accountName||!['ADVANCE','PER_REQUEST'].includes(reserveMode))return res.status(400).json({error:'Vérifiez le montant, les tranches, le réseau et les coordonnées Mobile Money.'});
+      if(format==='SINGLE'&&(minAmount!==totalAmount||maxAmount!==totalAmount))return res.status(400).json({error:'Une offre simple correspond à un seul échange.'});
+      const decimals=Number(curr.decimals)||0,scale=Math.pow(10,decimals);
+      const totalMinor=Math.round(totalAmount*scale),minMinor=Math.round(minAmount*scale),maxMinor=Math.round(maxAmount*scale);
+      if(!Number.isSafeInteger(totalMinor)||!Number.isSafeInteger(minMinor)||!Number.isSafeInteger(maxMinor))return res.status(400).json({error:'Montant trop élevé.'});
+      const offer=await NeonP2PMarketStore.createOffer({ownerId:userId,ownerName:user.display_name,ownerCode:user.code,direction,format,currency,totalMinor,totalAmount,mobileTotalXaf,minMinor,maxMinor,providers,phone,accountName,durationMinutes:duration,reserveMode:direction==='SELL_CERTI'?reserveMode:'PER_REQUEST'});
+      await masterDb.refreshFinancialBalancesFromNeon();
+      return res.status(201).json({success:true,offer});
+    } catch(error:any){console.error('[P2P] Offer creation failed:',error);return res.status(400).json({error:error.message||'Publication impossible.'});}
+  });
+  app.post('/api/pay/p2p/offers/:id/requests', async (req,res) => {
+    try {
+      const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'});
+      const user=masterDb.getUser(userId); if(!user)return res.status(401).json({error:'Compte introuvable.'});
+      const offer=(await NeonP2PMarketStore.listOffers(userId)).find((x:any)=>x.id===req.params.id);
+      if(!offer)return res.status(404).json({error:'Offre indisponible.'});
+      const curr=masterDb.getCurrencies().find((x:any)=>x.code===offer.currency_code);const decimals=Number(curr?.decimals)||0;
+      const amount=Number(req.body?.amount),amountMinor=Math.round(amount*Math.pow(10,decimals));
+      const provider=String(req.body?.provider||'').toUpperCase() as 'MTN_MOMO'|'ORANGE_MONEY';
+      const result=await NeonP2PMarketStore.requestOffer({offerId:req.params.id,requesterId:userId,requesterName:user.display_name,requesterCode:user.code,amountMinor,amount,provider,phone:String(req.body?.mobile_phone||'').trim(),accountName:String(req.body?.mobile_account_name||'').trim()});
+      void sendP2PPushToUser(result.owner_id,{title:'Nouvelle demande d’échange',body:user.display_name+' souhaite échanger '+amount.toLocaleString('fr-FR')+' '+offer.currency_code+'. Appuyez pour examiner la demande.',url:'/app?module=pay&tab=p2p&view=requests',tag:'p2p-request-'+result.request.id}).catch(e=>console.warn('[P2P Push]',e));
+      return res.status(201).json({success:true,request:result.request});
+    } catch(error:any){return res.status(400).json({error:error.message||'Demande impossible.'});}
+  });
+  app.get('/api/pay/p2p/requests', async (req,res) => {
+    try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});return res.json({requests:await NeonP2PMarketStore.listRequests(userId)});}
+    catch(error:any){return res.status(503).json({error:error.message||'Demandes indisponibles.'});}
+  });
+  app.post('/api/pay/p2p/requests/:id/accept', async (req,res) => {
+    try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});const result=await NeonP2PMarketStore.acceptRequest(req.params.id,userId);await masterDb.refreshFinancialBalancesFromNeon();const url='/app?module=pay&tab=p2p&view=exchanges&order='+encodeURIComponent(result.order.id);for(const id of new Set([result.buyer_id,result.seller_id]))void sendP2PPushToUser(id,{title:'Échange protégé prêt',body:'Le montant est mis en sécurité. Vous pouvez poursuivre votre échange Mobile Money.',url,tag:'p2p-match-'+result.order.id}).catch(e=>console.warn('[P2P Push]',e));return res.json({success:true,...result});}
+    catch(error:any){return res.status(400).json({error:error.message||'Acceptation impossible.'});}
+  });
+  app.post('/api/pay/p2p/requests/:id/decline', async (req,res) => {
+    try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});return res.json(await NeonP2PMarketStore.declineRequest(req.params.id,userId));}
+    catch(error:any){return res.status(400).json({error:error.message||'Action impossible.'});}
+  });
+  app.post('/api/pay/p2p/offers/:id/cancel', async (req,res) => {
+    try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});const result=await NeonP2PMarketStore.cancelOffer(req.params.id,userId);await masterDb.refreshFinancialBalancesFromNeon();return res.json(result);}
+    catch(error:any){return res.status(400).json({error:error.message||'Fermeture impossible.'});}
+  });
+  app.get('/api/pay/p2p/disputes', async (req,res) => {
+    try {const userId=escrowActor(req);if(!userId||!isInfiniteUser(userId))return res.status(403).json({error:'Réservé à la supervision.'});return res.json({orders:await NeonP2PMarketStore.listDisputedOrders()});}
+    catch(error:any){return res.status(503).json({error:error.message||'Dossiers indisponibles.'});}
+  });
+  app.get('/api/pay/p2p/push/vapid-public-key', async (_req,res) => {
+    try {return res.json({publicKey:await getP2PVapidPublicKey()});}
+    catch(error:any){return res.status(503).json({error:error.message||'Notifications indisponibles.'});}
+  });
+  app.post('/api/pay/p2p/push/subscribe', async (req,res) => {
+    try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});await saveP2PPushSubscription(userId,req.body?.subscription);return res.json({success:true});}
+    catch(error:any){return res.status(400).json({error:error.message||'Activation impossible.'});}
+  });
+  app.post('/api/pay/p2p/push/test', async (req,res) => {
+    try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});const result=await sendP2PPushToUser(userId,{title:'Certi-Pay est prêt à vous informer',body:'Les alertes P2P sont activées sur cet appareil.',url:'/app?module=pay&tab=p2p',tag:'p2p-push-test'});return res.json({success:true,...result});}
+    catch(error:any){return res.status(400).json({error:error.message||'Envoi test impossible.'});}
+  });
+  app.post('/api/pay/p2p/invest/bridge-token', async (req,res) => {
+    try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});const secret=process.env.CERTI_INVEST_BRIDGE_SECRET;if(!secret)return res.status(503).json({error:'La liaison Certi-Invest sera activée après configuration de sa clé de connexion.'});const expiresAt=Date.now()+5*60*1000;const payload=Buffer.from(JSON.stringify({sub:userId,aud:'certi-invest',scope:'p2p:invest-bridge',exp:expiresAt})).toString('base64url');const signature=createHmac('sha256',secret).update(payload).digest('base64url');return res.json({token:payload+'.'+signature,expires_at:new Date(expiresAt).toISOString(),target:process.env.CERTI_INVEST_URL||null});}
+    catch(error:any){return res.status(500).json({error:error.message||'Jeton indisponible.'});}
+  });
 
   // Active Authenticated User Profile & Balances (Per-Client Session)
   app.get('/api/pay/me', async (req, res) => {
