@@ -29,7 +29,10 @@ const vapidReady = () => {
   return true;
 };
 export class NeonPushStore {
-  static publicKey() { return process.env.VAPID_PUBLIC_KEY || ''; }
+  static publicKey() {
+    const subject = process.env.VAPID_SUBJECT || '';
+    return process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && (/^mailto:|^https:\/\//.test(subject)) ? process.env.VAPID_PUBLIC_KEY : '';
+  }
   static async save(userId: string, subscription: any) {
     await ensureSchema();
     const endpoint = String(subscription?.endpoint || '');
