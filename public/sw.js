@@ -1,5 +1,5 @@
 // Service Worker for CERTIFIED PWA (Auto-Deploy Edition)
-const CACHE_NAME = 'certified-pwa-v6';
+const CACHE_NAME = 'certified-pwa-v7';
 const STATIC_ASSETS = [
   '/favicon.svg',
   '/favicon.png',
@@ -108,4 +108,39 @@ self.addEventListener('fetch', (event) => {
       });
     })
   );
+});
+
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch (_) {
+    payload = { body: event.data ? event.data.text() : '' };
+  }
+  const title = payload.title || 'Certi-Pay';
+  const options = {
+    body: payload.body || 'Une nouvelle information concernant vos échanges est disponible.',
+    icon: payload.icon || '/icon-192.png',
+    badge: payload.badge || '/favicon.svg',
+    tag: payload.tag || 'certipay-p2p',
+    renotify: Boolean(payload.renotify),
+    data: { url: payload.url || '/app?module=pay&tab=p2p' },
+    vibrate: [100, 50, 100]
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || '/app?module=pay&tab=p2p', self.location.origin).href;
+  event.waitUntil((async () => {
+    const clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clientsList) {
+      if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+        await client.focus();
+        if ('navigate' in client) await client.navigate(target);
+        return;
+      }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(target);
+  })());
 });
