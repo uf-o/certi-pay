@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext.js';
-import { Send, QrCode, ShieldCheck, Landmark, BookOpen } from 'lucide-react';
+import { Send, QrCode, ShieldCheck, ArrowLeftRight, BookOpen } from 'lucide-react';
 
 export const MobileFloatingNav: React.FC = () => {
   const {
@@ -26,10 +26,10 @@ export const MobileFloatingNav: React.FC = () => {
       icon: Send
     },
     {
-      id: 'gimac',
-      label: 'GIMAC',
-      badge: 'CEMAC',
-      icon: Landmark
+      id: 'p2p',
+      label: isFr ? 'Retraits P2P' : 'P2P Withdrawals',
+      badge: 'OM / MOMO',
+      icon: ArrowLeftRight
     },
     {
       id: 'receive',
@@ -78,8 +78,8 @@ export const MobileFloatingNav: React.FC = () => {
                   ? (isFr
                       ? "Consulter la Décision d'Agrément Officiel N° 2026/FINTECH/CP-0091-AG & références légales"
                       : "View Official Licensing Decision N° 2026/FINTECH/CP-0091-AG & legal references")
-                  : tab.id === 'gimac'
-                    ? (isFr ? 'GIMACPAY CEMAC (24 Intents & QR BEAC)' : 'GIMACPAY CEMAC (24 Intents & BEAC QR)')
+                  : tab.id === 'p2p'
+                    ? (isFr ? 'Échanges protégés Orange Money / MTN MoMo' : 'Protected Orange Money / MTN MoMo exchanges')
                     : tab.label
               }
               className={`flex-1 min-w-0 relative flex flex-col items-center justify-center min-h-[44px] py-1 px-0.5 sm:px-1 border transition-all cursor-pointer overflow-hidden ${
@@ -92,7 +92,7 @@ export const MobileFloatingNav: React.FC = () => {
                 <Icon className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-[#2563EB]'}`} />
                 <span
                   className={`font-display font-bold uppercase leading-none whitespace-nowrap tracking-tight ${
-                    tab.id === 'principe' || tab.id === 'transfer' || tab.id === 'gimac'
+                    tab.id === 'principe' || tab.id === 'transfer' || tab.id === 'p2p'
                       ? 'text-[7.5px] sm:text-[9.5px]'
                       : 'text-[8px] sm:text-[10px]'
                   }`}
