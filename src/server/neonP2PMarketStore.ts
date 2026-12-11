@@ -56,7 +56,7 @@ export class NeonP2PMarketStore {
 
   static async listOffers(userId:string) {
     const db=getNeonEscrowPool(); await ensureMarketSchema(db);
-    const q=await db.query(`SELECT o.*,
+    const q=await db.query(`SELECT o.id,o.owner_id,o.owner_name,o.owner_code,o.direction,o.offer_format,o.currency_code,o.total_minor,o.total_amount,o.remaining_minor,o.mobile_total_xaf,o.min_tranche_minor,o.max_tranche_minor,o.providers,o.duration_minutes,o.reserve_mode,o.created_at,
       (SELECT COUNT(*)::int FROM public.certified_escrow_orders x WHERE x.status='COMPLETED' AND (x.seller_id=o.owner_id OR x.buyer_id=o.owner_id)) AS completed_trades,
       (SELECT COUNT(*)::int FROM public.certified_escrow_orders x WHERE x.seller_id=o.owner_id OR x.buyer_id=o.owner_id) AS total_trades
       FROM public.certified_p2p_offers o WHERE o.status='OPEN' AND o.remaining_minor>0
