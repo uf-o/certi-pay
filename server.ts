@@ -38,6 +38,7 @@ import { SectorIntelligenceWatchEngine } from './src/server/sectorWatchEngine.js
 import { NeonFinancialStore } from './src/server/neonFinancialStore.js';
 import { NeonAuthStore } from './src/server/neonAuthStore.js';
 import { NeonEscrowStore } from './src/server/neonEscrowStore.js';
+import { NeonPushStore } from './src/server/neonPushStore.js';
 import {
   OpenPaymentsPayoutService,
   RafikiWebhookHandler,
@@ -1733,27 +1734,27 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     catch(error:any){ return res.status(400).json({error:error.message||'Lecture impossible.'}); }
   });
   app.post('/api/pay/escrow/orders/:id/join', async (req,res) => {
-    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const user=masterDb.getUser(userId); if(!user)return res.status(401).json({error:'Compte introuvable.'}); const order=await NeonEscrowStore.joinOrder(req.params.id,userId,user.display_name,user.code); return res.json({success:true,order}); }
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const user=masterDb.getUser(userId); if(!user)return res.status(401).json({error:'Compte introuvable.'}); const order=await NeonEscrowStore.joinOrder(req.params.id,userId,user.display_name,user.code); await NeonPushStore.sendToUser(order.seller_id,pushPayload('Votre offre a été acceptée','Un utilisateur a accepté votre offre de retrait. Consultez les détails et poursuivez l’échange.','escrow_matched',order.id)); return res.json({success:true,order}); }
     catch(error:any){return res.status(400).json({error:error.message||'Impossible de rejoindre cet ordre.'});}
   });
   app.post('/api/pay/escrow/orders/:id/proofs', async (req,res) => {
-    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const {file_name,mime_type,data_base64,transaction_reference,note}=req.body||{}; if(typeof data_base64!=='string'||data_base64.length>7_000_000)return res.status(413).json({error:'Preuve trop volumineuse (maximum 5 Mo).'}); const proof=await NeonEscrowStore.addProof({orderId:req.params.id,userId,fileName:String(file_name||'preuve').slice(0,180),mimeType:String(mime_type||'application/octet-stream'),dataBase64:data_base64,transactionReference:String(transaction_reference||'').slice(0,120),note:String(note||'').slice(0,500)}); return res.status(201).json({success:true,proof});}
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const {file_name,mime_type,data_base64,transaction_reference,note}=req.body||{}; if(typeof data_base64!=='string'||data_base64.length>7_000_000)return res.status(413).json({error:'Preuve trop volumineuse (maximum 5 Mo).'}); const proof=await NeonEscrowStore.addProof({orderId:req.params.id,userId,fileName:String(file_name||'preuve').slice(0,180),mimeType:String(mime_type||'application/octet-stream'),dataBase64:data_base64,transactionReference:String(transaction_reference||'').slice(0,120),note:String(note||'').slice(0,500)}); const order=await NeonEscrowStore.getOrder(req.params.id,userId); await NeonPushStore.sendToUsers([order?.seller_id,order?.buyer_id].filter((id:any)=>id&&id!==userId),pushPayload('Nouvelle preuve Mobile Money','Une preuve de paiement a été ajoutée à votre échange.','escrow_proof',req.params.id)); return res.status(201).json({success:true,proof});}
     catch(error:any){return res.status(400).json({error:error.message||'Enregistrement de la preuve impossible.'});}
   });
   app.post('/api/pay/escrow/orders/:id/confirm', async (req,res) => {
-    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const result=await NeonEscrowStore.confirmSide(req.params.id,userId); await masterDb.refreshFinancialBalancesFromNeon(); return res.json({success:true,...result});}
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const result=await NeonEscrowStore.confirmSide(req.params.id,userId); await masterDb.refreshFinancialBalancesFromNeon(); await notifyEscrowParticipants(result.order,result.released?'Échange P2P terminé':'Confirmation reçue',result.released?'Les deux confirmations sont enregistrées. Les fonds ont été libérés.':'Une confirmation a été enregistrée. Une action reste attendue pour finaliser l’échange.',result.released?'escrow_completed':'escrow_confirmation'); return res.json({success:true,...result});}
     catch(error:any){return res.status(400).json({error:error.message||'Confirmation impossible.'});}
   });
   app.post('/api/pay/escrow/orders/:id/dispute', async (req,res) => {
-    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); return res.json({success:true,order:await NeonEscrowStore.dispute(req.params.id,userId,String(req.body?.reason||'Litige signalé').slice(0,500))});}
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const order=await NeonEscrowStore.dispute(req.params.id,userId,String(req.body?.reason||'Litige signalé').slice(0,500)); await notifyEscrowParticipants(order,'Litige ouvert','Un litige a été signalé. Les fonds restent conservés en séquestre.','escrow_dispute'); return res.json({success:true,order});}
     catch(error:any){return res.status(400).json({error:error.message||'Ouverture du litige impossible.'});}
   });
   app.post('/api/pay/escrow/orders/:id/cancel', async (req,res) => {
-    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const order=await NeonEscrowStore.cancelOpenOrder(req.params.id,userId); await masterDb.refreshFinancialBalancesFromNeon(); return res.json({success:true,order});}
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const order=await NeonEscrowStore.cancelOpenOrder(req.params.id,userId); await masterDb.refreshFinancialBalancesFromNeon(); await NeonPushStore.sendToUser(userId,pushPayload('Offre annulée','Votre offre a été annulée et les fonds réservés ont été restitués.','escrow_cancelled',order.id)); return res.json({success:true,order});}
     catch(error:any){return res.status(400).json({error:error.message||'Annulation impossible.'});}
   });
   app.post('/api/pay/escrow/orders/:id/resolve', async (req,res) => {
-    try { const userId=escrowActor(req); if(!userId || !isInfiniteUser(userId))return res.status(403).json({error:'Réservé à la supervision.'}); const decision=req.body?.decision; if(!['release','refund'].includes(decision))return res.status(400).json({error:'Décision invalide.'}); const result=await NeonEscrowStore.resolveDispute(req.params.id,userId,decision); await masterDb.refreshFinancialBalancesFromNeon(); return res.json({success:true,...result});}
+    try { const userId=escrowActor(req); if(!userId || !isInfiniteUser(userId))return res.status(403).json({error:'Réservé à la supervision.'}); const decision=req.body?.decision; if(!['release','refund'].includes(decision))return res.status(400).json({error:'Décision invalide.'}); const result=await NeonEscrowStore.resolveDispute(req.params.id,userId,decision); await masterDb.refreshFinancialBalancesFromNeon(); await notifyEscrowParticipants(result.order,'Litige résolu',decision==='release'?'La supervision a validé la libération des fonds.':'La supervision a validé le remboursement des fonds.','escrow_resolved'); return res.json({success:true,...result});}
     catch(error:any){return res.status(400).json({error:error.message||'Résolution impossible.'});}
   });
 
@@ -3361,28 +3362,22 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     });
   });
 
-  // BROADCAST NOTIFICATION TO ALL USERS (e.g. 24h Daily Referral Missions)
-  app.post('/api/notifications/broadcast', (req, res) => {
+  // Admin-only broadcast. This endpoint must never be publicly callable.
+  app.post('/api/notifications/broadcast', async (req, res) => {
+    const actor = getAuthUserId(req);
+    if (!actor || !isInfiniteUser(actor)) return res.status(403).json({ success: false, error: 'Accès réservé à la supervision.' });
     try {
-      const { title, body, action_url = '/app?module=pay&tab=referral', type = 'referral_missions_daily' } = req.body;
-      const notification = {
-        id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        type,
-        title: title || '🎁 3 Nouvelles Missions de Parrainage Disponibles !',
-        body: body || 'Invitez vos amis aujourd\'hui et débloquez jusqu\'à 425 CTR et 30 000 FCFA de primes en cash.',
-        timestamp: new Date().toISOString(),
-        read: false,
-        action_url
-      };
-
-      res.json({
-        success: true,
-        notification,
-        message: 'Notification push transmise aux comptes utilisateurs avec succès.'
-      });
+      const title = String(req.body?.title || 'CERTI-PAY').slice(0, 120);
+      const body = String(req.body?.body || 'Une nouvelle information est disponible.').slice(0, 500);
+      const type = String(req.body?.type || 'general').slice(0, 80);
+      const actionUrl = typeof req.body?.action_url === 'string' && req.body.action_url.startsWith('/') ? req.body.action_url : '/app';
+      const notification = { id: 'notif_' + Date.now(), type, title, body, timestamp: new Date().toISOString(), read: false, action_url: actionUrl };
+      const users = masterDb.getAllUsers().map((user: any) => user.id).filter(Boolean);
+      const sent = await NeonPushStore.sendToUsers(users, { title, body, type, url: actionUrl, icon: '/icon-192.png', badge: '/favicon.png' });
+      return res.json({ success: true, notification, sent, message: 'Diffusion Web Push effectuée.' });
     } catch (err: any) {
       console.error('Error broadcasting notification:', err);
-      res.status(500).json({ success: false, error: err.message || 'Internal server error' });
+      return res.status(503).json({ success: false, error: err.message || 'Service de notification indisponible.' });
     }
   });
 
