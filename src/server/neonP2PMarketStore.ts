@@ -74,6 +74,7 @@ export class NeonP2PMarketStore {
     try {
       await c.query('BEGIN'); const q=await c.query("SELECT * FROM public.certified_p2p_offers WHERE id=$1 AND status='OPEN' FOR UPDATE",[p.offerId]); const o=q.rows[0];
       if(!o || o.owner_id===p.requesterId) throw new Error('Cette offre n’est plus disponible.');
+      if(!Number.isSafeInteger(p.amountMinor)||p.amountMinor<=0||!Number.isFinite(p.amount)||p.amount<=0)throw new Error('Montant demandé invalide.');
       if(!o.providers.includes(p.provider)) throw new Error('Ce réseau Mobile Money n’est pas proposé.');
       if(p.amountMinor<Number(o.min_tranche_minor)||p.amountMinor>Number(o.max_tranche_minor)||p.amountMinor>Number(o.remaining_minor)) throw new Error('Le montant demandé est hors des limites de cette offre.');
       if(o.direction==='BUY_CERTI' && (!p.phone || !p.accountName)) throw new Error('Indiquez le numéro et le nom du compte Mobile Money qui recevra le paiement.');
