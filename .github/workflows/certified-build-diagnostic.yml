@@ -2,7 +2,7 @@ name: CERTIFIED Build Diagnostic
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'fix/p2p-withdrawals-audit']
   pull_request:
     branches: [main]
   workflow_dispatch:
