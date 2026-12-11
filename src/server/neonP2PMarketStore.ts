@@ -82,7 +82,7 @@ export class NeonP2PMarketStore {
 
   static async listRequests(userId:string) {
     const db=getNeonEscrowPool(); await ensureMarketSchema(db);
-    const q=await db.query(`SELECT r.id,r.offer_id,r.requester_id,r.requester_name,r.requester_code,r.amount_minor,r.app_amount,r.mobile_amount_xaf,r.provider,r.mobile_phone,r.mobile_account_name,r.status AS request_status,r.order_id,r.created_at,
+    const q=await db.query(`SELECT r.id,r.offer_id,r.requester_id,r.requester_name,r.requester_code,r.amount_minor,r.app_amount,r.mobile_amount_xaf,r.provider,r.status AS request_status,r.order_id,r.created_at,
       o.owner_id,o.owner_name,o.direction,o.currency_code,o.offer_format
       FROM public.certified_p2p_offer_requests r JOIN public.certified_p2p_offers o ON o.id=r.offer_id
       WHERE o.owner_id=$1 OR r.requester_id=$1 ORDER BY r.created_at DESC LIMIT 150`,[userId]); return q.rows;
