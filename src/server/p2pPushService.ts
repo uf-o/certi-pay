@@ -87,7 +87,7 @@ export async function getP2PVapidPublicKey() {
 }
 
 function isTrustedPushEndpoint(endpoint:string) {
-  try {const host=new URL(endpoint).hostname.toLowerCase();return host==='fcm.googleapis.com'||host==='web.push.apple.com'||host.endsWith('.push.services.mozilla.com')||host.endsWith('.notify.windows.com');}catch{return false;}
+  try {const host=new URL(endpoint).hostname.toLowerCase();return host==='fcm.googleapis.com'||host==='web.push.apple.com'||host==='push.services.mozilla.com'||host.endsWith('.push.services.mozilla.com')||host.endsWith('.notify.windows.com');}catch{return false;}
 }
 
 export async function saveP2PPushSubscription(userId:string,subscription:any) {
