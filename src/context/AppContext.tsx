@@ -174,8 +174,8 @@ interface AppContextType {
   convertCurrency: (amount: number, fromCurrency: string, toCurrency?: string) => number;
   formatCurrencyAmount: (amount: number, currencyCode?: string) => string;
   getTotalPortfolioInCurrency: (targetCurrency?: string) => { total: number; formatted: string; totalUsd: number };
-  payTab: 'swap' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill';
-  setPayTab: (tab: 'swap' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill') => void;
+  payTab: 'swap' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill' | 'payout';
+  setPayTab: (tab: 'swap' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill' | 'payout') => void;
   showPayHubTour: boolean;
   setShowPayHubTour: (show: boolean) => void;
   balances: UserBalance[];

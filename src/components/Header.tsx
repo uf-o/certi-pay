@@ -60,6 +60,7 @@ export const Header: React.FC = () => {
   // Services P2P & Passerelles de Certi-Pay
   const p2pTabs = [
     { id:'principe', num:1, code:'P-01', label:isFr?'Principe':'Principle', fullLabel:isFr?'1. Principe — Monétique 100 % Cashless':'1. Principle — 100% Cashless Monetic', desc:isFr?'Pourquoi adopter Certi-Pay et les paiements dématérialisés':'Why choose Certi-Pay and cashless digital transactions', icon:BookOpen, badge:'CASHLESS' },
+    { id:'payout', num:12, code:'P-12', label:isFr?'Retraits':'Withdrawals', fullLabel:isFr?'12. Retraits P2P':'12. P2P Withdrawals', desc:isFr?'Ordres Mobile Money, échanges, suivi et litiges sécurisés':'Mobile Money orders, exchanges, tracking and escrow disputes', icon:ListOrdered, badge:'ESCROW' },
     { id:'transfer', num:2, code:'P-02', label:isFr?'Virement P2P':'P2P Transfer', fullLabel:isFr?'2. Virement P2P':'2. P2P Transfer', desc:isFr?'Transfert entre comptes Certi Pay':'Transfers between Certi Pay accounts', icon:Send, badge:'P2P' },
     { id:'swap', num:3, code:'P-03', label:isFr?'Conversion':'Conversion', fullLabel:isFr?'3. Conversion':'3. Currency exchange', desc:isFr?'Conversion multidevises instantanée':'Instant multi-currency conversion', icon:ArrowRightLeft, badge:'FX' },
     { id:'payment_link', num:4, code:'P-04', label:isFr?'Liens de paiement':'Pay Links', fullLabel:isFr?'4. Liens de paiement':'4. Pay Links', desc:isFr?'Créer et réclamer un lien de paiement':'Create and claim payment links', icon:Link2, badge:'LIENS' },

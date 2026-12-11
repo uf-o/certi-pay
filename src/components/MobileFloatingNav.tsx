@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext.js';
-import { Send, QrCode, ShieldCheck, Link2, BookOpen } from 'lucide-react';
+import { Send, QrCode, ShieldCheck, Link2, Banknote } from 'lucide-react';
 
 export const MobileFloatingNav: React.FC = () => {
   const {
@@ -14,10 +14,10 @@ export const MobileFloatingNav: React.FC = () => {
 
   const mobileP2pTabs = [
     {
-      id: 'principe',
-      label: isFr ? 'Principe' : 'Principle',
-      badge: '100%',
-      icon: BookOpen
+      id: 'payout',
+      label: isFr ? 'Retraits' : 'Withdrawals',
+      badge: 'ESCROW',
+      icon: Banknote
     },
     {
       id: 'transfer',
@@ -92,7 +92,7 @@ export const MobileFloatingNav: React.FC = () => {
                 <Icon className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-[#2563EB]'}`} />
                 <span
                   className={`font-display font-bold uppercase leading-none whitespace-nowrap tracking-tight ${
-                    tab.id === 'principe' || tab.id === 'transfer' || tab.id === 'payment_link'
+                    tab.id === 'payout' || tab.id === 'transfer' || tab.id === 'payment_link'
                       ? 'text-[7.5px] sm:text-[9.5px]'
                       : 'text-[8px] sm:text-[10px]'
                   }`}
