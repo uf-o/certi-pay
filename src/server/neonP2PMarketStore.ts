@@ -162,6 +162,13 @@ export class NeonP2PMarketStore {
     } catch(e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
   }
 
+  static async getPublicCompletedOrder(orderId:string) {
+    const db=getNeonEscrowPool(); await ensureNeonEscrowSchema(db);
+    const q=await db.query(`SELECT id,seller_name,buyer_name,currency_code,app_amount,mobile_amount_xaf,provider,created_at
+      FROM public.certified_escrow_orders WHERE id=$1 AND status='COMPLETED'`,[orderId]);
+    return q.rows[0]||null;
+  }
+
   static async listDisputedOrders() {
     const db=getNeonEscrowPool();
     const q=await db.query("SELECT id,seller_id,seller_name,buyer_id,buyer_name,currency_code,app_amount,mobile_amount_xaf,provider,status,expires_at,dispute_reason FROM public.certified_escrow_orders WHERE status='DISPUTED' ORDER BY updated_at ASC LIMIT 200");
