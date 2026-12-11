@@ -107,7 +107,7 @@ export const PayoutEscrowHub:React.FC<{language?:string;currentUserId?:string}>=
  };
  const testPush=async()=>action(async()=>{await api('/push/test','POST',{});},fr?'Alerte test envoyée.':'Test alert sent.');
  const requestBridge=async()=>action(async()=>{const d=await api('/invest/bridge-token','POST',{});setBridgeToken(d.token);setBridgeTarget(d.target||'');},fr?'Jeton de liaison temporaire créé.':'Temporary bridge token created.');
- const shareSuccess=(o:Order)=>share('Échange réussi Certi-Pay',fr?'Échange réussi avec protection Certi-Pay • '+o.app_amount.toLocaleString('fr-FR')+' '+o.currency_code+' • '+providerLabel(o.provider):'Successful protected Certi-Pay exchange • '+o.app_amount.toLocaleString()+' '+o.currency_code+' • '+providerLabel(o.provider),window.location.origin+'/app?module=pay&tab=p2p');
+ const shareSuccess=(o:Order)=>share('Échange réussi Certi-Pay',fr?'Échange réussi avec protection Certi-Pay • '+o.app_amount.toLocaleString('fr-FR')+' '+o.currency_code+' • '+providerLabel(o.provider):'Successful protected Certi-Pay exchange • '+o.app_amount.toLocaleString()+' '+o.currency_code+' • '+providerLabel(o.provider),window.location.origin+'/api/pay/p2p/orders/'+encodeURIComponent(o.id)+'/share');
  const isAdmin=Boolean(currentUser?.is_infinite||currentUser?.is_superadmin||currentUser?.role==='SUPERADMIN');
  const pendingRequests=requests.filter(r=>r.owner_id===currentUserId&&r.request_status==='PENDING');
  
