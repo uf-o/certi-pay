@@ -174,8 +174,8 @@ interface AppContextType {
   convertCurrency: (amount: number, fromCurrency: string, toCurrency?: string) => number;
   formatCurrencyAmount: (amount: number, currencyCode?: string) => string;
   getTotalPortfolioInCurrency: (targetCurrency?: string) => { total: number; formatted: string; totalUsd: number };
-  payTab: 'swap' | 'gimac' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill';
-  setPayTab: (tab: 'swap' | 'gimac' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill') => void;
+  payTab: 'swap' | 'gimac' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'p2p' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill';
+  setPayTab: (tab: 'swap' | 'gimac' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'p2p' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill') => void;
   showPayHubTour: boolean;
   setShowPayHubTour: (show: boolean) => void;
   balances: UserBalance[];
@@ -982,7 +982,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (data.postStudioAsset) setPostStudioAsset(data.postStudioAsset);
         if (data.userDossiers) setUserDossiers(data.userDossiers);
         if (data.payTab) {
-          if (['swan', 'offramp', 'guarantee', 'swan_guide'].includes(data.payTab)) {
+          if (data.payTab === 'payout') {\n            setPayTab('p2p');\n          } else if (['swan', 'offramp', 'guarantee', 'swan_guide'].includes(data.payTab)) {
             setPayTab('swap');
           } else {
             setPayTab(data.payTab);
