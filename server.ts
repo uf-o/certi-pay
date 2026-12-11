@@ -1849,6 +1849,34 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});const result=await NeonP2PMarketStore.cancelOffer(req.params.id,userId);await masterDb.refreshFinancialBalancesFromNeon();return res.json(result);}
     catch(error:any){return res.status(400).json({error:error.message||'Fermeture impossible.'});}
   });
+  // Public, privacy-safe share card for completed P2P exchanges (no phone numbers or account details).
+  app.get('/api/pay/p2p/orders/:id/share', async (req,res) => {
+    try {
+      const order=await NeonP2PMarketStore.getPublicCompletedOrder(req.params.id);
+      if(!order)return res.status(404).send('Échange introuvable ou non terminé.');
+      const amount=Number(order.app_amount).toLocaleString('fr-FR')+' '+order.currency_code;
+      const network=order.provider==='MTN_MOMO'?'MTN MoMo':'Orange Money';
+      const description=amount+' échangés via '+network+'. Confirmation mutuelle enregistrée par Certi-Pay.';
+      const origin=String(req.headers['x-forwarded-proto']||req.protocol).split(',')[0]+'://'+req.get('host');
+      const imageUrl=origin+'/api/pay/p2p/orders/'+encodeURIComponent(req.params.id)+'/share-card.svg';
+      res.setHeader('Cache-Control','public, max-age=300');
+      res.setHeader('Content-Type','text/html; charset=utf-8');
+      return res.send('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Échange réussi avec protection Certi-Pay</title><meta name="description" content="'+description+'"><meta property="og:type" content="website"><meta property="og:site_name" content="Certi-Pay"><meta property="og:title" content="Échange réussi avec protection Certi-Pay"><meta property="og:description" content="'+description+'"><meta property="og:image" content="'+imageUrl+'"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"></head><body style="margin:0;background:#f8fafc;font-family:Arial,sans-serif;color:#0f172a"><main style="max-width:640px;margin:48px auto;padding:32px;background:white;border:1px solid #e2e8f0;border-radius:18px"><p style="color:#2563eb;font-weight:bold;letter-spacing:2px">CERTI-PAY</p><h1>Échange réussi avec protection Certi-Pay</h1><h2>'+amount+'</h2><p>'+network+'</p><p>Les deux confirmations ont été enregistrées. Aucun numéro privé n’est affiché sur cette fiche.</p><a href="'+origin+'/app?module=pay&tab=p2p">Découvrir les Retraits P2P</a></main></body></html>');
+    } catch(error:any){return res.status(503).send(error.message||'Fiche de partage indisponible.');}
+  });
+  app.get('/api/pay/p2p/orders/:id/share-card.svg', async (req,res) => {
+    try {
+      const order=await NeonP2PMarketStore.getPublicCompletedOrder(req.params.id);
+      if(!order)return res.status(404).end();
+      const amount=Number(order.app_amount).toLocaleString('fr-FR')+' '+order.currency_code;
+      const network=order.provider==='MTN_MOMO'?'MTN MoMo':'Orange Money';
+      const safe=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+      res.setHeader('Content-Type','image/svg+xml; charset=utf-8');
+      res.setHeader('Cache-Control','public, max-age=300');
+      return res.send('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#0f172a"/><rect x="64" y="64" width="1072" height="502" rx="28" fill="#fff"/><rect x="64" y="64" width="18" height="502" rx="9" fill="#2563eb"/><text x="120" y="155" font-family="Arial,sans-serif" font-size="28" font-weight="700" letter-spacing="5" fill="#2563eb">CERTI-PAY</text><text x="120" y="245" font-family="Arial,sans-serif" font-size="48" font-weight="700" fill="#0f172a">Échange réussi</text><text x="120" y="315" font-family="Arial,sans-serif" font-size="30" fill="#475569">Protection Certi-Pay · confirmation mutuelle</text><text x="120" y="420" font-family="Arial,sans-serif" font-size="62" font-weight="700" fill="#2563eb">'+safe(amount)+'</text><text x="120" y="485" font-family="Arial,sans-serif" font-size="28" fill="#475569">'+safe(network)+'</text><rect x="820" y="115" width="250" height="58" rx="29" fill="#dcfce7"/><text x="945" y="153" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="#166534">ÉCHANGE RÉUSSI</text></svg>');
+    } catch(_){return res.status(503).end();}
+  });
+
   app.get('/api/pay/p2p/disputes', async (req,res) => {
     try {const userId=escrowActor(req);if(!userId||!isInfiniteUser(userId))return res.status(403).json({error:'Réservé à la supervision.'});return res.json({orders:await NeonP2PMarketStore.listDisputedOrders()});}
     catch(error:any){return res.status(503).json({error:error.message||'Dossiers indisponibles.'});}
