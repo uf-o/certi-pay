@@ -64,9 +64,10 @@ export const PayoutEscrowHub:React.FC<{language?:string;currentUserId?:string}>=
  const joinLegacyOrder=(o:Order)=>action(async()=>{await escrowApi('/orders/'+o.id+'/join','POST',{});const d=await escrowApi('/orders/'+o.id);setSelected(d.order);setTab('exchanges');},fr?'Échange démarré. Le montant est mis en sécurité.':'Exchange started. The amount is protected.');
  const cancelLegacyOrder=(o:Order)=>action(async()=>{await escrowApi('/orders/'+o.id+'/cancel','POST',{});await refreshPayData?.();},fr?'Ordre annulé et montant restitué.':'Order cancelled and amount returned.');
  const sendRequest=()=>selectedOffer&&action(async()=>{
-   await api('/offers/'+selectedOffer.id+'/requests','POST',{amount:Number(requestAmount),provider:requestProvider,mobile_phone:requestPhone,mobile_account_name:requestName});
+   const result=await api('/offers/'+selectedOffer.id+'/requests','POST',{amount:Number(requestAmount),provider:requestProvider,mobile_phone:requestPhone,mobile_account_name:requestName});
    setSelectedOffer(null);setTab('exchanges');
- },fr?'Votre demande a été envoyée. Le membre sera averti immédiatement.':'Your request was sent. The member will be notified.');
+   if(result.order?.id){const detail=await escrowApi('/orders/'+result.order.id);setSelected(detail.order);}
+ },fr?'Votre demande a été envoyée.':'Your request was sent.');
  const publish=()=>action(async()=>{
    await api('/offers','POST',{direction,format,currency,total_amount:Number(totalAmount),mobile_total_xaf:Number(mobileTotal),min_amount:format==='SINGLE'?Number(totalAmount):Number(minAmount),max_amount:format==='SINGLE'?Number(totalAmount):Number(maxAmount),providers,mobile_phone:direction==='SELL_CERTI'?phone:'',mobile_account_name:direction==='SELL_CERTI'?accountName:'—',duration_minutes:Number(duration),reserve_mode:direction==='SELL_CERTI'?reserveMode:'PER_REQUEST'});
    setTab('direct');setTotalAmount('');setMobileTotal('');setNotice(fr?'Votre offre est publiée.':'Your offer is live.');
