@@ -1,5 +1,5 @@
 // Service Worker for CERTIFIED PWA
-const CACHE_NAME = 'certified-pwa-v5';
+const CACHE_NAME = 'certified-pwa-v6';
 const STATIC_ASSETS = [
   '/favicon.svg',
   '/favicon.png',
@@ -42,6 +42,50 @@ self.addEventListener('message', (event) => {
       caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
     );
   }
+});
+
+
+// Display server-sent Web Push messages while the app is not open.
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch (_) {
+    payload = { body: event.data ? event.data.text() : '' };
+  }
+  const title = String(payload.title || 'CERTI-PAY');
+  const options = {
+    body: String(payload.body || 'Une mise à jour de votre activité P2P est disponible.'),
+    icon: payload.icon || '/icon-192.png',
+    badge: payload.badge || '/favicon.png',
+    tag: String(payload.tag || payload.type || 'certi-pay-update'),
+    renotify: Boolean(payload.renotify),
+    data: {
+      url: typeof payload.url === 'string' && payload.url.startsWith('/') ? payload.url : '/',
+      orderId: payload.orderId || null,
+      type: payload.type || 'general'
+    },
+    actions: Array.isArray(payload.actions) ? payload.actions.slice(0, 2) : []
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = event.notification.data && event.notification.data.url
+    ? event.notification.data.url
+    : '/';
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) {
+      if ('focus' in client) {
+        await client.focus();
+        if ('navigate' in client && target !== '/') await client.navigate(target);
+        return;
+      }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(target);
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
