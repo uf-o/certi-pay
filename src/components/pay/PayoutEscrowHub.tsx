@@ -110,7 +110,8 @@ export const PayoutEscrowHub:React.FC<{language?:string;currentUserId?:string}>=
  const myOffers=offers.filter(o=>o.owner_id===currentUserId);
  const visibleOffers=offers.filter(o=>o.offer_format==='SINGLE'&&o.direction===filter);
  const longOffers=offers.filter(o=>o.offer_format==='LONG_TERM'&&o.direction===filter);
- const minorToAmount=(v:number,c:string)=>Number(v||0)/Math.pow(10,['USD','EUR','GBP'].includes(c)?2:0);\n const money=(v:number,c:string)=>new Intl.NumberFormat(fr?'fr-FR':'en-US',{maximumFractionDigits:2}).format(Number(v||0))+' '+c;
+ const minorToAmount=(v:number,c:string)=>Number(v||0)/Math.pow(10,['USD','EUR','GBP'].includes(c)?2:0);
+ const money=(v:number,c:string)=>new Intl.NumberFormat(fr?'fr-FR':'en-US',{maximumFractionDigits:2}).format(Number(v||0))+' '+c;
  const trust=(o:Offer)=>Number(o.total_trades)>0?Math.round(Number(o.completed_trades)/Number(o.total_trades)*100):null;
  const statusColor=(s:string)=>s==='COMPLETED'?'text-emerald-700 bg-emerald-50 border-emerald-200':s==='DISPUTED'?'text-amber-800 bg-amber-50 border-amber-200':'text-blue-700 bg-blue-50 border-blue-200';
  const offerCard=(o:Offer)=>(
