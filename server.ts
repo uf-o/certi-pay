@@ -1868,7 +1868,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const amount=Number(order.app_amount).toLocaleString('fr-FR')+' '+order.currency_code;
       const network=order.provider==='MTN_MOMO'?'MTN MoMo':'Orange Money';
       const description=amount+' échangés via '+network+'. Confirmation mutuelle enregistrée par Certi-Pay.';
-      const origin=String(req.headers['x-forwarded-proto']||req.protocol).split(',')[0]+'://'+req.get('host');
+      const forwardedProto=String(req.headers['x-forwarded-proto']||req.protocol).split(',')[0].trim().toLowerCase();const protocol=forwardedProto==='https'?'https':'http';const safeHost=String(req.get('host')||'').replace(/[^a-zA-Z0-9.:-]/g,'');if(!safeHost)return res.status(400).send('Hôte invalide.');const origin=protocol+'://'+safeHost;
       const imageUrl=origin+'/api/pay/p2p/orders/'+encodeURIComponent(req.params.id)+'/share-card.svg';
       res.setHeader('Cache-Control','public, max-age=300');
       res.setHeader('Content-Type','text/html; charset=utf-8');
