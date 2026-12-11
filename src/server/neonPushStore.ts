@@ -25,20 +25,39 @@ const vapidReady = () => {
   const privateKey = process.env.VAPID_PRIVATE_KEY || '';
   const subject = process.env.VAPID_SUBJECT || '';
   if (!publicKey || !privateKey || !/^mailto:|^https:\/\//.test(subject)) return false;
-  webpush.setVapidDetails(subject, publicKey, privateKey);
-  return true;
+  try {
+    webpush.setVapidDetails(subject, publicKey, privateKey);
+    return true;
+  } catch (error: any) {
+    console.warn('[WebPush] Invalid VAPID configuration:', error?.message || error);
+    return false;
+  }
+};
+const isAllowedPushEndpoint = (value: string) => {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    const allowedHost = host === 'fcm.googleapis.com'
+      || host === 'web.push.apple.com'
+      || host === 'push.services.mozilla.com'
+      || host === 'updates.push.services.mozilla.com'
+      || host.endsWith('.push.services.mozilla.com')
+      || host.endsWith('.notify.windows.com');
+    return url.protocol === 'https:' && !url.username && !url.password && allowedHost;
+  } catch {
+    return false;
+  }
 };
 export class NeonPushStore {
   static publicKey() {
-    const subject = process.env.VAPID_SUBJECT || '';
-    return process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && (/^mailto:|^https:\/\//.test(subject)) ? process.env.VAPID_PUBLIC_KEY : '';
+    return vapidReady() ? (process.env.VAPID_PUBLIC_KEY || '') : '';
   }
   static async save(userId: string, subscription: any) {
     await ensureSchema();
     const endpoint = String(subscription?.endpoint || '');
     const p256dh = String(subscription?.keys?.p256dh || '');
     const auth = String(subscription?.keys?.auth || '');
-    if (!/^https:\/\//.test(endpoint) || endpoint.length > 4096 || !p256dh || !auth || p256dh.length > 256 || auth.length > 256) throw new Error('Abonnement push invalide.');
+    if (!isAllowedPushEndpoint(endpoint) || endpoint.length > 4096 || !p256dh || !auth || p256dh.length > 256 || auth.length > 256) throw new Error('Abonnement push invalide ou fournisseur non pris en charge.');
     await db().query(`INSERT INTO public.certified_push_subscriptions(user_id,endpoint,p256dh,auth,expiration_time)
       VALUES($1,$2,$3,$4,$5) ON CONFLICT(endpoint) DO UPDATE SET user_id=EXCLUDED.user_id,p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,expiration_time=EXCLUDED.expiration_time,updated_at=now()`,
       [userId, endpoint, p256dh, auth, subscription.expirationTime ? Number(subscription.expirationTime) : null]);
