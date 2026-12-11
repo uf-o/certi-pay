@@ -174,11 +174,14 @@ interface AppContextType {
   convertCurrency: (amount: number, fromCurrency: string, toCurrency?: string) => number;
   formatCurrencyAmount: (amount: number, currencyCode?: string) => string;
   getTotalPortfolioInCurrency: (targetCurrency?: string) => { total: number; formatted: string; totalUsd: number };
-  payTab: 'swap' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill';
-  setPayTab: (tab: 'swap' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill') => void;
+  payTab: 'swap' | 'gimac' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill';
+  setPayTab: (tab: 'swap' | 'gimac' | 'payment_link' | 'principe' | 'budget' | 'network' | 'referral' | 'transfer' | 'receive' | 'history' | 'profile' | 'updates' | 'formation' | 'merchants' | 'aid' | 'guarantee' | 'swan' | 'offramp' | 'ilp' | 'refill') => void;
   showPayHubTour: boolean;
   setShowPayHubTour: (show: boolean) => void;
   balances: UserBalance[];
+  isBalanceBlurred: boolean;
+  setIsBalanceBlurred: (hidden: boolean) => void;
+  toggleBalanceBlurred: () => void;
   moneticCreditXaf: number;
   currencies: Currency[];
   transactions: Transaction[];
@@ -242,6 +245,7 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 const SESSION_USER_ID_KEY = 'certified_active_user_id';
 const DEFAULT_USER_ID = '';
 const AUTO_WALKTHROUGH_STORAGE_KEY = 'certified_auto_walkthrough_enabled';
+const BALANCE_BLUR_STORAGE_KEY = 'certipay_balance_blurred';
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   // Navigation & UI
@@ -266,6 +270,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const [module, setModule] = useState<ModuleType>('pay');
   const [language, setLanguage] = useState<LanguageCode>('en');
+  const [isBalanceBlurred, setIsBalanceBlurredState] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && localStorage.getItem(BALANCE_BLUR_STORAGE_KEY) === 'true';
+    } catch (_) {
+      return false;
+    }
+  });
+  const setIsBalanceBlurred = useCallback((blurred: boolean) => {
+    setIsBalanceBlurredState(blurred);
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(BALANCE_BLUR_STORAGE_KEY, blurred ? 'true' : 'false');
+      }
+    } catch (_) {}
+  }, []);
+  const toggleBalanceBlurred = useCallback(() => {
+    setIsBalanceBlurredState(prev => {
+      const next = !prev;
+      try {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(BALANCE_BLUR_STORAGE_KEY, next ? 'true' : 'false');
+        }
+      } catch (_) {}
+      return next;
+    });
+  }, []);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [showDataModal, setShowDataModal] = useState(false);
   const [showGoogleAuthModal, setShowGoogleAuthModal] = useState(false);
@@ -1241,10 +1271,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             const serverFriends: ReferredFriend[] = Array.isArray(refRes.recentReferrals) ? refRes.recentReferrals : [];
             const claimedSet = new Set<string>(Array.isArray(refRes.claimedMissionIds) ? refRes.claimedMissionIds : []);
             setReferralState(prev => {
-              const mergedCount = Math.max(prev.totalFriendsInvited || 0, Number(refRes.totalFriendsInvited) || 0, serverFriends.length);
-              const existingCodes = new Set(serverFriends.map(f => f.code));
-              const localOnly = (prev.recentReferrals || []).filter(f => f?.code && !existingCodes.has(f.code));
+              const isSameUser = prev.userId === meRes.user.id;
+              const baseCount = isSameUser ? (prev.totalFriendsInvited || 0) : 0;
+              const existingKeys = new Set(
+                serverFriends.flatMap(f => [f.referred_user_id, f.code, f.id].filter(Boolean) as string[])
+              );
+              const localOnly = isSameUser
+                ? (prev.recentReferrals || []).filter(
+                    f => f && !existingKeys.has(f.referred_user_id || '') && !existingKeys.has(f.code) && !existingKeys.has(f.id)
+                  )
+                : [];
               const mergedFriends = [...serverFriends, ...localOnly];
+              const mergedCount = Math.max(baseCount, Number(refRes.totalFriendsInvited) || 0, mergedFriends.length);
               const tierCalc = computeTierProgress(mergedCount);
               const updatedMissions = (prev.dailyMissions || []).map(m => {
                 const isServerClaimed = claimedSet.has(m.id) || m.isClaimed;
@@ -1264,7 +1302,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 userId: meRes.user.id,
                 referralCode: meRes.user.code || refRes.referralCode || prev.referralCode,
                 totalFriendsInvited: mergedCount,
-                totalEarningsCtr: Math.max(prev.totalEarningsCtr || 0, Number(refRes.totalEarningsCtr) || 0),
+                totalEarningsCtr: Math.max(isSameUser ? (prev.totalEarningsCtr || 0) : 0, Number(refRes.totalEarningsCtr) || 0),
                 tier: tierCalc.tier,
                 tierProgress: tierCalc.tierProgress,
                 nextTierTarget: tierCalc.nextTierTarget,
@@ -1411,7 +1449,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     persistUserWorkspace({ payTab: tab });
     if (
       activeUserIdRef.current &&
-      ['history', 'transfer', 'receive', 'payment_link', 'swap'].includes(tab)
+      ['history', 'transfer', 'receive', 'gimac', 'payment_link', 'swap', 'referral'].includes(tab)
     ) {
       void fetchPayDataForSession(activeUserIdRef.current);
     }
@@ -3118,6 +3156,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         showPayHubTour: false,
         setShowPayHubTour: () => {},
         balances,
+        isBalanceBlurred,
+        setIsBalanceBlurred,
+        toggleBalanceBlurred,
         moneticCreditXaf,
         currencies,
         transactions,

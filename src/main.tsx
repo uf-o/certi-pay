@@ -51,7 +51,13 @@ if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
 
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (hadController) {
-        window.dispatchEvent(new CustomEvent('certipay:sw-update-detected'));
+        window.dispatchEvent(new CustomEvent('certipay:sw-update-detected', { detail: { reason: 'controllerchange' } }));
+      }
+    });
+
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event?.data?.type === 'CERTIPAY_SW_ACTIVATED' && hadController) {
+        window.dispatchEvent(new CustomEvent('certipay:sw-update-detected', { detail: { reason: 'sw_activated' } }));
       }
     });
 
@@ -59,21 +65,25 @@ if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
       .register('/sw.js', { updateViaCache: 'none' })
       .then((registration) => {
         if (registration.waiting) {
-          window.dispatchEvent(new CustomEvent('certipay:sw-update-detected'));
+          registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+          window.dispatchEvent(new CustomEvent('certipay:sw-update-detected', { detail: { reason: 'waiting' } }));
         }
         registration.addEventListener('updatefound', () => {
           const installing = registration.installing;
           if (!installing) return;
           installing.addEventListener('statechange', () => {
             if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-              window.dispatchEvent(new CustomEvent('certipay:sw-update-detected'));
+              installing.postMessage({ type: 'SKIP_WAITING' });
+              window.dispatchEvent(new CustomEvent('certipay:sw-update-detected', { detail: { reason: 'installed' } }));
             }
           });
         });
+        void registration.update().catch(() => {});
       })
       .catch((err) => {
         console.warn('Service worker registration failed:', err);
       });
   });
 }
+
 

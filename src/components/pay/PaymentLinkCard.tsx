@@ -17,7 +17,9 @@ import {
   MessageSquare,
   Wallet,
   Receipt,
-  Info
+  Info,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 interface PaymentLinkCardProps {
@@ -59,6 +61,8 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
     balances = [],
     currencies = [],
     formatCurrencyAmount,
+    isBalanceBlurred,
+    toggleBalanceBlurred,
     language
   } = useApp() as any;
 
@@ -386,9 +390,21 @@ export const PaymentLinkCard: React.FC<PaymentLinkCardProps> = ({
               </div>
 
               <div className="flex items-center space-x-3 text-[10px]">
-                <span className="text-[#64748B] font-mono">
-                  {isFr ? 'Solde disponible :' : 'Available balance:'}{' '}
-                  <strong className="text-[#0F172A] font-bold">{availableBalanceStr} {currency}</strong>
+                <span className="text-[#64748B] font-mono inline-flex items-center gap-1.5">
+                  <span>{isFr ? 'Solde disponible :' : 'Available balance:'}</span>
+                  <strong className={`text-[#0F172A] font-bold transition-all duration-200 ${isBalanceBlurred ? 'blur-[5px] select-none' : ''}`}>
+                    {availableBalanceStr} {currency}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={toggleBalanceBlurred}
+                    aria-pressed={isBalanceBlurred}
+                    aria-label={isBalanceBlurred ? (isFr ? 'Déflouter le solde' : 'Show balance') : (isFr ? 'Flouter le solde' : 'Blur balance')}
+                    title={isBalanceBlurred ? (isFr ? 'Déflouter le solde' : 'Show balance') : (isFr ? 'Flouter le solde' : 'Blur balance')}
+                    className="p-0.5 text-[#64748B] hover:text-[#2563EB] cursor-pointer"
+                  >
+                    {isBalanceBlurred ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                  </button>
                 </span>
                 <div className="text-[#059669] font-bold uppercase flex items-center space-x-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />

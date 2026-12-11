@@ -14,6 +14,7 @@ interface AppUpdateState {
   updateAvailable: boolean;
   isChecking: boolean;
   isUpdating: boolean;
+  autoDeploying: boolean;
   isStandaloneApp: boolean;
   currentVersion: string | null;
   latestVersion: string | null;
@@ -22,10 +23,14 @@ interface AppUpdateState {
   dismissed: boolean;
 }
 
+const AUTO_UPDATE_GUARD_KEY = 'certipay_auto_upd_guard';
+const ACTIVE_VERSION_STORAGE_KEY = 'certipay_active_app_version';
+
 const state: AppUpdateState = {
   updateAvailable: false,
   isChecking: false,
   isUpdating: false,
+  autoDeploying: false,
   isStandaloneApp: false,
   currentVersion: null,
   latestVersion: null,
@@ -37,6 +42,7 @@ const state: AppUpdateState = {
 const listeners = new Set<() => void>();
 let initialized = false;
 let lastAutoCheckAt = 0;
+let autoDeployTimer: number | null = null;
 
 function notifyListeners() {
   listeners.forEach((listener) => listener());
@@ -71,6 +77,54 @@ function getRunningAssetScript(): string | null {
   return null;
 }
 
+function canAutoDeployForTarget(targetKey: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = sessionStorage.getItem(AUTO_UPDATE_GUARD_KEY);
+    const now = Date.now();
+    if (raw) {
+      const parsed = JSON.parse(raw) as { target?: string; ts?: number };
+      const ts = Number(parsed?.ts || 0);
+      if (now - ts < 20000) {
+        return false;
+      }
+      if (parsed?.target && targetKey && parsed.target === targetKey && now - ts < 120000) {
+        return false;
+      }
+    }
+    return true;
+  } catch (_) {
+    return true;
+  }
+}
+
+function recordAutoDeployGuard(targetKey: string) {
+  try {
+    sessionStorage.setItem(
+      AUTO_UPDATE_GUARD_KEY,
+      JSON.stringify({ target: targetKey, ts: Date.now() })
+    );
+  } catch (_) {}
+}
+
+function scheduleAutoDeploy(targetKey: string) {
+  if (typeof window === 'undefined' || state.isUpdating || autoDeployTimer !== null) return;
+  if (!canAutoDeployForTarget(targetKey)) return;
+
+  recordAutoDeployGuard(targetKey);
+  setState({
+    updateAvailable: true,
+    dismissed: false,
+    autoDeploying: true,
+    statusText: 'Nouvelle version publiée détectée — déploiement automatique…'
+  });
+
+  autoDeployTimer = window.setTimeout(() => {
+    autoDeployTimer = null;
+    void applyAppUpdate();
+  }, 1100);
+}
+
 async function checkServiceWorkerUpdates(): Promise<boolean> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return false;
@@ -85,12 +139,18 @@ async function checkServiceWorkerUpdates(): Promise<boolean> {
 
       if (reg.waiting) {
         hasWaiting = true;
+        try {
+          reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        } catch (_) {}
       }
 
       try {
         await Promise.race([reg.update(), delay(2500)]);
         if (reg.waiting) {
           hasWaiting = true;
+          try {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          } catch (_) {}
         }
       } catch (_) {}
     }
@@ -104,7 +164,7 @@ export async function checkForUpdates(force = false): Promise<boolean> {
   if (typeof window === 'undefined' || state.isUpdating) return state.updateAvailable;
 
   const now = Date.now();
-  if (!force && now - lastAutoCheckAt < 8000) {
+  if (!force && now - lastAutoCheckAt < 6000) {
     return state.updateAvailable;
   }
   lastAutoCheckAt = now;
@@ -130,6 +190,11 @@ export async function checkForUpdates(force = false): Promise<boolean> {
     const fetchedVersion = data?.version || null;
     if (!state.currentVersion && fetchedVersion) {
       state.currentVersion = fetchedVersion;
+      try {
+        if (data?.mode === 'production') {
+          localStorage.setItem(ACTIVE_VERSION_STORAGE_KEY, fetchedVersion);
+        }
+      } catch (_) {}
     }
 
     const runningScript = getRunningAssetScript();
@@ -153,6 +218,11 @@ export async function checkForUpdates(force = false): Promise<boolean> {
       dismissed: isNewVersionNotice ? false : state.dismissed
     });
 
+    if (detected && (data?.mode === 'production' || entryMismatch || hasSwUpdate || versionChanged)) {
+      const targetKey = fetchedVersion || data?.clientEntry || 'sw-update';
+      scheduleAutoDeploy(targetKey);
+    }
+
     return state.updateAvailable || detected;
   } catch (_) {
     setState({ isChecking: false });
@@ -163,16 +233,32 @@ export async function checkForUpdates(force = false): Promise<boolean> {
 export async function applyAppUpdate(): Promise<void> {
   if (typeof window === 'undefined' || state.isUpdating) return;
 
+  if (autoDeployTimer !== null) {
+    window.clearTimeout(autoDeployTimer);
+    autoDeployTimer = null;
+  }
+
   setState({
     isUpdating: true,
-    statusText: 'Recherche des dernières mises à jour publiées…'
+    autoDeploying: true,
+    statusText: 'Téléchargement et installation de la dernière version…'
   });
 
   try {
-    await fetch(`/api/app-version?t=${Date.now()}`, {
+    const versionRes = await fetch(`/api/app-version?t=${Date.now()}`, {
       cache: 'no-store',
       headers: { 'Cache-Control': 'no-cache' }
     }).catch(() => null);
+
+    if (versionRes && versionRes.ok) {
+      try {
+        const versionJson = (await versionRes.json()) as AppVersionResponse;
+        if (versionJson?.version) {
+          recordAutoDeployGuard(versionJson.version);
+          localStorage.setItem(ACTIVE_VERSION_STORAGE_KEY, versionJson.version);
+        }
+      } catch (_) {}
+    }
 
     setState({
       statusText: 'Actualisation de l’application et purge du cache…'
@@ -204,7 +290,7 @@ export async function applyAppUpdate(): Promise<void> {
     }
 
     setState({
-      statusText: 'Chargement de la dernière version publiée…'
+      statusText: 'Rechargement sur la dernière version publiée…'
     });
     await delay(250);
 
@@ -221,7 +307,11 @@ export async function applyAppUpdate(): Promise<void> {
 }
 
 export function dismissUpdatePrompt() {
-  setState({ dismissed: true });
+  if (autoDeployTimer !== null) {
+    window.clearTimeout(autoDeployTimer);
+    autoDeployTimer = null;
+  }
+  setState({ dismissed: true, autoDeploying: false });
 }
 
 function ensureInitialized() {
@@ -240,11 +330,14 @@ function ensureInitialized() {
   const handleOnline = () => {
     void checkForUpdates(true);
   };
-  const handleSwDetected = () => {
+  const handleSwDetected = (evt: Event) => {
+    const customEvt = evt as CustomEvent<{ reason?: string }>;
+    const reason = customEvt?.detail?.reason || 'sw';
     setState({
       updateAvailable: true,
       dismissed: false
     });
+    scheduleAutoDeploy(state.latestVersion || `sw-${reason}`);
   };
 
   document.addEventListener('visibilitychange', handleVisible);
@@ -254,13 +347,13 @@ function ensureInitialized() {
 
   window.setTimeout(() => {
     void checkForUpdates(true);
-  }, 1200);
+  }, 600);
 
   window.setInterval(() => {
     if (document.visibilityState === 'visible') {
       void checkForUpdates(false);
     }
-  }, 60000);
+  }, 30000);
 }
 
 export function useAppUpdate() {
@@ -279,6 +372,7 @@ export function useAppUpdate() {
     updateAvailable: state.updateAvailable,
     isChecking: state.isChecking,
     isUpdating: state.isUpdating,
+    autoDeploying: state.autoDeploying,
     isStandaloneApp: state.isStandaloneApp,
     currentVersion: state.currentVersion,
     latestVersion: state.latestVersion,

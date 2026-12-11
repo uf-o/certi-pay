@@ -357,7 +357,8 @@ export type TransactionType =
   | 'MOMO_CASH_IN'
   | 'MOMO_CASH_OUT'
   | 'INTER_OPERATOR_BRIDGE'
-  | 'VIRTUAL_CARD_CREATED';
+  | 'VIRTUAL_CARD_CREATED'
+  | 'GIMAC_PAYMENT';
 export type TransactionStatus = 'COMPLETED' | 'PENDING' | 'FAILED' | 'REVERTED';
 
 export interface OfframpSolutionConfig {
@@ -600,12 +601,15 @@ export interface ReferralMission {
 
 export interface ReferredFriend {
   id: string;
+  referred_user_id?: string;
   name: string;
   code: string;
+  username?: string;
   date: string;
   status: 'joined' | 'verified' | 'active_transactor';
   rewardEarnedCtr: number;
   rewardEarnedFiat?: string;
+  created_at?: string;
 }
 
 export interface UserReferralState {

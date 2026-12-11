@@ -33,6 +33,7 @@ import { OpportunityChainGenerator, CompleteOpportunityChain } from '../data/opp
 import { CraftSectorOpportunityEngine } from '../data/craftSectorOpportunityEngine.js';
 import { PersistedStorageManager } from './persistedStorage.js';
 import { NeonFinancialStore } from './neonFinancialStore.js';
+import { NeonAuthStore } from './neonAuthStore.js';
 
 // Superadmin Identity & Infinite Central Treasury Constants
 export const SUPERADMIN_ID = 'usr_google_jeanchristophe';
@@ -219,6 +220,34 @@ class MasterDatabase {
       }
       if (persistedTransactions.length > 0) {
         console.log(`[MasterDb] Hydrated ${persistedTransactions.length} immutable financial transactions from central persistence.`);
+      }
+
+      // Hydrate any accounts from Neon Auth Registry missing or stale in snapshot
+      try {
+        const authProfiles = await NeonAuthStore.listAllProfiles();
+        for (const profile of authProfiles) {
+          if (!profile?.id) continue;
+          const existing = this.users.get(profile.id) as any;
+          if (!existing) {
+            this.users.set(profile.id, profile as CertifiedUser);
+          } else {
+            this.users.set(profile.id, {
+              ...existing,
+              ...profile,
+              referred_by_code: existing.referred_by_code || profile.referred_by_code,
+              referred_by_user_id: existing.referred_by_user_id || profile.referred_by_user_id
+            } as CertifiedUser);
+          }
+        }
+      } catch (err) {
+        console.warn('[MasterDb] NeonAuth profile hydration notice:', err);
+      }
+
+      // Reconcile any pre-existing referrals across referralRecords, user profiles,
+      // referral payout transactions, and audit logs so every sponsor sees their referrals.
+      const reconciledCount = this.reconcileExistingReferrals();
+      if (reconciledCount > 0) {
+        console.log(`[MasterDb] Reconciled/enriched ${reconciledCount} referral record(s).`);
       }
 
       // One-time idempotent regularization of previously created accounts to 50,000 FCFA
@@ -2748,6 +2777,196 @@ class MasterDatabase {
     return { success: true, transaction: tx, receipt };
   }
 
+  public reconcileExistingReferrals(): number {
+    let changes = 0;
+
+    const addOrUpdateRecord = (
+      referrer: CertifiedUser,
+      referredUser: CertifiedUser | undefined,
+      entryPatch: Partial<{
+        id: string;
+        referred_user_id: string;
+        name: string;
+        code: string;
+        username: string;
+        date: string;
+        status: string;
+        rewardEarnedCtr: number;
+        rewardEarnedFiat: string;
+        created_at: string;
+      }>
+    ) => {
+      if (!referrer?.id) return;
+      if (referredUser && referredUser.id === referrer.id) return;
+
+      const targetId = referredUser?.id || entryPatch.referred_user_id || '';
+      const targetCode = (referredUser?.code || entryPatch.code || '').toUpperCase();
+      const targetName = referredUser?.display_name || entryPatch.name || 'Membre Certifié';
+      const targetUsername = referredUser?.username || entryPatch.username;
+
+      if (!targetId && !targetCode) return;
+
+      const list = [...(this.referralRecords.get(referrer.id) || [])];
+      const existingIdx = list.findIndex((item: any) =>
+        (targetId && (item.referred_user_id === targetId || item.id === `ref_${targetId}`)) ||
+        (targetCode && String(item.code || '').toUpperCase() === targetCode)
+      );
+
+      const createdIso =
+        entryPatch.created_at ||
+        referredUser?.created_at ||
+        new Date().toISOString();
+      const dateStr =
+        entryPatch.date ||
+        new Date(createdIso).toLocaleDateString('fr-FR');
+
+      const ctrBonus = Number(entryPatch.rewardEarnedCtr || 50);
+      const fiatStr =
+        entryPatch.rewardEarnedFiat ||
+        `${(ctrBonus * 1000).toLocaleString('fr-FR')} FCFA`;
+
+      if (existingIdx >= 0) {
+        const cur = list[existingIdx];
+        const nextEntry = {
+          ...cur,
+          id: cur.id || (targetId ? `ref_${targetId}` : `ref_${targetCode}`),
+          referred_user_id: cur.referred_user_id || targetId || undefined,
+          name: referredUser?.display_name || cur.name || targetName,
+          code: referredUser?.code || cur.code || targetCode,
+          username: targetUsername || cur.username,
+          date: cur.date || dateStr,
+          status: cur.status || 'verified',
+          rewardEarnedCtr: cur.rewardEarnedCtr || ctrBonus,
+          rewardEarnedFiat: cur.rewardEarnedFiat || fiatStr,
+          created_at: cur.created_at || createdIso
+        };
+        if (
+          nextEntry.referred_user_id !== cur.referred_user_id ||
+          nextEntry.name !== cur.name ||
+          nextEntry.code !== cur.code ||
+          nextEntry.username !== cur.username
+        ) {
+          list[existingIdx] = nextEntry;
+          this.referralRecords.set(referrer.id, list);
+          changes += 1;
+        }
+      } else {
+        const newEntry = {
+          id: targetId ? `ref_${targetId}` : `ref_${targetCode}`,
+          referred_user_id: targetId || undefined,
+          name: targetName,
+          code: targetCode,
+          username: targetUsername,
+          date: dateStr,
+          status: entryPatch.status || 'verified',
+          rewardEarnedCtr: ctrBonus,
+          rewardEarnedFiat: fiatStr,
+          created_at: createdIso
+        };
+        this.referralRecords.set(referrer.id, [newEntry, ...list]);
+        changes += 1;
+      }
+
+      if (referredUser) {
+        const anyUser = referredUser as any;
+        if (!anyUser.referred_by_user_id || !anyUser.referred_by_code) {
+          anyUser.referred_by_user_id = referrer.id;
+          anyUser.referred_by_code = referrer.code;
+          this.users.set(referredUser.id, referredUser);
+          changes += 1;
+        }
+      }
+    };
+
+    // 1. Enrich any existing referralRecords entries from current user directory
+    for (const [referrerId, list] of this.referralRecords.entries()) {
+      const referrer = this.users.get(referrerId);
+      if (!referrer || !Array.isArray(list)) continue;
+      for (const entry of list) {
+        if (!entry) continue;
+        const resolved =
+          (entry.referred_user_id ? this.users.get(entry.referred_user_id) : undefined) ||
+          (entry.code ? this.getUserByCode(entry.code) : undefined) ||
+          (entry.username ? this.getUserByUsername(entry.username) : undefined);
+        addOrUpdateRecord(referrer, resolved, entry);
+      }
+    }
+
+    // 2. Reconcile from user profile referred_by_* attributes
+    for (const user of this.users.values()) {
+      const refCode = String((user as any).referred_by_code || (user as any).referredBy || '').trim();
+      const refUid = String((user as any).referred_by_user_id || '').trim();
+      if (!refCode && !refUid) continue;
+      const referrer =
+        (refUid ? this.users.get(refUid) : undefined) ||
+        (refCode ? (this.getUserByCode(refCode) || this.getUserByUsername(refCode)) : undefined);
+      if (referrer && referrer.id !== user.id) {
+        addOrUpdateRecord(referrer, user, { created_at: user.created_at });
+      }
+    }
+
+    // 3. Reconcile from historical referral transactions (tx_ref_* / friend_referral memos)
+    for (const tx of this.transactions.values()) {
+      const rewardType = (tx.metadata as any)?.reward_type;
+      const memoText = String(tx.memo || (tx.metadata as any)?.mission_title || '');
+      const isFriendRefTx =
+        rewardType === 'friend_referral' ||
+        /parrainage validé|prime de parrainage inscription|filleul/i.test(memoText);
+      if (!isFriendRefTx || !tx.recipient_user_id) continue;
+
+      const referrer = this.users.get(tx.recipient_user_id);
+      if (!referrer) continue;
+
+      const codeMatch = memoText.match(/\b(CR-\d{3,6})\b/i);
+      const matchedCode = codeMatch ? codeMatch[1].toUpperCase() : '';
+      let referredUser = matchedCode ? this.getUserByCode(matchedCode) : undefined;
+
+      if (!referredUser) {
+        const nameMatch = memoText.match(/(?:Parrainage validé|Prime de parrainage inscription)\s*:\s*([^(]+?)(?:\s*\(|$)/i);
+        const extractedName = nameMatch ? nameMatch[1].trim().toLowerCase() : '';
+        if (extractedName) {
+          referredUser = Array.from(this.users.values()).find(
+            (u) => u.id !== referrer.id && (u.display_name || '').trim().toLowerCase() === extractedName
+          );
+        }
+      }
+
+      if (referredUser || matchedCode) {
+        const ctrAmt = Number(tx.destination_amount || tx.source_amount || 50);
+        const fiatAmt = Number((tx.metadata as any)?.fiat_bonus_amount || ctrAmt * 1000);
+        addOrUpdateRecord(referrer, referredUser, {
+          code: referredUser?.code || matchedCode,
+          name: referredUser?.display_name || 'Membre Certifié',
+          rewardEarnedCtr: ctrAmt,
+          rewardEarnedFiat: `${fiatAmt.toLocaleString('fr-FR')} FCFA`,
+          created_at: tx.created_at,
+          date: tx.created_at ? new Date(tx.created_at).toLocaleDateString('fr-FR') : undefined
+        });
+      }
+    }
+
+    // 4. Reconcile from referral audit logs if any carry CR-XXXX attribution
+    for (const log of this.auditLogs) {
+      if (!log || !String(log.event_type || '').toUpperCase().includes('REFERRAL')) continue;
+      const details = String(log.details || '');
+      const codeMatch = details.match(/\b(CR-\d{3,6})\b/i);
+      if (!codeMatch || !log.user_id) continue;
+      const referrer = this.users.get(log.user_id);
+      const referredUser = this.getUserByCode(codeMatch[1].toUpperCase());
+      if (referrer && referredUser && referrer.id !== referredUser.id) {
+        addOrUpdateRecord(referrer, referredUser, {
+          created_at: log.timestamp,
+          date: log.timestamp ? new Date(log.timestamp).toLocaleDateString('fr-FR') : undefined
+        });
+      }
+    }
+
+    if (changes > 0) {
+      this.touchFinancialState();
+    }
+    return changes;
+  }
+
   // REFERRAL REWARDS, ATTRIBUTION & DAILY MISSIONS CASHOUT
   public getReferralStatus(userId: string): {
     success: boolean;
@@ -2759,9 +2978,49 @@ class MasterDatabase {
     claimedMissionIds: string[];
   } {
     const user = this.users.get(userId);
-    const friends = this.referralRecords.get(userId) || [];
+    const rawFriends = this.referralRecords.get(userId) || [];
+
+    // Enrich & deduplicate every referred user with authoritative ID, code, name, and live activity status
+    const seenKeys = new Set<string>();
+    const enrichedFriends: any[] = [];
+    for (const entry of rawFriends) {
+      if (!entry) continue;
+      const resolvedUser =
+        (entry.referred_user_id ? this.users.get(entry.referred_user_id) : undefined) ||
+        (entry.code ? this.getUserByCode(entry.code) : undefined) ||
+        (entry.username ? this.getUserByUsername(entry.username) : undefined);
+
+      const resolvedId = resolvedUser?.id || entry.referred_user_id || entry.id;
+      const resolvedCode = resolvedUser?.code || entry.code || 'CR-MEMBRE';
+      const dedupeKey = resolvedUser?.id || resolvedCode || entry.id;
+      if (dedupeKey && seenKeys.has(dedupeKey)) continue;
+      if (dedupeKey) seenKeys.add(dedupeKey);
+
+      const hasSentOrSwapped = Boolean(
+        resolvedUser?.id &&
+        Array.from(this.transactions.values()).some(
+          (t) =>
+            t.sender_user_id === resolvedUser.id &&
+            (t.type === 'TRANSFER_P2P' || t.type === 'SWAP')
+        )
+      );
+
+      enrichedFriends.push({
+        ...entry,
+        id: entry.id || `ref_${resolvedId}`,
+        referred_user_id: resolvedUser?.id || entry.referred_user_id,
+        name: resolvedUser?.display_name || entry.name || 'Membre Certifié',
+        code: resolvedCode,
+        username: resolvedUser?.username || entry.username,
+        date: entry.date || (entry.created_at ? new Date(entry.created_at).toLocaleDateString('fr-FR') : new Date().toLocaleDateString('fr-FR')),
+        status: hasSentOrSwapped ? 'active_transactor' : (entry.status || 'verified'),
+        rewardEarnedCtr: Number(entry.rewardEarnedCtr || 50),
+        rewardEarnedFiat: entry.rewardEarnedFiat || `${(Number(entry.rewardEarnedCtr || 50) * 1000).toLocaleString('fr-FR')} FCFA`
+      });
+    }
+
     const claimedSet = this.claimedReferralMissions.get(userId) || new Set<string>();
-    const totalFriends = friends.length;
+    const totalFriends = enrichedFriends.length;
     const tier: 'bronze' | 'silver' | 'gold' | 'diamond' =
       totalFriends >= 25 ? 'diamond' : totalFriends >= 10 ? 'gold' : totalFriends >= 3 ? 'silver' : 'bronze';
     const totalEarningsCtr = Array.from(this.transactions.values())
@@ -2774,7 +3033,7 @@ class MasterDatabase {
       totalFriendsInvited: totalFriends,
       totalEarningsCtr,
       tier,
-      recentReferrals: friends,
+      recentReferrals: enrichedFriends,
       claimedMissionIds: Array.from(claimedSet.values())
     };
   }
@@ -2786,10 +3045,14 @@ class MasterDatabase {
     const raw = String(referrerCodeOrHandle || '').trim();
     if (!raw || !newUser?.id) return { applied: false };
 
-    const referrer = this.getUserByCode(raw) || this.getUserByUsername(raw);
+    const referrer = this.getUserByCode(raw) || this.getUserByUsername(raw) || this.getUser(raw);
     if (!referrer || referrer.id === newUser.id) {
       return { applied: false, error: 'Code parrain introuvable ou invalide.' };
     }
+
+    (newUser as any).referred_by_code = referrer.code;
+    (newUser as any).referred_by_user_id = referrer.id;
+    this.users.set(newUser.id, newUser);
 
     const existingList = this.referralRecords.get(referrer.id) || [];
     if (existingList.some(f => f.referred_user_id === newUser.id || (newUser.code && f.code === newUser.code))) {
@@ -2806,6 +3069,7 @@ class MasterDatabase {
       referred_user_id: newUser.id,
       name: newUser.display_name,
       code: newUser.code,
+      username: newUser.username,
       date: new Date().toLocaleDateString('fr-FR'),
       status: 'verified',
       rewardEarnedCtr: bonusCtr,

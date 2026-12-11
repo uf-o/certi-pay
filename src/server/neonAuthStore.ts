@@ -119,4 +119,23 @@ export class NeonAuthStore {
     );
     return result.rowCount === 1;
   }
+
+  static async listAllProfiles(): Promise<Record<string, any>[]> {
+    if (!process.env.DATABASE_URL) return [];
+    await ensureSchema();
+    const result = await getPool().query(
+      `SELECT user_id, email, username, code, profile, created_at, updated_at
+       FROM public.certi_pay_auth_accounts
+       ORDER BY created_at DESC`
+    );
+    return result.rows.map((row: any) => ({
+      ...(row.profile || {}),
+      id: row.user_id,
+      email: row.email,
+      username: row.username,
+      code: row.code,
+      created_at: row.profile?.created_at || (row.created_at ? new Date(row.created_at).toISOString() : undefined),
+      updated_at: row.profile?.updated_at || (row.updated_at ? new Date(row.updated_at).toISOString() : undefined)
+    }));
+  }
 }

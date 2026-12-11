@@ -1,5 +1,5 @@
-// Service Worker for CERTIFIED PWA
-const CACHE_NAME = 'certified-pwa-v5';
+// Service Worker for CERTIFIED PWA (Auto-Deploy Edition)
+const CACHE_NAME = 'certified-pwa-v6';
 const STATIC_ASSETS = [
   '/favicon.svg',
   '/favicon.png',
@@ -27,7 +27,16 @@ self.addEventListener('activate', (event) => {
           .filter((name) => name !== CACHE_NAME)
           .map((name) => caches.delete(name))
       );
-    }).then(() => self.clients.claim())
+    })
+    .then(() => self.clients.claim())
+    .then(async () => {
+      const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of windowClients) {
+        try {
+          client.postMessage({ type: 'CERTIPAY_SW_ACTIVATED' });
+        } catch (_) {}
+      }
+    })
   );
 });
 
@@ -58,7 +67,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML pages and manifest so clients never boot stale builds
+  // Strict Network-First (cache: no-store) for HTML pages and manifest so clients always load newly published builds
   if (
     event.request.mode === 'navigate' ||
     url.pathname === '/' ||
@@ -66,7 +75,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname === '/manifest.json'
   ) {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request.url, { cache: 'no-store', credentials: 'same-origin' })
         .then((networkResponse) => {
           if (networkResponse && networkResponse.ok) {
             const copy = networkResponse.clone();

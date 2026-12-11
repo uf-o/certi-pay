@@ -174,38 +174,38 @@ const TRAINING_MODULES: TrainingModule[] = [
     }
   },
   {
-    id: 'payment_link',
+    id: 'gimac',
     num: '05',
-    targetTab: 'payment_link',
-    icon: Link2,
-    tag: { fr: 'PAYER OU ENCAISSER PAR LIEN', en: 'PAY OR GET PAID BY LINK' },
+    targetTab: 'gimac',
+    icon: Landmark,
+    tag: { fr: 'INTEROPÉRABILITÉ CEMAC & QR BEAC', en: 'CEMAC INTEROPERABILITY & BEAC QR' },
     title: {
-      fr: 'Liens de paiement (Demander ou Envoyer)',
-      en: 'Payment Links (Request or Send)'
+      fr: 'GIMAC — 24 Opérations CEMAC & QR Code BEAC',
+      en: 'GIMAC — 24 CEMAC Intents & BEAC QR'
     },
     summary: {
-      fr: 'Créez un lien cliquable pour demander un paiement à un client ou pour envoyer de l’argent que quelqu’un pourra réclamer en un clic.',
-      en: 'Create a clickable link either to request payment from a customer or to send money someone can claim in one tap.'
+      fr: 'Émettez et encaissez en FCFA ("950") vers les 59 banques, 6 Trésors publics et opérateurs Mobile Money de la CEMAC, ou payez par QR Code communautaire BEAC.',
+      en: 'Send and receive XAF ("950") across 59 CEMAC banks, 6 treasuries, mobile money operators, and BEAC community QR codes.'
     },
     steps: {
       fr: [
-        'Dans « Liens de paiement », choisissez « Demander » (pour encaisser) ou « Envoyer » (pour offrir/payer par lien).',
-        'Indiquez le montant, la devise et un petit motif (ex : commande, remboursement, cadeau).',
-        'Partagez le lien généré sur WhatsApp, SMS ou réseaux sociaux : la personne clique et l’opération se règle en toute sécurité.'
+        'Dans l’onglet « GIMAC », choisissez parmi les 24 opérations (transfert mobile, banque ↔ wallet, facture, recharge, cash-in/out ou remittance).',
+        'Sélectionnez le participant cible dans le répertoire CEMAC ou scannez un QR Code communautaire BEAC.',
+        'Validez : Certi-Pay protège chaque envoi contre les doubles débits grâce à la boucle /payment/inquiry.'
       ],
       en: [
-        'In "Pay Links", select "Request" (to get paid) or "Send" (to send claimable funds).',
-        'Set the amount, currency, and a short note (e.g. order, refund, gift).',
-        'Share the generated link via WhatsApp, SMS, or social media—one click completes the payment.'
+        'In the "GIMAC" tab, pick any of the 24 intents (mobile transfer, bank ↔ wallet, bill payment, cash-in/out, or remittance).',
+        'Choose the destination bank or MNO from the CEMAC directory or parse a BEAC QR Code.',
+        'Submit: Certi-Pay resolves unknown states safely via /payment/inquiry to prevent double debits.'
       ]
     },
     pitch: {
-      fr: '« Tu n’as même pas besoin du numéro de compte de la personne : envoie-lui simplement un lien sur WhatsApp pour payer ou te faire payer. »',
-      en: '"You don’t even need their account details—just send a link on WhatsApp to pay or get paid."'
+      fr: '« Depuis Certi-Pay, tu peux virer directement vers MTN MoMo, Orange Money, Afriland, BICEC, Ecobank ou payer un QR BEAC sans changer d’application. »',
+      en: '"From Certi-Pay you can settle directly to MTN MoMo, Orange Money, CEMAC banks, or pay BEAC merchant QR codes."'
     },
     benefit: {
-      fr: 'Idéal pour vendre en ligne et inviter de nouveaux membres via un paiement.',
-      en: 'Perfect for online sales and onboarding new users with a claim link.'
+      fr: 'Connexion directe au switch régional GIMACPAY sans double débit.',
+      en: 'Direct GIMACPAY regional switch connectivity with anti-double-debit protection.'
     }
   },
   {

@@ -44,6 +44,25 @@ import {
   RafikiAdminClient,
   GnapSigner
 } from './src/server/interledger/index.js';
+import {
+  GimacPayService,
+  GimacPayConfigError,
+  GimacPayAuthError,
+  GimacPayForbiddenError,
+  PaymentRejected,
+  PaymentStateUnknown,
+  GimacPayError
+} from './src/server/gimac/gimacPayService.js';
+import {
+  GIMAC_CATEGORIES,
+  GIMAC_INTENTS_CATALOG,
+  GIMAC_SPEC_FINDINGS,
+  CEMAC_PARTICIPANTS,
+  GIMAC_CURRENCY_XAF,
+  INTERNAL_BEAC_QR_PRESETS,
+  CERTIPAY_AGREMENT_MANIFEST,
+  CLOUD_NAT_BLUEPRINT_EUROPE_WEST3
+} from './src/server/gimac/gimacCatalog.js';
 
 dotenv.config();
 
@@ -1670,7 +1689,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       '/api/pay/projects', '/api/pay/create-expense',
       '/api/pay/deposit-market-payout', '/api/pay/aid/receive-donation',
       '/api/pay/referral/claim-reward', '/api/pay/referral/status',
-      '/api/pay/ilp/initiate-payout', '/api/pay/ilp/sync-account'
+      '/api/pay/ilp/initiate-payout', '/api/pay/ilp/sync-account',
+      '/api/gimac/test-auth', '/api/gimac/send', '/api/gimac/inquiry',
+      '/api/gimac/update', '/api/gimac/transactions', '/api/gimac/reconcile'
     ]);
     const privatePathPatterns = [
       /^\/api\/pay\/projects\/[^/]+\/claim-budget$/,
@@ -2202,6 +2223,11 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         if (!accountCode) {
           return res.status(503).json({ success: false, error: 'Impossible de générer un code de compte unique. Réessayez.' });
         }
+        const trimmedRef = typeof referral_code === 'string' ? referral_code.trim() : '';
+        const resolvedReferrer = trimmedRef
+          ? (masterDb.getUserByCode(trimmedRef) || masterDb.getUserByUsername(trimmedRef) || masterDb.getUser(trimmedRef))
+          : undefined;
+
         user = {
           id: userId,
           username: slug + '.' + randomInt(1000, 10000),
@@ -2216,6 +2242,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
           pin_lookup: lookup,
           secret_question_id: selectedQuestion.id,
           secret_answer_hash: answerSalt + ':' + answerHash,
+          referred_by_code: resolvedReferrer?.code || (trimmedRef ? trimmedRef.toUpperCase() : undefined),
+          referred_by_user_id: resolvedReferrer?.id || undefined,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
         };
@@ -2229,8 +2257,8 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
 
         (masterDb as any).users.set(user.id, user);
         (masterDb as any).setInitialUserBalance(user.id, 'FCFA', 50000);
-        if (typeof referral_code === 'string' && referral_code.trim()) {
-          masterDb.recordSignupReferral(referral_code.trim(), user);
+        if (trimmedRef) {
+          masterDb.recordSignupReferral(trimmedRef, user);
         }
         await masterDb.persistFinancialStateNow();
       } else {
@@ -4006,13 +4034,19 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
 
   // Deterministic build/publish version snapshot for automatic PWA & desktop update detection
+  const isVercelRuntime = process.env.VERCEL === '1';
+  const isCloudRun = Boolean(process.env.K_SERVICE || process.env.K_REVISION || (process.env.PORT && process.env.PORT !== '3000'));
+  const isProductionRuntime = process.env.NODE_ENV === 'production' || isVercelRuntime || isCloudRun;
+  const distPath = path.join(process.cwd(), 'dist');
+  const hasBuiltClient = fs.existsSync(path.join(distPath, 'index.html'));
+  const useProductionStatic = isProductionRuntime && hasBuiltClient;
+
   const getAppVersionSnapshot = () => {
-    const distPath = path.join(process.cwd(), 'dist');
     const distIndex = path.join(distPath, 'index.html');
     const distConnexion = path.join(distPath, 'connexion.html');
     const swPath = path.join(process.cwd(), 'public', 'sw.js');
 
-    if (fs.existsSync(distIndex)) {
+    if (useProductionStatic && fs.existsSync(distIndex)) {
       try {
         const htmlContent = fs.readFileSync(distIndex, 'utf8');
         const connexionContent = fs.existsSync(distConnexion) ? fs.readFileSync(distConnexion, 'utf8') : '';
@@ -4075,6 +4109,342 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     });
   });
 
+  // Dynamically stamp /sw.js with the current build/publish version so every Google AI Studio publish
+  // changes /sw.js byte-for-byte and triggers automatic Service Worker updates across all installed apps.
+  app.get('/sw.js', (_req, res) => {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Service-Worker-Allowed', '/');
+
+    const snapshot = getAppVersionSnapshot();
+    const publicSwPath = path.join(process.cwd(), 'public', 'sw.js');
+    const distSwPath = path.join(process.cwd(), 'dist', 'sw.js');
+    const swFilePath = fs.existsSync(publicSwPath) ? publicSwPath : distSwPath;
+
+    try {
+      const rawSw = fs.existsSync(swFilePath) ? fs.readFileSync(swFilePath, 'utf8') : '';
+      return res.send(`// BUILD_VERSION: ${snapshot.version} (${snapshot.builtAt})\n${rawSw}`);
+    } catch (_) {
+      return res.status(200).send(`// BUILD_VERSION: ${snapshot.version}\nself.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));\n`);
+    }
+  });
+
+  // ============================================================================
+  // GIMACPAY CEMAC SWITCH API ROUTES (24 Intents + 4 Endpoints + Ledger Sync)
+  // ============================================================================
+  const gimacPayService = GimacPayService.getInstance();
+
+  let cachedEgressState: { ip: string | null; checkedAt: number; source: string } = {
+    ip: process.env.CLOUD_NAT_STATIC_IP?.trim() || null,
+    checkedAt: 0,
+    source: process.env.CLOUD_NAT_STATIC_IP ? 'env_cloud_nat_static_ip' : 'unprobed',
+  };
+
+  const probeEgressIp = async (force = false): Promise<{ ip: string | null; checkedAt: number; source: string }> => {
+    const staticEnv = (process.env.CLOUD_NAT_STATIC_IP || '').trim();
+    if (staticEnv) {
+      cachedEgressState = { ip: staticEnv, checkedAt: Date.now(), source: 'cloud_nat_static_ip' };
+      return cachedEgressState;
+    }
+    const fresh = cachedEgressState.ip && Date.now() - cachedEgressState.checkedAt < 300_000;
+    if (!force && fresh) {
+      return cachedEgressState;
+    }
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      try {
+        const resp = await fetch('https://api.ipify.org?format=json', {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (resp.ok) {
+          const data: any = await resp.json();
+          if (data?.ip && typeof data.ip === 'string') {
+            cachedEgressState = {
+              ip: data.ip.trim(),
+              checkedAt: Date.now(),
+              source: 'cloud_run_egress_probe',
+            };
+            return cachedEgressState;
+          }
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (_) {
+      // Non-fatal fallback
+    }
+    return {
+      ip: cachedEgressState.ip,
+      checkedAt: cachedEgressState.checkedAt || Date.now(),
+      source: cachedEgressState.ip ? cachedEgressState.source : 'cloud_run_ephemeral_pool_europe_west3',
+    };
+  };
+
+  const buildAgrementDiscoveryPayload = async (req: express.Request, forceProbe = false) => {
+    const protocol = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    const host = req.get('host') || 'localhost:3000';
+    const origin = `${protocol}://${host}`;
+    const config = gimacPayService.getConfigStatus();
+    const egress = await probeEgressIp(forceProbe);
+
+    return {
+      success: true,
+      agrement: CERTIPAY_AGREMENT_MANIFEST,
+      status: config,
+      networkIdentity: {
+        origin,
+        wellKnownManifestUrl: `${origin}/.well-known/gimac-participant.json`,
+        agrementApiUrl: `${origin}/api/gimac/agrement`,
+        cloudRunService: process.env.K_SERVICE || 'certi-pay-sovereign-node',
+        region: process.env.CLOUD_RUN_REGION || 'europe-west3',
+        detectedEgressIp: egress.ip,
+        egressIpSource: egress.source,
+        egressCheckedAt: egress.checkedAt ? new Date(egress.checkedAt).toISOString() : null,
+        cloudNatStaticIpConfigured: Boolean(process.env.CLOUD_NAT_STATIC_IP),
+        whitelistDiscoveryPolicy: 'PUBLIC_AGREMENT_AUTO_VERIFICATION',
+      },
+      cloudNatBlueprint: CLOUD_NAT_BLUEPRINT_EUROPE_WEST3,
+    };
+  };
+
+  const setAgrementDiscoveryHeaders = (res: express.Response) => {
+    res.setHeader('X-CertiPay-Agrement', CERTIPAY_AGREMENT_MANIFEST.decisionNumber);
+    res.setHeader('X-CertiPay-Registry', CERTIPAY_AGREMENT_MANIFEST.registryNumber);
+    res.setHeader('X-CertiPay-Member-Code', CERTIPAY_AGREMENT_MANIFEST.interoperability.sovereignMemberCode);
+    res.setHeader('Link', '</.well-known/gimac-participant.json>; rel="agrement", </api/gimac/agrement>; rel="canonical"');
+  };
+
+  const handleGimacRouteError = (res: express.Response, err: unknown) => {
+    if (err instanceof GimacPayConfigError) {
+      return res.status(503).json({
+        success: false,
+        code: 'GIMAC_GATEWAY_UNAVAILABLE',
+        error: 'Le raccordement serveur au commutateur GIMACPAY n’est pas encore activé sur cette instance.',
+      });
+    }
+    if (err instanceof GimacPayForbiddenError) {
+      return res.status(403).json({
+        success: false,
+        code: 'GIMAC_IP_FORBIDDEN',
+        error: err.message,
+      });
+    }
+    if (err instanceof GimacPayAuthError) {
+      return res.status(err.status === 400 ? 401 : err.status || 401).json({
+        success: false,
+        code: 'GIMAC_AUTH_FAILED',
+        oauthError: err.code,
+        error: err.message,
+      });
+    }
+    if (err instanceof PaymentRejected) {
+      return res.status(400).json({
+        success: false,
+        code: 'PAYMENT_REJECTED',
+        errorCode: err.errorCode,
+        error: err.message,
+      });
+    }
+    if (err instanceof PaymentStateUnknown) {
+      return res.status(202).json({
+        success: true,
+        stateUnknown: true,
+        code: 'PAYMENT_STATE_UNKNOWN',
+        issuertrxref: err.issuertrxref,
+        gimacState: 'PENDING',
+        error: err.message,
+      });
+    }
+    if (err instanceof GimacPayError) {
+      return res.status(400).json({
+        success: false,
+        code: 'GIMAC_VALIDATION_ERROR',
+        error: err.message,
+      });
+    }
+    const message = err instanceof Error ? err.message : String(err || 'Erreur GIMACPAY inattendue');
+    return res.status(500).json({ success: false, code: 'GIMAC_INTERNAL_ERROR', error: message });
+  };
+
+  app.get('/.well-known/gimac-participant.json', async (req, res) => {
+    setAgrementDiscoveryHeaders(res);
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    const forceProbe = String(req.query.probe || '') === 'egress';
+    const payload = await buildAgrementDiscoveryPayload(req, forceProbe);
+    return res.json(payload);
+  });
+
+  app.get('/api/gimac/agrement', async (req, res) => {
+    setAgrementDiscoveryHeaders(res);
+    res.setHeader('Cache-Control', 'no-cache');
+    const forceProbe = String(req.query.probe || '') === 'egress';
+    const payload = await buildAgrementDiscoveryPayload(req, forceProbe);
+    return res.json(payload);
+  });
+
+  app.get('/api/gimac/status', (_req, res) => {
+    setAgrementDiscoveryHeaders(res);
+    const config = gimacPayService.getConfigStatus();
+    const banksCount = CEMAC_PARTICIPANTS.filter(p => p.type === 'BANQUE').length;
+    const treasuriesCount = CEMAC_PARTICIPANTS.filter(p => p.type === 'TRESOR_PUBLIC').length;
+    const mnoCount = CEMAC_PARTICIPANTS.filter(p => p.type === 'MOBILE_MONEY' || p.type === 'EMF_POSTE').length;
+    res.json({
+      success: true,
+      configured: config.configured,
+      mode: config.mode,
+      rafikiActive: config.rafikiActive,
+      memberId: config.memberId,
+      currencyCode: GIMAC_CURRENCY_XAF,
+      agrement: CERTIPAY_AGREMENT_MANIFEST,
+      stats: {
+        intentsCount: GIMAC_INTENTS_CATALOG.length,
+        categoriesCount: GIMAC_CATEGORIES.length,
+        banksCount,
+        treasuriesCount,
+        mnoCount,
+        totalParticipants: CEMAC_PARTICIPANTS.length,
+      },
+    });
+  });
+
+  app.get('/api/gimac/catalog', (_req, res) => {
+    res.json({
+      success: true,
+      currencyCode: GIMAC_CURRENCY_XAF,
+      categories: GIMAC_CATEGORIES,
+      intents: GIMAC_INTENTS_CATALOG,
+      specFindings: GIMAC_SPEC_FINDINGS,
+      participants: CEMAC_PARTICIPANTS,
+      internalBeacQrPresets: INTERNAL_BEAC_QR_PRESETS,
+    });
+  });
+
+  app.post('/api/gimac/preview-scope', (req, res) => {
+    try {
+      const userId = getAuthUserId(req);
+      const intent = String(req.body?.intent || 'mobile_transfer').trim();
+      const input = (req.body?.input && typeof req.body.input === 'object') ? req.body.input : req.body || {};
+      const { classification } = gimacPayService.classifyOperationScope(intent, input);
+      return res.json({
+        success: true,
+        classification: userId
+          ? classification
+          : {
+              ...classification,
+              recipientUserSummary: null,
+              reasonFr:
+                classification.scope === 'INTERNAL_CERTIPAY_INSTANT'
+                  ? 'Circuit interne Certi-Pay / QR BEAC interne : règlement atomique immédiat (ACCEPTED).'
+                  : classification.reasonFr,
+            },
+      });
+    } catch (err) {
+      return handleGimacRouteError(res, err);
+    }
+  });
+
+  app.post('/api/gimac/test-auth', async (req, res) => {
+    try {
+      const userId = getAuthUserId(req);
+      if (!userId) return res.status(401).json({ success: false, error: 'Session expirée ou invalide.' });
+      const auth = await gimacPayService.authenticate(true);
+      return res.json({
+        success: true,
+        authenticated: true,
+        expiresIn: auth.expiresIn,
+        config: gimacPayService.getConfigStatus(),
+        message: 'Jeton d’interopérabilité actif (Grand Livre Certi-Pay + Rafiki / GIMACPAY).',
+      });
+    } catch (err) {
+      return handleGimacRouteError(res, err);
+    }
+  });
+
+  app.post('/api/gimac/send', async (req, res) => {
+    try {
+      const userId = getAuthUserId(req);
+      if (!userId) return res.status(401).json({ success: false, error: 'Session expirée ou invalide.' });
+      const intent = String(req.body?.intent || '').trim();
+      const input = (req.body?.input && typeof req.body.input === 'object') ? req.body.input : req.body || {};
+      if (!intent) {
+        return res.status(400).json({ success: false, error: 'Paramètre intent GIMACPAY requis.' });
+      }
+      const result = await gimacPayService.executeAndSyncWithLedger({ userId, intent, input });
+      return res.status(result.gimacState === 'PENDING' ? 202 : 200).json(result);
+    } catch (err) {
+      return handleGimacRouteError(res, err);
+    }
+  });
+
+  app.post('/api/gimac/inquiry', async (req, res) => {
+    try {
+      const userId = getAuthUserId(req);
+      if (!userId) return res.status(401).json({ success: false, error: 'Session expirée ou invalide.' });
+      const filters = (req.body && typeof req.body === 'object') ? req.body : {};
+      if (filters.issuertrxref && !filters.reconcileOnly) {
+        const reconciled = await gimacPayService.reconcileTransaction(userId, String(filters.issuertrxref));
+        return res.json({ success: true, ...reconciled });
+      }
+      const payments = await gimacPayService.inquiry(filters, userId);
+      return res.json({ success: true, payments });
+    } catch (err) {
+      return handleGimacRouteError(res, err);
+    }
+  });
+
+  app.post('/api/gimac/reconcile', async (req, res) => {
+    try {
+      const userId = getAuthUserId(req);
+      if (!userId) return res.status(401).json({ success: false, error: 'Session expirée ou invalide.' });
+      const issuertrxref = String(req.body?.issuertrxref || '').trim();
+      if (!issuertrxref) {
+        return res.status(400).json({ success: false, error: 'issuertrxref requis pour la réconciliation.' });
+      }
+      const reconciled = await gimacPayService.reconcileTransaction(userId, issuertrxref);
+      return res.json({ success: true, ...reconciled });
+    } catch (err) {
+      return handleGimacRouteError(res, err);
+    }
+  });
+
+  app.post('/api/gimac/update', async (req, res) => {
+    try {
+      const userId = getAuthUserId(req);
+      if (!userId) return res.status(401).json({ success: false, error: 'Session expirée ou invalide.' });
+      const { intent, state, acquirertrxref, vouchercode, issuertrxref, rejectmessage } = req.body || {};
+      if (!intent || !state) {
+        return res.status(400).json({ success: false, error: 'intent et state sont requis pour /payment/update.' });
+      }
+      const updatePayload: Record<string, any> = {
+        intent: String(intent).trim(),
+        state: String(state).trim().toUpperCase(),
+      };
+      if (acquirertrxref) updatePayload.acquirertrxref = String(acquirertrxref).trim();
+      if (vouchercode) updatePayload.vouchercode = String(vouchercode).trim();
+      if (issuertrxref) updatePayload.issuertrxref = String(issuertrxref).trim();
+      if (rejectmessage) updatePayload.rejectmessage = String(rejectmessage).trim();
+
+      const updated = await gimacPayService.updatePayment(updatePayload, userId);
+      return res.json({ success: true, updated });
+    } catch (err) {
+      return handleGimacRouteError(res, err);
+    }
+  });
+
+  app.get('/api/gimac/transactions', (req, res) => {
+    const userId = getAuthUserId(req);
+    if (!userId) return res.status(401).json({ success: false, error: 'Session expirée ou invalide.' });
+    const list = masterDb
+      .getTransactionHistory(userId, 'ALL')
+      .filter(tx => tx.type === 'GIMAC_PAYMENT')
+      .slice(0, 50);
+    return res.json({ success: true, transactions: list });
+  });
+
   // Minimal runtime health endpoint for AI Studio/preview diagnostics.
   app.get('/api/health', (req, res) => {
     res.json({ ok: true, service: 'certified', timestamp: new Date().toISOString() });
@@ -4127,12 +4497,6 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
   });
   // Google AI Studio must run the Vite middleware in development, while Vercel
   // must receive an exported request handler and must never start its own listener.
-  const distPath = path.join(process.cwd(), 'dist');
-  const hasBuiltClient = fs.existsSync(path.join(distPath, 'index.html'));
-  const isVercelRuntime = process.env.VERCEL === '1';
-  const isCloudRun = Boolean(process.env.K_SERVICE || process.env.K_REVISION || (process.env.PORT && process.env.PORT !== '3000'));
-  const isProduction = process.env.NODE_ENV === 'production' || isVercelRuntime || isCloudRun;
-  const useProductionStatic = isProduction && hasBuiltClient;
 
   if (!isVercelRuntime && !useProductionStatic) {
     const vite = await createViteServer({

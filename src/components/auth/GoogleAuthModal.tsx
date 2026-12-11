@@ -47,6 +47,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isStandalonePa
     currencies = [],
     formatMoney,
     getTotalPortfolioInCurrency,
+    isBalanceBlurred,
+    toggleBalanceBlurred,
     setModule
   } = useApp() as any;
 
@@ -810,8 +812,20 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({ isStandalonePa
                 <Wallet className="w-3.5 h-3.5 text-[#2563EB]" />
                 <span>{isFr ? `Solde total (${displayCurrency})` : `Total assets (${displayCurrency})`}</span>
               </div>
-              <div className="text-2xl font-mono tabular-nums font-black text-[#0F172A] mt-1">
-                {portfolio.formatted}
+              <div className="mt-1 flex items-center gap-2.5">
+                <div className={`text-2xl font-mono tabular-nums font-black text-[#0F172A] transition-all duration-200 ${isBalanceBlurred ? 'blur-[6px] select-none' : ''}`}>
+                  {portfolio.formatted}
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleBalanceBlurred}
+                  aria-pressed={isBalanceBlurred}
+                  aria-label={isBalanceBlurred ? (isFr ? 'Déflouter le solde' : 'Show balance') : (isFr ? 'Flouter le solde' : 'Blur balance')}
+                  title={isBalanceBlurred ? (isFr ? 'Déflouter le solde' : 'Show balance') : (isFr ? 'Flouter le solde' : 'Blur balance')}
+                  className="p-1.5 bg-white hover:bg-[#EFF6FF] text-[#64748B] hover:text-[#2563EB] border border-[#CBD5E1] hover:border-[#2563EB] transition-colors cursor-pointer shrink-0"
+                >
+                  {isBalanceBlurred ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 

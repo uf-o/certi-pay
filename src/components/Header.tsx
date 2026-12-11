@@ -26,7 +26,10 @@ import {
   BookOpen,
   ArrowRightLeft,
   RefreshCw,
-  GraduationCap
+  GraduationCap,
+  Eye,
+  EyeOff,
+  Landmark
 } from 'lucide-react';
 
 export const Header: React.FC = () => {
@@ -42,6 +45,8 @@ export const Header: React.FC = () => {
     getTotalPortfolioInCurrency,
     setShowGoogleAuthModal,
     setShowOfficialAgrementModal,
+    isBalanceBlurred,
+    toggleBalanceBlurred,
     logout
   } = useApp() as any;
 
@@ -62,7 +67,7 @@ export const Header: React.FC = () => {
     { id:'principe', num:1, code:'P-01', label:isFr?'Principe':'Principle', fullLabel:isFr?'1. Principe — Monétique 100 % Cashless':'1. Principle — 100% Cashless Monetic', desc:isFr?'Pourquoi adopter Certi-Pay et les paiements dématérialisés':'Why choose Certi-Pay and cashless digital transactions', icon:BookOpen, badge:'CASHLESS' },
     { id:'transfer', num:2, code:'P-02', label:isFr?'Virement P2P':'P2P Transfer', fullLabel:isFr?'2. Virement P2P':'2. P2P Transfer', desc:isFr?'Transfert entre comptes Certi Pay':'Transfers between Certi Pay accounts', icon:Send, badge:'P2P' },
     { id:'swap', num:3, code:'P-03', label:isFr?'Conversion':'Conversion', fullLabel:isFr?'3. Conversion':'3. Currency exchange', desc:isFr?'Conversion multidevises instantanée':'Instant multi-currency conversion', icon:ArrowRightLeft, badge:'FX' },
-    { id:'payment_link', num:4, code:'P-04', label:isFr?'Liens de paiement':'Pay Links', fullLabel:isFr?'4. Liens de paiement':'4. Pay Links', desc:isFr?'Créer et réclamer un lien de paiement':'Create and claim payment links', icon:Link2, badge:'LIENS' },
+    { id:'gimac', num:4, code:'P-04', label:'GIMAC', fullLabel:isFr?'4. GIMAC — Switch CEMAC & QR BEAC':'4. GIMAC — CEMAC Switch & BEAC QR', desc:isFr?'24 opérations GIMACPAY, 59 banques CEMAC & QR Code BEAC':'24 GIMACPAY intents, 59 CEMAC banks & BEAC QR Code', icon:Landmark, badge:'CEMAC' },
     { id:'receive', num:5, code:'P-05', label:isFr?'Recevoir & ID':'Receive & ID', fullLabel:isFr?'5. Recevoir & QR ID':'5. Receive & QR ID', desc:isFr?'Votre identifiant et QR de réception':'Your receiving ID and QR code', icon:QrCode, badge:'QR' },
     { id:'history', num:6, code:'P-06', label:isFr?'Grand livre':'Ledger', fullLabel:isFr?'6. Grand livre & reçus':'6. Ledger & receipts', desc:isFr?'Historique et reçus des transactions':'Transaction history and receipts', icon:FileText, badge:'AUDIT' },
     { id:'referral', num:7, code:'P-07', label:isFr?'Parrainage':'Referral', fullLabel:isFr?'7. Parrainage':'7. Referral', desc:isFr?'Missions et récompenses':'Missions and rewards', icon:Gift, badge:'BONUS' },
@@ -194,18 +199,32 @@ export const Header: React.FC = () => {
 
                 {/* Portfolio Summary */}
                 <div className="space-y-1.5 mb-3">
-                  <div className="text-[10px] text-[#64748B] uppercase font-bold flex items-center justify-between">
+                  <div className="text-[10px] text-[#64748B] uppercase font-bold flex items-center justify-between gap-2">
                     <span>{isFr ? `Avoirs Totaux (${displayCurrency})` : `Total Assets (${displayCurrency})`}</span>
-                    <span className="text-[#2563EB] font-black">{portfolio.formatted}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`text-[#2563EB] font-black transition-all duration-200 ${isBalanceBlurred ? 'blur-[5px] select-none' : ''}`}>
+                        {portfolio.formatted}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={toggleBalanceBlurred}
+                        aria-pressed={isBalanceBlurred}
+                        aria-label={isBalanceBlurred ? (isFr ? 'Déflouter le solde' : 'Show balance') : (isFr ? 'Flouter le solde' : 'Blur balance')}
+                        title={isBalanceBlurred ? (isFr ? 'Déflouter le solde' : 'Show balance') : (isFr ? 'Flouter le solde' : 'Blur balance')}
+                        className="p-1 text-[#64748B] hover:text-[#2563EB] hover:bg-[#EFF6FF] border border-[#E2E8F0] transition-colors cursor-pointer"
+                      >
+                        {isBalanceBlurred ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                      </button>
+                    </div>
                   </div>
                   <div className="bg-[#F8FAFC] p-2 border border-[#E2E8F0] space-y-1 text-[11px]">
                     <div className="flex justify-between">
                       <span className="text-[#64748B]">Points CTR :</span>
-                      <strong className="text-[#2563EB]">{ctrBalance} CTR</strong>
+                      <strong className={`text-[#2563EB] transition-all duration-200 ${isBalanceBlurred ? 'blur-[5px] select-none' : ''}`}>{ctrBalance} CTR</strong>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[#64748B]">Réserve USD :</span>
-                      <strong className="text-[#0F172A]">${usdBalance}</strong>
+                      <strong className={`text-[#0F172A] transition-all duration-200 ${isBalanceBlurred ? 'blur-[5px] select-none' : ''}`}>${usdBalance}</strong>
                     </div>
                   </div>
                 </div>

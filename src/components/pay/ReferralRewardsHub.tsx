@@ -43,7 +43,8 @@ export const ReferralRewardsHub: React.FC = () => {
     recordShareAction,
     resetDailyMissions,
     dispatchReferralPushNotification,
-    setPayTab
+    setPayTab,
+    refreshPayData
   } = useApp() as any;
 
   const isFr = language === 'fr';
@@ -55,6 +56,35 @@ export const ReferralRewardsHub: React.FC = () => {
   const [simulatedFriendName, setSimulatedFriendName] = useState('');
   const [showSimulateModal, setShowSimulateModal] = useState(false);
   const [claimingMissionId, setClaimingMissionId] = useState<string | null>(null);
+  const [referralSearch, setReferralSearch] = useState('');
+  const [isRefreshingReferrals, setIsRefreshingReferrals] = useState(false);
+  const [copiedFriendId, setCopiedFriendId] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (currentUser?.id && refreshPayData) {
+      void refreshPayData();
+    }
+  }, [currentUser?.id]);
+
+  const handleRefreshReferrals = async () => {
+    if (!refreshPayData || isRefreshingReferrals) return;
+    setIsRefreshingReferrals(true);
+    try {
+      await refreshPayData();
+    } finally {
+      setIsRefreshingReferrals(false);
+    }
+  };
+
+  const handleCopyFriendCode = async (value: string) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard?.writeText(value);
+      setCopiedFriendId(value);
+      setTimeout(() => setCopiedFriendId(null), 2000);
+      addToast('success', isFr ? 'ID Filleul Copié' : 'Referral ID Copied', value);
+    } catch (_) {}
+  };
 
   const referralCode = currentUser?.code || referralState?.referralCode || '';
   const referralUrl = typeof window !== 'undefined'
@@ -615,53 +645,123 @@ export const ReferralRewardsHub: React.FC = () => {
         </div>
       </div>
 
-      {/* 5. RECENT REFERRALS LEDGER */}
+      {/* 5. LISTE DES FILLEULS (ID & NOM) */}
       <div className="bg-white border-2 border-[#CBD5E1] p-5 shadow-xs space-y-3">
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2">
           <div className="flex items-center space-x-2">
             <Users className="w-4 h-4 text-[#2563EB]" />
             <h4 className="font-display font-black text-sm text-[#0F172A] uppercase">
-              {isFr ? 'Historique des Filleuls & Primes Récentes' : 'Recent Referrals & Rewards Ledger'}
+              {isFr ? 'Mes Filleuls (ID & Nom)' : 'My Referrals (ID & Name)'}
             </h4>
           </div>
-          <span className="text-[10px] text-[#64748B] font-mono uppercase">
-            {referralState?.recentReferrals?.length || 0} {isFr ? 'enregistré(s)' : 'logged'}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-[#2563EB] bg-[#EFF6FF] border border-[#BFDBFE] px-2 py-0.5 font-mono font-bold uppercase">
+              {referralState?.recentReferrals?.length || 0} {isFr ? 'filleul(s)' : 'referral(s)'}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleRefreshReferrals()}
+              disabled={isRefreshingReferrals}
+              className="inline-flex items-center gap-1 px-2 py-1 bg-[#F8FAFC] hover:bg-[#EFF6FF] text-[#0F172A] hover:text-[#2563EB] border border-[#CBD5E1] text-[10px] font-mono font-bold uppercase cursor-pointer transition-colors"
+            >
+              <RefreshCw className={`w-3 h-3 ${isRefreshingReferrals ? 'animate-spin' : ''}`} />
+              <span>{isFr ? 'Actualiser' : 'Refresh'}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="divide-y divide-[#E2E8F0] max-h-60 overflow-y-auto">
-          {(!referralState?.recentReferrals || referralState.recentReferrals.length === 0) ? (
-            <div className="py-6 text-center text-[#64748B] text-xs">
-              {isFr ? 'Aucun ami parrainé pour le moment. Partagez votre lien pour démarrer !' : 'No referrals yet. Share your link to start earning!'}
-            </div>
-          ) : (
-            referralState.recentReferrals.map((friend: any) => (
-              <div key={friend.id} className="py-2.5 flex items-center justify-between text-xs">
-                <div className="space-y-0.5">
-                  <div className="flex items-center space-x-2">
-                    <span className="font-black text-[#0F172A]">{friend.name}</span>
-                    <span className="px-1.5 py-0.2 bg-[#F1F5F9] border border-[#CBD5E1] text-[10px] font-mono text-[#2563EB]">
-                      {friend.code}
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-[#64748B]">
-                    {friend.date} • {isFr ? 'Inscrit via lien certifié' : 'Joined via referral'}
-                  </div>
-                </div>
+        {(referralState?.recentReferrals?.length || 0) > 3 && (
+          <input
+            type="text"
+            value={referralSearch}
+            onChange={(e) => setReferralSearch(e.target.value)}
+            placeholder={isFr ? 'Rechercher un filleul par nom ou ID (CR-XXXX)...' : 'Search referral by name or ID (CR-XXXX)...'}
+            className="w-full px-3 py-1.5 bg-[#F8FAFC] border border-[#CBD5E1] focus:border-[#2563EB] focus:outline-none text-xs font-mono text-[#0F172A]"
+          />
+        )}
 
-                <div className="text-right">
-                  <div className="font-black text-emerald-700 font-mono">
-                    +{friend.rewardEarnedCtr} CTR
-                  </div>
-                  {friend.rewardEarnedFiat && (
-                    <div className="text-[10px] text-[#64748B]">
-                      {friend.rewardEarnedFiat}
-                    </div>
-                  )}
+        <div className="divide-y divide-[#E2E8F0] max-h-80 overflow-y-auto">
+          {(() => {
+            const list = Array.isArray(referralState?.recentReferrals) ? referralState.recentReferrals : [];
+            const q = referralSearch.trim().toLowerCase();
+            const filtered = q
+              ? list.filter((f: any) =>
+                  `${f?.name || ''} ${f?.code || ''} ${f?.referred_user_id || ''} ${f?.username || ''}`
+                    .toLowerCase()
+                    .includes(q)
+                )
+              : list;
+
+            if (filtered.length === 0) {
+              return (
+                <div className="py-6 text-center text-[#64748B] text-xs">
+                  {list.length === 0
+                    ? (isFr
+                        ? 'Aucun filleul inscrit via votre lien pour le moment. Partagez votre lien de parrainage pour voir la liste ici !'
+                        : 'No referrals yet. Share your referral link to see your referred users here!')
+                    : (isFr ? 'Aucun filleul ne correspond à cette recherche.' : 'No referral matches your search.')}
                 </div>
-              </div>
-            ))
-          )}
+              );
+            }
+
+            return filtered.map((friend: any) => {
+              const displayCode = friend.code || 'CR-MEMBRE';
+              const accountId = friend.referred_user_id || friend.id || '';
+              return (
+                <div key={friend.id || displayCode} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-black text-[#0F172A] text-sm">
+                        {friend.name || (isFr ? 'Membre Certifié' : 'Certified Member')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyFriendCode(displayCode)}
+                        title={isFr ? 'Copier l’ID du filleul' : 'Copy referral ID'}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#EFF6FF] hover:bg-[#2563EB] text-[#2563EB] hover:text-white border border-[#BFDBFE] text-[11px] font-mono font-black cursor-pointer transition-colors"
+                      >
+                        <span>ID : {displayCode}</span>
+                        {copiedFriendId === displayCode ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                      </button>
+                      {friend.status === 'active_transactor' && (
+                        <span className="px-1.5 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] font-bold uppercase">
+                          {isFr ? 'Actif' : 'Active'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-[#64748B] flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono">
+                      <span>{friend.date || '—'}</span>
+                      <span>•</span>
+                      <span>{isFr ? 'Inscrit via lien de parrainage' : 'Joined via referral link'}</span>
+                      {accountId && accountId !== `ref_${displayCode}` && (
+                        <>
+                          <span>•</span>
+                          <span className="text-[#475569]">
+                            {isFr ? 'Réf. compte :' : 'Account ID:'} {accountId}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-left sm:text-right shrink-0">
+                    <div className="font-black text-emerald-700 font-mono">
+                      +{friend.rewardEarnedCtr || 50} CTR
+                    </div>
+                    {friend.rewardEarnedFiat && (
+                      <div className="text-[10px] text-[#64748B]">
+                        {friend.rewardEarnedFiat}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            });
+          })()}
         </div>
       </div>
 

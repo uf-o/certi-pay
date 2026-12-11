@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext.js';
 import { SwapCard } from './SwapCard.js';
 import { PaymentLinkCard } from './PaymentLinkCard.js';
+import { GimacPayHub } from './GimacPayHub.js';
 import { TransferCard } from './TransferCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
 import { ReferralRewardsHub } from './ReferralRewardsHub.js';
@@ -34,7 +35,9 @@ import {
   Instagram,
   HelpCircle,
   Sparkles,
-  Users
+  Users,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { Transaction } from '../../types.js';
 
@@ -53,6 +56,8 @@ export const CertifiedPayHub: React.FC = () => {
     addToast,
     authFetch,
     refreshPayData,
+    isBalanceBlurred,
+    toggleBalanceBlurred,
     language
   } = useApp();
 
@@ -60,6 +65,7 @@ export const CertifiedPayHub: React.FC = () => {
   const {
     isUpdating: isUpdatingApp,
     statusText: updateStatusText,
+    currentVersion: currentAppVersion,
     applyAppUpdate
   } = useAppUpdate();
 
@@ -69,7 +75,7 @@ export const CertifiedPayHub: React.FC = () => {
     if (['payout', 'refill', 'budget', 'merchants', 'aid', 'ilp', 'agent_guide', 'bills', 'mobile_money'].includes(legacyTab)) {
       setPayTab('transfer');
     } else if (['virtual_cards', 'cards', 'nexus_cards'].includes(legacyTab)) {
-      setPayTab('payment_link');
+      setPayTab('gimac');
     } else if (['swan', 'offramp', 'guarantee', 'swan_guide'].includes(legacyTab)) {
       setPayTab('swap');
     }
@@ -190,11 +196,43 @@ export const CertifiedPayHub: React.FC = () => {
                 <div className="text-[11px] font-medium text-[#64748B]">
                   {isFr ? 'Solde total (FCFA)' : 'Total balance (FCFA)'}
                 </div>
-                <div
-                  className="text-base sm:text-lg font-mono font-bold text-[#0F172A] tabular-nums"
-                  aria-live="polite"
-                >
-                  {fcfaTotalFormatted}
+                <div className="mt-0.5 flex items-center sm:justify-end gap-2">
+                  <div
+                    className={`text-base sm:text-lg font-mono font-bold text-[#0F172A] tabular-nums transition-all duration-200 ${
+                      isBalanceBlurred ? 'blur-[6px] select-none' : ''
+                    }`}
+                    aria-live="polite"
+                    aria-hidden={isBalanceBlurred}
+                  >
+                    {fcfaTotalFormatted}
+                  </div>
+                  <button
+                    id="btn-toggle-balance-blur"
+                    type="button"
+                    onClick={toggleBalanceBlurred}
+                    aria-pressed={isBalanceBlurred}
+                    aria-label={
+                      isBalanceBlurred
+                        ? isFr
+                          ? 'Afficher le solde'
+                          : 'Show balance'
+                        : isFr
+                        ? 'Flouter le solde'
+                        : 'Hide balance'
+                    }
+                    title={
+                      isBalanceBlurred
+                        ? isFr
+                          ? 'Déflouter le solde'
+                          : 'Show balance'
+                        : isFr
+                        ? 'Flouter le solde'
+                        : 'Blur balance'
+                    }
+                    className="p-1.5 bg-[#F8FAFC] hover:bg-[#EFF6FF] text-[#64748B] hover:text-[#2563EB] border border-[#E2E8F0] hover:border-[#BFDBFE] transition-colors cursor-pointer shrink-0"
+                  >
+                    {isBalanceBlurred ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                  </button>
                 </div>
               </div>
             </div>
@@ -234,6 +272,12 @@ export const CertifiedPayHub: React.FC = () => {
           {payTab === 'swap' && (
             <div className="py-2">
               <SwapCard />
+            </div>
+          )}
+
+          {payTab === 'gimac' && (
+            <div className="py-2">
+              <GimacPayHub />
             </div>
           )}
 
@@ -333,15 +377,15 @@ export const CertifiedPayHub: React.FC = () => {
 
                 <div className="pt-2 border-t border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <span className="text-[11px] text-[#475569]">
-                    {isFr ? "Besoin de demander un montant précis à un client ou contact ?" : "Need to request a specific amount from a client or contact?"}
+                    {isFr ? "Envoyer vers une banque, un wallet Mobile Money CEMAC ou un QR Code BEAC ?" : "Send to a CEMAC bank, Mobile Money wallet, or BEAC QR Code?"}
                   </span>
                   <button
                     type="button"
-                    onClick={() => setPayTab('payment_link')}
+                    onClick={() => setPayTab('gimac')}
                     className="px-4 py-2 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-black uppercase text-[10px] tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <Link2 className="w-3.5 h-3.5 text-white" />
-                    <span>{isFr ? "Créer un lien de demande" : "Create Payment Request"}</span>
+                    <span>{isFr ? "Ouvrir l’onglet GIMAC" : "Open GIMAC Hub"}</span>
                   </button>
                 </div>
               </div>
@@ -590,6 +634,16 @@ export const CertifiedPayHub: React.FC = () => {
                 <h2 className="text-xl font-display font-black text-[#0F172A] uppercase tracking-tight">
                   {isFr ? 'Mises à jour' : 'Updates'}
                 </h2>
+                <p className="text-xs font-mono text-[#059669] font-semibold">
+                  {isFr
+                    ? 'Déploiement automatique activé à chaque publication.'
+                    : 'Automatic deployment active on every publish.'}
+                </p>
+                {currentAppVersion && (
+                  <p className="text-[11px] font-mono text-[#64748B]">
+                    {isFr ? 'Version active :' : 'Active version:'} {currentAppVersion}
+                  </p>
+                )}
                 {isUpdatingApp && updateStatusText && (
                   <p className="text-xs font-mono text-[#2563EB] font-semibold">
                     {updateStatusText}

@@ -417,11 +417,11 @@ export const CertiPayPrincipleHub: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setPayTab('payment_link')}
+            onClick={() => setPayTab('gimac')}
             className="px-5 py-3 bg-[#1E293B] hover:bg-[#334155] text-white border border-[#334155] text-xs font-bold uppercase tracking-wider flex items-center justify-center space-x-2 transition-colors cursor-pointer"
           >
-            <Link2 className="w-4 h-4 text-[#93C5FD]" />
-            <span>{isFr ? 'Lien de paiement' : 'Payment link'}</span>
+            <Landmark className="w-4 h-4 text-[#93C5FD]" />
+            <span>{isFr ? 'GIMAC (CEMAC)' : 'GIMAC (CEMAC)'}</span>
           </button>
         </div>
       </div>

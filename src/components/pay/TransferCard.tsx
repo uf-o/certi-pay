@@ -10,7 +10,9 @@ import {
   Zap,
   CheckCircle2,
   AlertCircle,
-  Globe
+  Globe,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { CertifiedUser } from '../../types.js';
 
@@ -104,7 +106,7 @@ const FALLBACK_USERS: Record<string, CertifiedUser> = {
 
 
 export const TransferCard: React.FC = () => {
-  const { currentUser, balances = [], currencies = [], executeTransfer, addToast, language, setPayTab } = useApp();
+  const { currentUser, balances = [], currencies = [], executeTransfer, addToast, language, setPayTab, isBalanceBlurred, toggleBalanceBlurred } = useApp();
   const isFr = language === 'fr';
 
   const availableCurrencies = (currencies && currencies.length > 0) ? currencies : DEFAULT_CURRENCIES;
@@ -380,8 +382,23 @@ export const TransferCard: React.FC = () => {
             placeholder="0.00"
             className="w-full px-4 py-3 bg-[#F8FAFC] border border-[#CBD5E1] text-2xl font-display font-black text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
           />
-          <div className="text-[10px] text-[#64748B] flex justify-between pt-1 uppercase">
-            <span>{isFr ? "Disponible :" : "Available:"} {isInfinite ? (selectedCurrency === 'USD' ? '$999,999,999,999.00' : `999 999 999 999 ${selectedCurrency}`) : `${(availableBal || 0).toLocaleString()} ${selectedCurrency}`}</span>
+          <div className="text-[10px] text-[#64748B] flex justify-between items-center pt-1 uppercase">
+            <div className="flex items-center gap-1.5">
+              <span>{isFr ? "Disponible :" : "Available:"}</span>
+              <span className={`font-bold text-[#0F172A] transition-all duration-200 ${isBalanceBlurred ? 'blur-[5px] select-none' : ''}`}>
+                {isInfinite ? (selectedCurrency === 'USD' ? '$999,999,999,999.00' : `999 999 999 999 ${selectedCurrency}`) : `${(availableBal || 0).toLocaleString()} ${selectedCurrency}`}
+              </span>
+              <button
+                type="button"
+                onClick={toggleBalanceBlurred}
+                aria-pressed={isBalanceBlurred}
+                aria-label={isBalanceBlurred ? (isFr ? 'Déflouter le solde' : 'Show balance') : (isFr ? 'Flouter le solde' : 'Blur balance')}
+                title={isBalanceBlurred ? (isFr ? 'Déflouter le solde' : 'Show balance') : (isFr ? 'Flouter le solde' : 'Blur balance')}
+                className="p-0.5 text-[#64748B] hover:text-[#2563EB] cursor-pointer"
+              >
+                {isBalanceBlurred ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+              </button>
+            </div>
             <button
               onClick={() => setTransferAmount(isInfinite ? '1000000' : availableBal.toString())}
               className="text-[#2563EB] hover:underline font-black cursor-pointer"
@@ -454,21 +471,21 @@ export const TransferCard: React.FC = () => {
         </span>
       </button>
 
-      {/* Closed-loop Payment Link Alternative Callout */}
+      {/* GIMACPAY Interoperable CEMAC Callout */}
       <div className="p-3.5 bg-[#EFF6FF] border border-[#2563EB]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
         <div className="flex items-center space-x-2.5">
           <ShieldCheck className="w-4 h-4 text-[#2563EB] shrink-0" />
           <div className="text-[11px] text-[#1E3A8A]">
-            <span className="font-black uppercase block">{isFr ? "Le destinataire n'a pas encore de compte ?" : "Recipient not registered yet?"}</span>
-            <span>{isFr ? "Générez un Lien de Paiement 100% cashless à encaisser en un clic dès son inscription." : "Generate a 100% cashless Payment Link they can claim in one click upon sign-up."}</span>
+            <span className="font-black uppercase block">{isFr ? "Transfert vers une banque ou un Mobile Money CEMAC ?" : "Transfer to a CEMAC bank or Mobile Money wallet?"}</span>
+            <span>{isFr ? "Utilisez la passerelle GIMAC (24 opérations, 59 banques & 6 Trésors publics + QR BEAC)." : "Use the GIMAC switch (24 intents, 59 CEMAC banks & BEAC QR)."}</span>
           </div>
         </div>
         <button
           type="button"
-          onClick={() => setPayTab('payment_link')}
+          onClick={() => setPayTab('gimac')}
           className="px-3 py-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-black text-[10px] uppercase tracking-wider shrink-0 cursor-pointer shadow-xs"
         >
-          {isFr ? "Liens de Paiement →" : "Pay Links →"}
+          {isFr ? "Passerelle GIMAC →" : "GIMAC Switch →"}
         </button>
       </div>
     </div>

@@ -9,7 +9,9 @@ import {
   Info,
   CheckCircle2,
   TrendingUp,
-  Globe
+  Globe,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 const DEFAULT_CURRENCIES = [
@@ -87,7 +89,7 @@ function getFallbackRate(from: string, to: string): number {
 }
 
 export const SwapCard: React.FC = () => {
-  const { currentUser, balances = [], currencies = [], executeSwap, addToast, setPayTab, language } = useApp();
+  const { currentUser, balances = [], currencies = [], executeSwap, addToast, setPayTab, language, isBalanceBlurred, toggleBalanceBlurred } = useApp();
   const isFr = language === 'fr';
 
   const availableCurrencies = (currencies && currencies.length > 0) ? currencies : DEFAULT_CURRENCIES;
@@ -216,10 +218,20 @@ export const SwapCard: React.FC = () => {
       <div className="bg-[#F8FAFC] border border-[#E2E8F0] p-4 space-y-2">
         <div className="flex items-center justify-between text-xs text-[#64748B] uppercase">
           <span>{isFr ? "Vous Convertissez :" : "You Pay / Convert:"}</span>
-          <span>
-            {isFr ? "Disponible :" : "Available:"}{' '}
-            <button onClick={() => handleSetPercentage(1)} className="font-black text-[#2563EB] hover:underline cursor-pointer">
+          <span className="flex items-center gap-1.5">
+            <span>{isFr ? "Disponible :" : "Available:"}</span>
+            <button onClick={() => handleSetPercentage(1)} className={`font-black text-[#2563EB] hover:underline cursor-pointer transition-all duration-200 ${isBalanceBlurred ? 'blur-[5px] select-none' : ''}`}>
               {isInfinite ? `∞ ${fromCurrency}` : `${(availableSourceBalance || 0).toLocaleString()} ${fromCurrency}`}
+            </button>
+            <button
+              type="button"
+              onClick={toggleBalanceBlurred}
+              aria-pressed={isBalanceBlurred}
+              aria-label={isBalanceBlurred ? (isFr ? 'Déflouter le solde' : 'Show balance') : (isFr ? 'Flouter le solde' : 'Blur balance')}
+              title={isBalanceBlurred ? (isFr ? 'Déflouter le solde' : 'Show balance') : (isFr ? 'Flouter le solde' : 'Blur balance')}
+              className="p-0.5 text-[#64748B] hover:text-[#2563EB] cursor-pointer"
+            >
+              {isBalanceBlurred ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
             </button>
           </span>
         </div>
