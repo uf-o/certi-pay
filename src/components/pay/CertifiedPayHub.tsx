@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext.js';
 import { SwapCard } from './SwapCard.js';
 import { PaymentLinkCard } from './PaymentLinkCard.js';
-import { GimacPayHub } from './GimacPayHub.js';
+import { PayoutEscrowHub } from './PayoutEscrowHub.js';
 import { TransferCard } from './TransferCard.js';
 import { ProfessionalNetwork } from './ProfessionalNetwork.js';
 import { ReferralRewardsHub } from './ReferralRewardsHub.js';
@@ -37,7 +37,8 @@ import {
   Sparkles,
   Users,
   Eye,
-  EyeOff
+  EyeOff,
+  Landmark
 } from 'lucide-react';
 import { Transaction } from '../../types.js';
 
@@ -72,7 +73,9 @@ export const CertifiedPayHub: React.FC = () => {
   // Redirect previously saved retired tabs, keeping all active Neero-grade hubs.
   useEffect(() => {
     const legacyTab = payTab as string;
-    if (['payout', 'refill', 'budget', 'merchants', 'aid', 'ilp', 'agent_guide', 'bills', 'mobile_money'].includes(legacyTab)) {
+    if (legacyTab === 'payout') {
+      setPayTab('p2p');
+    } else if (['refill', 'budget', 'merchants', 'aid', 'ilp', 'agent_guide', 'bills', 'mobile_money'].includes(legacyTab)) {
       setPayTab('transfer');
     } else if (['virtual_cards', 'cards', 'nexus_cards'].includes(legacyTab)) {
       setPayTab('gimac');
@@ -275,9 +278,18 @@ export const CertifiedPayHub: React.FC = () => {
             </div>
           )}
 
-          {payTab === 'gimac' && (
+          {payTab === 'p2p' && (
             <div className="py-2">
-              <GimacPayHub />
+              <PayoutEscrowHub language={language} currentUserId={currentUser?.id || ''} />
+            </div>
+          )}
+
+          {payTab === 'gimac' && (
+            <div className="max-w-3xl mx-auto my-8 bg-white border border-[#CBD5E1] rounded-xl p-6 sm:p-8 text-center space-y-3">
+              <div className="mx-auto w-12 h-12 rounded-full bg-blue-50 text-[#2563EB] flex items-center justify-center"><Landmark className="w-6 h-6" /></div>
+              <h2 className="text-xl font-bold text-[#0F172A]">GIMAC</h2>
+              <div className="inline-flex px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">{isFr ? 'Travaux en cours, disponible bientôt' : 'Work in progress, coming soon'}</div>
+              <p className="text-sm text-[#64748B]">{isFr ? 'L’espace GIMAC sera accessible dès la finalisation des travaux de raccordement.' : 'The GIMAC workspace will be available once the integration work is complete.'}</p>
             </div>
           )}
 

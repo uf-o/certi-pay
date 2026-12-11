@@ -25,6 +25,7 @@ import {
   Users,
   BookOpen,
   ArrowRightLeft,
+  ArrowLeftRight,
   RefreshCw,
   GraduationCap,
   Eye,
@@ -66,15 +67,16 @@ export const Header: React.FC = () => {
   const p2pTabs = [
     { id:'principe', num:1, code:'P-01', label:isFr?'Principe':'Principle', fullLabel:isFr?'1. Principe — Monétique 100 % Cashless':'1. Principle — 100% Cashless Monetic', desc:isFr?'Pourquoi adopter Certi-Pay et les paiements dématérialisés':'Why choose Certi-Pay and cashless digital transactions', icon:BookOpen, badge:'CASHLESS' },
     { id:'transfer', num:2, code:'P-02', label:isFr?'Virement P2P':'P2P Transfer', fullLabel:isFr?'2. Virement P2P':'2. P2P Transfer', desc:isFr?'Transfert entre comptes Certi Pay':'Transfers between Certi Pay accounts', icon:Send, badge:'P2P' },
-    { id:'swap', num:3, code:'P-03', label:isFr?'Conversion':'Conversion', fullLabel:isFr?'3. Conversion':'3. Currency exchange', desc:isFr?'Conversion multidevises instantanée':'Instant multi-currency conversion', icon:ArrowRightLeft, badge:'FX' },
-    { id:'gimac', num:4, code:'P-04', label:'GIMAC', fullLabel:isFr?'4. GIMAC — Switch CEMAC & QR BEAC':'4. GIMAC — CEMAC Switch & BEAC QR', desc:isFr?'24 opérations GIMACPAY, 59 banques CEMAC & QR Code BEAC':'24 GIMACPAY intents, 59 CEMAC banks & BEAC QR Code', icon:Landmark, badge:'CEMAC' },
-    { id:'receive', num:5, code:'P-05', label:isFr?'Recevoir & ID':'Receive & ID', fullLabel:isFr?'5. Recevoir & QR ID':'5. Receive & QR ID', desc:isFr?'Votre identifiant et QR de réception':'Your receiving ID and QR code', icon:QrCode, badge:'QR' },
-    { id:'history', num:6, code:'P-06', label:isFr?'Grand livre':'Ledger', fullLabel:isFr?'6. Grand livre & reçus':'6. Ledger & receipts', desc:isFr?'Historique et reçus des transactions':'Transaction history and receipts', icon:FileText, badge:'AUDIT' },
-    { id:'referral', num:7, code:'P-07', label:isFr?'Parrainage':'Referral', fullLabel:isFr?'7. Parrainage':'7. Referral', desc:isFr?'Missions et récompenses':'Missions and rewards', icon:Gift, badge:'BONUS' },
-    { id:'network', num:8, code:'P-08', label:isFr?'Réseau Pro':'Pro Network', fullLabel:isFr?'8. Réseau professionnel':'8. Professional network', desc:isFr?'Contacts Certi Pay':'Certi Pay contacts', icon:Users, badge:'CONTACTS' },
-    { id:'profile', num:9, code:'P-09', label:isFr?'Coffre':'Vault', fullLabel:isFr?'9. Coffre multidevises':'9. Multi-currency vault', desc:isFr?'Soldes et paramètres du compte':'Account balances and settings', icon:Wallet, badge:'COFFRE' },
-    { id:'updates', num:10, code:'P-10', label:isFr?'Mises à jour':'Updates', fullLabel:isFr?'10. Mises à jour':'10. Updates', desc:isFr?'Rechercher et appliquer la dernière mise à jour publiée':'Check and install the latest published update', icon:RefreshCw, badge:'MAJ' },
-    { id:'formation', num:11, code:'P-11', label:isFr?'Formation':'Training', fullLabel:isFr?'11. Formation':'11. Training', desc:isFr?'Guide simple de chaque fonctionnalité pour user acquisitors (FR/EN)':'Simple step-by-step guide to every feature for user acquisitors (FR/EN)', icon:GraduationCap, badge:isFr?'GUIDE':'ACADEMY' }
+    { id:'p2p', num:3, code:'P-03', label:isFr?'Retraits P2P':'P2P Withdrawals', fullLabel:isFr?'3. Retraits P2P':'3. P2P Withdrawals', desc:isFr?'Échanges protégés Certi-Pay contre Orange Money et MTN MoMo':'Protected Certi-Pay exchanges for Orange Money and MTN MoMo', icon:ArrowLeftRight, badge:'OM / MOMO' },
+    { id:'swap', num:4, code:'P-04', label:isFr?'Conversion':'Conversion', fullLabel:isFr?'4. Conversion':'4. Currency exchange', desc:isFr?'Conversion multidevises instantanée':'Instant multi-currency conversion', icon:ArrowRightLeft, badge:'FX' },
+    { id:'gimac', num:5, code:'P-05', label:'GIMAC', fullLabel:isFr?'5. GIMAC — Travaux en cours, disponible bientôt':'5. GIMAC — Work in progress, coming soon', desc:isFr?'Travaux en cours, disponible bientôt':'Work in progress, coming soon', icon:Landmark, badge:isFr?'BIENTÔT':'COMING SOON' },
+    { id:'receive', num:6, code:'P-06', label:isFr?'Recevoir & ID':'Receive & ID', fullLabel:isFr?'6. Recevoir & QR ID':'6. Receive & QR ID', desc:isFr?'Votre identifiant et QR de réception':'Your receiving ID and QR code', icon:QrCode, badge:'QR' },
+    { id:'history', num:7, code:'P-07', label:isFr?'Grand livre':'Ledger', fullLabel:isFr?'7. Grand livre & reçus':'7. Ledger & receipts', desc:isFr?'Historique et reçus des transactions':'Transaction history and receipts', icon:FileText, badge:'AUDIT' },
+    { id:'referral', num:8, code:'P-08', label:isFr?'Parrainage':'Referral', fullLabel:isFr?'8. Parrainage':'8. Referral', desc:isFr?'Missions et récompenses':'Missions and rewards', icon:Gift, badge:'BONUS' },
+    { id:'network', num:9, code:'P-09', label:isFr?'Réseau Pro':'Pro Network', fullLabel:isFr?'9. Réseau professionnel':'9. Professional network', desc:isFr?'Contacts Certi Pay':'Certi Pay contacts', icon:Users, badge:'CONTACTS' },
+    { id:'profile', num:10, code:'P-10', label:isFr?'Coffre':'Vault', fullLabel:isFr?'10. Coffre multidevises':'10. Multi-currency vault', desc:isFr?'Soldes et paramètres du compte':'Account balances and settings', icon:Wallet, badge:'COFFRE' },
+    { id:'updates', num:11, code:'P-11', label:isFr?'Mises à jour':'Updates', fullLabel:isFr?'11. Mises à jour':'11. Updates', desc:isFr?'Rechercher et appliquer la dernière mise à jour publiée':'Check and install the latest published update', icon:RefreshCw, badge:'MAJ' },
+    { id:'formation', num:12, code:'P-12', label:isFr?'Formation':'Training', fullLabel:isFr?'12. Formation':'12. Training', desc:isFr?'Guide simple de chaque fonctionnalité pour user acquisitors (FR/EN)':'Simple step-by-step guide to every feature for user acquisitors (FR/EN)', icon:GraduationCap, badge:isFr?'GUIDE':'ACADEMY' }
   ];
 
   const currentTabObj = p2pTabs.find(t => t.id === payTab) || p2pTabs[0];
