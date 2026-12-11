@@ -1806,7 +1806,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const decimals=Number(curr.decimals)||0,scale=Math.pow(10,decimals);
       const totalMinor=Math.round(totalAmount*scale),minMinor=Math.round(minAmount*scale),maxMinor=Math.round(maxAmount*scale);
       if(!Number.isSafeInteger(totalMinor)||!Number.isSafeInteger(minMinor)||!Number.isSafeInteger(maxMinor))return res.status(400).json({error:'Montant trop élevé.'});
-      const offer=await NeonP2PMarketStore.createOffer({ownerId:userId,ownerName:user.display_name,ownerCode:user.code,direction,format,currency,totalMinor,totalAmount,mobileTotalXaf,minMinor,maxMinor,providers,phone,accountName,durationMinutes:duration,reserveMode:direction==='SELL_CERTI'?reserveMode:'PER_REQUEST'});
+      const offer=await NeonP2PMarketStore.createOffer({ownerId:userId,ownerName:user.display_name,ownerCode:user.code,direction,format,currency,currencyDecimals:decimals,totalMinor,totalAmount,mobileTotalXaf,minMinor,maxMinor,providers,phone,accountName,durationMinutes:duration,reserveMode:direction==='SELL_CERTI'?reserveMode:'PER_REQUEST'});
       await masterDb.refreshFinancialBalancesFromNeon();
       return res.status(201).json({success:true,offer});
     } catch(error:any){console.error('[P2P] Offer creation failed:',error);return res.status(400).json({error:error.message||'Publication impossible.'});}
