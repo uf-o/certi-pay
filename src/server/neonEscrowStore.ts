@@ -18,6 +18,7 @@ const ensureSchema=async(db:Pool|PoolClient)=>{
  await db.query(`ALTER TABLE public.certified_escrow_accounts ADD COLUMN IF NOT EXISTS account_code text NOT NULL DEFAULT 'CERTI-PAY-ESCROW'`);
  await db.query(`ALTER TABLE public.certified_escrow_accounts ADD COLUMN IF NOT EXISTS account_name text NOT NULL DEFAULT 'CERTI-PAY ESCROW'`);
  await db.query(`CREATE TABLE IF NOT EXISTS public.certified_escrow_ledger(id bigserial PRIMARY KEY,order_id text NOT NULL,entry_type text NOT NULL CHECK(entry_type IN('RESERVE','RELEASE','REFUND','DISPUTE','EXPIRE')),currency_code text NOT NULL,amount_minor bigint NOT NULL,actor_user_id text,details jsonb NOT NULL DEFAULT '{}'::jsonb,created_at timestamptz NOT NULL DEFAULT now())`);
+ await db.query(`CREATE TABLE IF NOT EXISTS public.certified_escrow_sms_references(reference text PRIMARY KEY,order_id text NOT NULL,created_at timestamptz NOT NULL DEFAULT now())`);
  await db.query(`CREATE TABLE IF NOT EXISTS public.certified_escrow_proofs(id text PRIMARY KEY,order_id text NOT NULL REFERENCES public.certified_escrow_orders(id),uploaded_by text NOT NULL,file_name text NOT NULL,mime_type text NOT NULL,content bytea NOT NULL,sha256 text NOT NULL,transaction_reference text,note text,created_at timestamptz NOT NULL DEFAULT now())`);
 };
 async function lockState(client:PoolClient):Promise<any>{
@@ -70,11 +71,21 @@ export class NeonEscrowStore{
  static async getOrder(id:string,userId:string){await this.expireOrders();const db=requirePool();const r=await db.query('SELECT * FROM public.certified_escrow_orders WHERE id=$1',[id]);const o=r.rows[0];if(!o)return null;const participant=[o.seller_id,o.buyer_id].includes(userId);if(!participant&&o.status!=='OPEN')return null;const proofs=participant?await db.query('SELECT id,uploaded_by,file_name,mime_type,sha256,transaction_reference,note,created_at,encode(content,\'base64\') AS data_base64 FROM public.certified_escrow_proofs WHERE order_id=$1 ORDER BY created_at',[id]):{rows:[]};return {...publicOrder(o,o.buyer_id===userId),proofs:proofs.rows};}
  static async joinOrder(id:string,buyerId:string,buyerName:string,buyerCode:string){await this.expireOrders();const r=await requirePool().query(`UPDATE public.certified_escrow_orders SET buyer_id=$2,buyer_name=$3,buyer_code=$4,status='MATCHED',updated_at=now() WHERE id=$1 AND status='OPEN' AND seller_id<>$2 AND expires_at>now() RETURNING *`,[id,buyerId,buyerName,buyerCode]);if(!r.rows.length)throw new Error('Ordre indisponible, expiré ou déjà accepté.');return publicOrder(r.rows[0],true);}
  static async addProof(p:{orderId:string;userId:string;fileName:string;mimeType:string;dataBase64:string;transactionReference:string;note:string}){
-  const db=requirePool();await ensureSchema(db);const clean=p.dataBase64.replace(/^data:[^;]+;base64,/,'');const content=Buffer.from(clean,'base64');if(!content.length||content.length>5*1024*1024)throw new Error('La preuve doit faire moins de 5 Mo.');if(!['image/jpeg','image/png','image/webp','application/pdf'].includes(p.mimeType))throw new Error('Format accepté : JPG, PNG, WEBP ou PDF.');
-  const order=await db.query(`SELECT * FROM public.certified_escrow_orders WHERE id=$1 AND status IN('MATCHED','DISPUTED') AND (seller_id=$2 OR buyer_id=$2)`,[p.orderId,p.userId]);if(!order.rows.length)throw new Error('Ordre non accessible.');
-  const id='prf_'+randomUUID(),hash=createHash('sha256').update(content).digest('hex');
-  await db.query(`INSERT INTO public.certified_escrow_proofs(id,order_id,uploaded_by,file_name,mime_type,content,sha256,transaction_reference,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[id,p.orderId,p.userId,p.fileName,p.mimeType,content,hash,p.transactionReference,p.note]);
-  return {id,sha256:hash,file_name:p.fileName,mime_type:p.mimeType};
+  const db=requirePool();await ensureSchema(db);const clean=p.dataBase64.replace(/^data:[^;]+;base64,/,'');const content=Buffer.from(clean,'base64');
+  const reference=String(p.transactionReference||'').trim();
+  if(!reference)throw new Error('La référence du SMS Mobile Money est obligatoire.');
+  if(!content.length||content.length>5*1024*1024)throw new Error('La preuve doit faire moins de 5 Mo.');
+  if(!['image/jpeg','image/png','image/webp','application/pdf'].includes(p.mimeType))throw new Error('Format accepté : JPG, PNG, WEBP ou PDF.');
+  const id='prf_'+randomUUID(),hash=createHash('sha256').update(content).digest('hex'),c=await db.connect();
+  try{
+   await c.query('BEGIN');
+   const order=await c.query(`SELECT 1 FROM public.certified_escrow_orders WHERE id=$1 AND status IN('MATCHED','DISPUTED') AND (seller_id=$2 OR buyer_id=$2) FOR UPDATE`,[p.orderId,p.userId]);
+   if(!order.rows.length)throw new Error('Ordre non accessible.');
+   try{await c.query('INSERT INTO public.certified_escrow_sms_references(reference,order_id) VALUES($1,$2)',[reference,p.orderId]);}
+   catch(error:any){if(error?.code==='23505')throw new Error('Cette référence Mobile Money a déjà été utilisée.');throw error;}
+   await c.query(`INSERT INTO public.certified_escrow_proofs(id,order_id,uploaded_by,file_name,mime_type,content,sha256,transaction_reference,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[id,p.orderId,p.userId,p.fileName,p.mimeType,content,hash,reference,p.note]);
+   await c.query('COMMIT');return {id,sha256:hash,file_name:p.fileName,mime_type:p.mimeType,transaction_reference:reference};
+  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  }
  static async confirmSide(id:string,userId:string){
   await this.expireOrders();const db=requirePool(),c=await db.connect();
