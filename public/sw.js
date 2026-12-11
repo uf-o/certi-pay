@@ -61,7 +61,7 @@ self.addEventListener('push', (event) => {
     tag: String(payload.tag || payload.type || 'certi-pay-update'),
     renotify: Boolean(payload.renotify),
     data: {
-      url: typeof payload.url === 'string' && payload.url.startsWith('/') ? payload.url : '/',
+      url: (() => { try { const candidate = new URL(typeof payload.url === 'string' ? payload.url : '/', self.location.origin); return candidate.origin === self.location.origin ? candidate.pathname + candidate.search + candidate.hash : '/'; } catch (_) { return '/'; } })(),
       orderId: payload.orderId || null,
       type: payload.type || 'general'
     },
@@ -72,9 +72,9 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = event.notification.data && event.notification.data.url
-    ? event.notification.data.url
-    : '/';
+  const requestedTarget = event.notification.data && event.notification.data.url ? event.notification.data.url : '/';
+  let target = '/';
+  try { const parsed = new URL(requestedTarget, self.location.origin); if (parsed.origin === self.location.origin) target = parsed.pathname + parsed.search + parsed.hash; } catch (_) {}
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of windows) {
