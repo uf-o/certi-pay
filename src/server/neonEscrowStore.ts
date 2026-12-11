@@ -103,6 +103,7 @@ export class NeonEscrowStore{
 }
 
 // Shared primitives for the P2P offer marketplace; financial writes remain on the same Neon pool and ledger.
+export const ensureNeonEscrowSchema = ensureSchema;
 export const getNeonEscrowPool = requirePool;
 export const getNeonEscrowState = lockState;
 export const adjustNeonEscrowState = adjustState;
