@@ -34,7 +34,7 @@ async function getVapidConfig():Promise<VapidConfig> {
     let keys=q.rows[0];
     if(!keys) {
       const generated=generateVapidConfig();
-      const subject=process.env.CERTI_PAY_PUSH_SUBJECT||'https://monetic.ai.studio';
+      const subject=process.env.CERTI_PAY_PUSH_SUBJECT||'https://github.com/uf-o/certi-pay';
       const ins=await c.query('INSERT INTO public.certified_p2p_push_config(singleton_id,public_key,private_key,subject) VALUES(1,$1,$2,$3) ON CONFLICT(singleton_id) DO NOTHING RETURNING public_key,private_key,subject',[generated.publicKey,generated.privateKey,subject]);
       if(ins.rows[0])keys=ins.rows[0];
       else {const again=await c.query('SELECT public_key,private_key,subject FROM public.certified_p2p_push_config WHERE singleton_id=1');keys=again.rows[0];}
@@ -86,10 +86,14 @@ export async function getP2PVapidPublicKey() {
   const config=await getVapidConfig();return config.public_key;
 }
 
+function isTrustedPushEndpoint(endpoint:string) {
+  try {const host=new URL(endpoint).hostname.toLowerCase();return host==='fcm.googleapis.com'||host==='web.push.apple.com'||host.endsWith('.push.services.mozilla.com')||host.endsWith('.notify.windows.com');}catch{return false;}
+}
+
 export async function saveP2PPushSubscription(userId:string,subscription:any) {
   const db=getNeonEscrowPool();await ensurePushSchema(db);
   const endpoint=String(subscription?.endpoint||''),p256dh=String(subscription?.keys?.p256dh||''),auth=String(subscription?.keys?.auth||'');
-  if(!endpoint.startsWith('https://')||!p256dh||!auth)throw new Error('Abonnement de notification invalide.');
+  if(!endpoint.startsWith('https://')||!isTrustedPushEndpoint(endpoint)||!p256dh||!auth)throw new Error('Abonnement de notification invalide.');
   await db.query(`INSERT INTO public.certified_p2p_push_subscriptions(user_id,endpoint,p256dh,auth)
     VALUES($1,$2,$3,$4) ON CONFLICT(endpoint) DO UPDATE SET user_id=EXCLUDED.user_id,p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,updated_at=now()`,[userId,endpoint,p256dh,auth]);
   return {success:true};
