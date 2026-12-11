@@ -32,6 +32,10 @@ async function ensureMarketSchema(db: Pool | PoolClient) {
       CHECK(status IN ('PENDING','ACCEPTED','DECLINED','CANCELLED')),
     order_id text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
   )`);
+  await db.query(`CREATE TABLE IF NOT EXISTS public.certified_p2p_offer_allocations (
+    order_id text PRIMARY KEY, offer_id text NOT NULL, request_id text NOT NULL,
+    amount_minor bigint NOT NULL CHECK(amount_minor > 0), created_at timestamptz NOT NULL DEFAULT now()
+  )`);
   await db.query(`CREATE INDEX IF NOT EXISTS certified_p2p_requests_offer_idx ON public.certified_p2p_offer_requests(offer_id,status,created_at DESC)`);
 }
 
@@ -121,8 +125,9 @@ export class NeonP2PMarketStore {
         (id,seller_id,seller_name,seller_code,buyer_id,buyer_name,buyer_code,currency_code,app_amount_minor,app_amount,mobile_amount_xaf,provider,seller_phone,seller_account_name,status,expires_at)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'MATCHED',now()+($15::text||' minutes')::interval)`,
         [orderId,sellerId,sellerName,sellerCode,buyerId,buyerName,buyerCode,x.currency_code,amount,Number(x.app_amount),x.mobile_amount_xaf,x.provider,phone,accountName,minutes]);
-      await c.query(`INSERT INTO public.certified_escrow_ledger(order_id,entry_type,currency_code,amount_minor,actor_user_id,details) VALUES($1,'RESERVE',$2,$3,$4,$5::jsonb)`,
-        [orderId,x.currency_code,amount,sellerId,JSON.stringify({offer_id:x.offer_id,request_id:requestId,reserved_pool:reservedPool,from:'USER_WALLET',to:'CERTI-PAY-ESCROW'})]);
+      if(!reservedPool) await c.query(`INSERT INTO public.certified_escrow_ledger(order_id,entry_type,currency_code,amount_minor,actor_user_id,details) VALUES($1,'RESERVE',$2,$3,$4,$5::jsonb)`,
+        [orderId,x.currency_code,amount,sellerId,JSON.stringify({offer_id:x.offer_id,request_id:requestId,from:'USER_WALLET',to:'CERTI-PAY-ESCROW'})]);
+      await c.query('INSERT INTO public.certified_p2p_offer_allocations(order_id,offer_id,request_id,amount_minor) VALUES($1,$2,$3,$4)',[orderId,x.offer_id,requestId,amount]);
       await c.query(`UPDATE public.certified_p2p_offers SET remaining_minor=remaining_minor-$2,status=CASE WHEN remaining_minor-$2<=0 THEN 'CLOSED' ELSE status END,updated_at=now() WHERE id=$1`,[x.offer_id,amount]);
       await c.query("UPDATE public.certified_p2p_offer_requests SET status='ACCEPTED',order_id=$2,updated_at=now() WHERE id=$1",[requestId,orderId]);
       await c.query('COMMIT');
