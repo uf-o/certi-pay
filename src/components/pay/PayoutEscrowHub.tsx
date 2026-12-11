@@ -27,10 +27,11 @@ export const PayoutEscrowHub:React.FC<{language?:string;currentUserId?:string}>=
  const [providers,setProviders]=useState<Provider[]>(['MTN_MOMO']),[phone,setPhone]=useState(''),[accountName,setAccountName]=useState(''),[duration,setDuration]=useState('30'),[reserveMode,setReserveMode]=useState<'ADVANCE'|'PER_REQUEST'>('PER_REQUEST');
  const [proofFile,setProofFile]=useState<File|null>(null),[transactionReference,setTransactionReference]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[step,setStep]=useState(1),[pushEnabled,setPushEnabled]=useState(false),[pushBusy,setPushBusy]=useState(false),[bridgeToken,setBridgeToken]=useState(''),[bridgeTarget,setBridgeTarget]=useState('');
+ const userFacingError=(message:string)=>/séquestre|escrow|fonds bloqués|litige/i.test(message)?(fr?'Le service de protection est momentanément indisponible. Réessayez dans un instant.':'The protection service is temporarily unavailable. Please try again shortly.'):message;
  const api=useCallback(async(path:string,method='GET',body?:any)=>{
    const requester=authFetch||fetch;const response=await requester('/api/pay/p2p'+path,{method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
-   const data=await response.json();if(!response.ok)throw new Error(data.error||'Une erreur est survenue.');return data;
- },[authFetch]);
+   const data=await response.json();if(!response.ok)throw new Error(userFacingError(data.error||'Une erreur est survenue.'));return data;
+ },[authFetch,fr]);
  const escrowApi=useCallback(async(path:string,method='GET',body?:any)=>{
    const requester=authFetch||fetch;const response=await requester('/api/pay/escrow'+path,{method,credentials:'same-origin',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Une erreur est survenue.');return data;
