@@ -1776,7 +1776,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     catch(error:any){return res.status(400).json({error:error.message||'Annulation impossible.'});}
   });
   app.post('/api/pay/escrow/orders/:id/resolve', async (req,res) => {
-    try { const userId=escrowActor(req); if(!userId || !isInfiniteUser(userId))return res.status(403).json({error:'Réservé à la supervision.'}); const decision=req.body?.decision; if(!['release','refund'].includes(decision))return res.status(400).json({error:'Décision invalide.'}); const result=await NeonEscrowStore.resolveDispute(req.params.id,userId,decision); await masterDb.refreshFinancialBalancesFromNeon(); return res.json({success:true,...result});}
+    try { const userId=escrowActor(req); if(!userId || !isInfiniteUser(userId))return res.status(403).json({error:'Réservé à la supervision.'}); const decision=req.body?.decision; if(!['release','refund'].includes(decision))return res.status(400).json({error:'Décision invalide.'}); const result=await NeonEscrowStore.resolveDispute(req.params.id,userId,decision); await masterDb.refreshFinancialBalancesFromNeon(); for(const id of new Set([result.order.seller_id,result.order.buyer_id].filter(Boolean)))void sendP2PPushToUser(id,{title:'Vérification terminée',body:decision==='release'?'La vérification est terminée. Les unités Certi-Pay ont été transférées au bénéficiaire.':'La vérification est terminée. Le montant Certi-Pay a été restitué au vendeur.',url:'/app?module=pay&tab=p2p&view=exchanges&order='+encodeURIComponent(req.params.id),tag:'p2p-resolved-'+req.params.id}).catch(e=>console.warn('[P2P Push]',e)); return res.json({success:true,...result});}
     catch(error:any){return res.status(400).json({error:error.message||'Résolution impossible.'});}
   });
 
