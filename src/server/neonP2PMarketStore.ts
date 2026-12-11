@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Pool, PoolClient } from 'pg';
-import { getNeonEscrowPool, getNeonEscrowState, adjustNeonEscrowState, changeNeonEscrowAccount, saveNeonEscrowState } from './neonEscrowStore.js';
+import { ensureNeonEscrowSchema, getNeonEscrowPool, getNeonEscrowState, adjustNeonEscrowState, changeNeonEscrowAccount, saveNeonEscrowState } from './neonEscrowStore.js';
 
 export type P2PDirection = 'SELL_CERTI' | 'BUY_CERTI';
 export type P2PProvider = 'MTN_MOMO' | 'ORANGE_MONEY';
 
 async function ensureMarketSchema(db: Pool | PoolClient) {
+  await ensureNeonEscrowSchema(db);
   await db.query(`CREATE TABLE IF NOT EXISTS public.certified_p2p_offers (
     id text PRIMARY KEY, owner_id text NOT NULL, owner_name text NOT NULL, owner_code text NOT NULL,
     direction text NOT NULL CHECK(direction IN ('SELL_CERTI','BUY_CERTI')),
