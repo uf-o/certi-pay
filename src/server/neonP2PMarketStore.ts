@@ -20,7 +20,8 @@ async function ensureMarketSchema(db: Pool | PoolClient) {
     status text NOT NULL DEFAULT 'OPEN' CHECK(status IN ('OPEN','CLOSED')),
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
   )`);
-  await db.query(`ALTER TABLE public.certified_p2p_offers ADD COLUMN IF NOT EXISTS currency_decimals integer NOT NULL DEFAULT 0`);\n  await db.query(`CREATE INDEX IF NOT EXISTS certified_p2p_offers_open_idx ON public.certified_p2p_offers(status,created_at DESC)`);
+  await db.query(`ALTER TABLE public.certified_p2p_offers ADD COLUMN IF NOT EXISTS currency_decimals integer NOT NULL DEFAULT 0`);
+  await db.query(`CREATE INDEX IF NOT EXISTS certified_p2p_offers_open_idx ON public.certified_p2p_offers(status,created_at DESC)`);
   await db.query(`CREATE TABLE IF NOT EXISTS public.certified_p2p_offer_requests (
     id text PRIMARY KEY, offer_id text NOT NULL REFERENCES public.certified_p2p_offers(id),
     requester_id text NOT NULL, requester_name text NOT NULL, requester_code text NOT NULL,
@@ -45,8 +46,8 @@ export class NeonP2PMarketStore {
         await saveNeonEscrowState(c,state,p.ownerId,'p2p_offer_reserved',id,{currency:p.currency,amount_minor:p.totalMinor}); reserved=p.totalMinor;
       }
       const q=await c.query(`INSERT INTO public.certified_p2p_offers
-        (id,owner_id,owner_name,owner_code,direction,offer_format,currency_code,total_minor,total_amount,remaining_minor,reserved_remaining_minor,mobile_total_xaf,min_tranche_minor,max_tranche_minor,providers,mobile_phone,mobile_account_name,duration_minutes,reserve_mode)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$8,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
+        (id,owner_id,owner_name,owner_code,direction,offer_format,currency_code,currency_decimals,total_minor,total_amount,remaining_minor,reserved_remaining_minor,mobile_total_xaf,min_tranche_minor,max_tranche_minor,providers,mobile_phone,mobile_account_name,duration_minutes,reserve_mode)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$9,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *`,
         [id,p.ownerId,p.ownerName,p.ownerCode,p.direction,p.format,p.currency,p.currencyDecimals,p.totalMinor,p.totalAmount,reserved,p.mobileTotalXaf,p.minMinor,p.maxMinor,p.providers,p.phone,p.accountName,p.durationMinutes,p.reserveMode]);
       if(reserved) await c.query(`INSERT INTO public.certified_escrow_ledger(order_id,entry_type,currency_code,amount_minor,actor_user_id,details) VALUES($1,'RESERVE',$2,$3,$4,$5::jsonb)`,
         [id,p.currency,reserved,p.ownerId,JSON.stringify({from:'USER_WALLET',to:'CERTI-PAY-ESCROW',kind:'LONG_TERM_OFFER'})]);
