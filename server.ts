@@ -1772,7 +1772,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     catch(error:any){return res.status(400).json({error:error.message||'Enregistrement de la preuve impossible.'});}
   });
   app.post('/api/pay/escrow/orders/:id/confirm', async (req,res) => {
-    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const result=await NeonEscrowStore.confirmSide(req.params.id,userId); await masterDb.refreshFinancialBalancesFromNeon(); const order=result.order; const ids=result.released?[order.seller_id,order.buyer_id]:[userId===order.seller_id?order.buyer_id:order.seller_id]; for(const id of new Set(ids.filter(Boolean)))void sendP2PPushToUser(id,{title:result.released?'Échange réussi !':'Une confirmation a été enregistrée',body:result.released?'Votre échange est terminé. Les unités Certi-Pay sont disponibles sur le compte bénéficiaire.':'Votre partenaire a confirmé une étape de l’échange. Consultez votre espace pour continuer.',url:'/app?module=pay&tab=p2p&view=exchanges&order='+encodeURIComponent(req.params.id),tag:'p2p-confirm-'+req.params.id}).catch(e=>console.warn('[P2P Push]',e)); return res.json({success:true,...result});}
+    try { const userId=escrowActor(req); if(!userId)return res.status(401).json({error:'Connexion requise.'}); const result=await NeonEscrowStore.confirmSide(req.params.id,userId); try{await masterDb.refreshFinancialBalancesFromNeon();}catch(syncError){console.warn('[P2P] balance refresh deferred:',syncError);} const order=result.order; const ids=result.released?[order.seller_id,order.buyer_id]:[userId===order.seller_id?order.buyer_id:order.seller_id]; for(const id of new Set(ids.filter(Boolean)))void sendP2PPushToUser(id,{title:result.released?'Échange réussi !':'Une confirmation a été enregistrée',body:result.released?'Votre échange est terminé. Les unités Certi-Pay sont disponibles sur le compte bénéficiaire.':'Votre partenaire a confirmé une étape de l’échange. Consultez votre espace pour continuer.',url:'/app?module=pay&tab=p2p&view=exchanges&order='+encodeURIComponent(req.params.id),tag:'p2p-confirm-'+req.params.id}).catch(e=>console.warn('[P2P Push]',e)); return res.json({success:true,...result});}
     catch(error:any){return res.status(400).json({error:error.message||'Confirmation impossible.'});}
   });
   app.post('/api/pay/escrow/orders/:id/dispute', async (req,res) => {
@@ -1816,7 +1816,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       if(!Number.isSafeInteger(totalMinor)||totalMinor<=0||!Number.isSafeInteger(minMinor)||minMinor<=0||!Number.isSafeInteger(maxMinor)||maxMinor<minMinor||maxMinor>totalMinor)return res.status(400).json({error:'Montant ou tranche invalide.'});
       const normalizedTotalAmount=totalMinor/scale;
       const offer=await NeonP2PMarketStore.createOffer({ownerId:userId,ownerName:user.display_name,ownerCode:user.code,direction,format,currency,currencyDecimals:decimals,totalMinor,totalAmount:normalizedTotalAmount,mobileTotalXaf,minMinor,maxMinor,providers,phone,accountName,durationMinutes:duration,reserveMode:direction==='SELL_CERTI'?reserveMode:'PER_REQUEST'});
-      await masterDb.refreshFinancialBalancesFromNeon();
+      try{await masterDb.refreshFinancialBalancesFromNeon();}catch(syncError){console.warn('[P2P] balance refresh deferred:',syncError);}
       return res.status(201).json({success:true,offer});
     } catch(error:any){console.error('[P2P] Offer creation failed:',error);return res.status(400).json({error:error.message||'Publication impossible.'});}
   });
@@ -1837,7 +1837,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
         let matched:any;
         try { matched=await NeonP2PMarketStore.acceptRequest(result.request.id,result.owner_id); }
         catch(error) { await NeonP2PMarketStore.declineRequest(result.request.id,result.owner_id).catch(()=>{}); throw error; }
-        await masterDb.refreshFinancialBalancesFromNeon();
+        try{await masterDb.refreshFinancialBalancesFromNeon();}catch(syncError){console.warn('[P2P] balance refresh deferred:',syncError);}
         const url='/app?module=pay&tab=p2p&view=exchanges&order='+encodeURIComponent(matched.order.id);
         for(const id of new Set([matched.buyer_id,matched.seller_id]))void sendP2PPushToUser(id,{title:'Échange protégé prêt',body:'Le montant est mis en sécurité. Vous pouvez poursuivre votre échange Mobile Money.',url,tag:'p2p-match-'+matched.order.id}).catch(e=>console.warn('[P2P Push]',e));
         return res.status(201).json({success:true,request:result.request,order:matched.order});
@@ -1851,7 +1851,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     catch(error:any){return res.status(503).json({error:error.message||'Demandes indisponibles.'});}
   });
   app.post('/api/pay/p2p/requests/:id/accept', async (req,res) => {
-    try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});const result=await NeonP2PMarketStore.acceptRequest(req.params.id,userId);await masterDb.refreshFinancialBalancesFromNeon();const url='/app?module=pay&tab=p2p&view=exchanges&order='+encodeURIComponent(result.order.id);for(const id of new Set([result.buyer_id,result.seller_id]))void sendP2PPushToUser(id,{title:'Échange protégé prêt',body:'Le montant est mis en sécurité. Vous pouvez poursuivre votre échange Mobile Money.',url,tag:'p2p-match-'+result.order.id}).catch(e=>console.warn('[P2P Push]',e));return res.json({success:true,...result});}
+    try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});const result=await NeonP2PMarketStore.acceptRequest(req.params.id,userId);try{await masterDb.refreshFinancialBalancesFromNeon();}catch(syncError){console.warn('[P2P] balance refresh deferred:',syncError);}const url='/app?module=pay&tab=p2p&view=exchanges&order='+encodeURIComponent(result.order.id);for(const id of new Set([result.buyer_id,result.seller_id]))void sendP2PPushToUser(id,{title:'Échange protégé prêt',body:'Le montant est mis en sécurité. Vous pouvez poursuivre votre échange Mobile Money.',url,tag:'p2p-match-'+result.order.id}).catch(e=>console.warn('[P2P Push]',e));return res.json({success:true,...result});}
     catch(error:any){return res.status(400).json({error:error.message||'Acceptation impossible.'});}
   });
   app.post('/api/pay/p2p/requests/:id/decline', async (req,res) => {
@@ -1859,7 +1859,7 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
     catch(error:any){return res.status(400).json({error:error.message||'Action impossible.'});}
   });
   app.post('/api/pay/p2p/offers/:id/cancel', async (req,res) => {
-    try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});const result=await NeonP2PMarketStore.cancelOffer(req.params.id,userId);await masterDb.refreshFinancialBalancesFromNeon();return res.json(result);}
+    try {const userId=escrowActor(req);if(!userId)return res.status(401).json({error:'Connexion requise.'});const result=await NeonP2PMarketStore.cancelOffer(req.params.id,userId);try{await masterDb.refreshFinancialBalancesFromNeon();}catch(syncError){console.warn('[P2P] balance refresh deferred:',syncError);}return res.json(result);}
     catch(error:any){return res.status(400).json({error:error.message||'Fermeture impossible.'});}
   });
   // Public, privacy-safe share card for completed P2P exchanges (no phone numbers or account details).
