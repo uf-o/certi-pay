@@ -3412,7 +3412,9 @@ CRITICAL RULES FOR CREATIVE TASK & OPPORTUNITY GENERATION:
       const title = String(req.body?.title || 'CERTI-PAY').slice(0, 120);
       const body = String(req.body?.body || 'Une nouvelle information est disponible.').slice(0, 500);
       const type = String(req.body?.type || 'general').slice(0, 80);
-      const actionUrl = typeof req.body?.action_url === 'string' && req.body.action_url.startsWith('/') ? req.body.action_url : '/app';
+      const requestedActionUrl = typeof req.body?.action_url === 'string' ? req.body.action_url : '/app';
+      let actionUrl = '/app';
+      try { const parsed = new URL(requestedActionUrl, 'https://certi-pay.invalid'); if (parsed.origin === 'https://certi-pay.invalid') actionUrl = parsed.pathname + parsed.search + parsed.hash; } catch (_) {}
       const notification = { id: 'notif_' + Date.now(), type, title, body, timestamp: new Date().toISOString(), read: false, action_url: actionUrl };
       const users = masterDb.getAllUsers().map((user: any) => user.id).filter(Boolean);
       const sent = await safePushToUsers(users, { title, body, type, url: actionUrl, icon: '/icon-192.png', badge: '/favicon.png' });
