@@ -74,3 +74,11 @@ CREATE TABLE IF NOT EXISTS public.certified_p2p_push_subscriptions (
 );
 CREATE INDEX IF NOT EXISTS certified_p2p_push_user_idx
   ON public.certified_p2p_push_subscriptions(user_id);
+
+CREATE TABLE IF NOT EXISTS public.certified_p2p_offer_allocations (
+  order_id text PRIMARY KEY,
+  offer_id text NOT NULL,
+  request_id text NOT NULL,
+  amount_minor bigint NOT NULL CHECK(amount_minor > 0),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
